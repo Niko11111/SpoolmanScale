@@ -99,11 +99,20 @@ bool pn532Reinit(uint32_t* firmware_version) {
   return pn532StartChip(firmware_version);
 }
 
+// The tag the last successful poll selected, for the reselect before the last
+// try of an NTAG read (pn532ReadNtag4Pages()).
+static uint8_t s_last_uid[NFC_UID_MAX];
+static uint8_t s_last_uid_len = 0;
+
 bool pn532ReadPassiveTarget(uint8_t* uid, uint8_t* uid_len, uint16_t timeout_ms) {
   if (!nfc || !nfc->readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, uid_len, timeout_ms)) {
     return false;
   }
   s_silent_in_row = 0;   // the chip just selected a tag: the link works
+  if (*uid_len <= NFC_UID_MAX) {
+    memcpy(s_last_uid, uid, *uid_len);
+    s_last_uid_len = *uid_len;
+  }
   return true;
 }
 
@@ -315,14 +324,36 @@ static constexpr uint8_t PN532_LIB_NTAG_READ_LIMIT = 231;
 static constexpr uint8_t PN532_NTAG_READ_TRIES = 3;
 static constexpr uint32_t PN532_NTAG_RETRY_PAUSE_MS = 2;
 
+// The same pause and poll length as the MIFARE sector reselect.
+static constexpr uint32_t PN532_NTAG_RESELECT_PAUSE_MS = 20;
+static constexpr uint16_t PN532_NTAG_RESELECT_TIMEOUT_MS = 120;
+
+// An NTAG that answered a READ with a NAK drops back to IDLE and ignores the
+// tries after it until it is selected again. Only the tag the last poll found
+// counts: another one, or none, ends the read, and a further try would have
+// gone to no tag at all, since the poll released the old one.
+static bool reselectLastNtag() {
+  if (s_last_uid_len == 0) return false;
+  uint8_t want[NFC_UID_MAX];
+  const uint8_t want_len = s_last_uid_len;
+  memcpy(want, s_last_uid, want_len);
+  delay(PN532_NTAG_RESELECT_PAUSE_MS);
+  uint8_t uid[NFC_UID_MAX] = {0};
+  uint8_t uid_len = 0;
+  return pn532ReadPassiveTarget(uid, &uid_len, PN532_NTAG_RESELECT_TIMEOUT_MS) &&
+         uid_len == want_len && memcmp(uid, want, want_len) == 0;
+}
+
 // One NTAG READ (0x30): the tag answers with four pages from page on, 16
 // bytes. mifareclassic_ReadDataBlock() sends the very command and checks the
 // same status byte as ntag2xx_ReadPage(), which keeps only the first four
-// bytes and drops the other twelve the tag already sent.
+// bytes and drops the other twelve the tag already sent. The last of the
+// tries goes to a freshly selected tag.
 bool pn532ReadNtag4Pages(uint8_t page, uint8_t out[16]) {
   if (!nfc || page >= PN532_LIB_NTAG_READ_LIMIT) return false;
   for (uint8_t attempt = 0; attempt < PN532_NTAG_READ_TRIES; attempt++) {
     if (linkSilent()) return false;
+    if (attempt == PN532_NTAG_READ_TRIES - 1 && !reselectLastNtag()) return false;
     if (readBlockCounted(page, out)) return true;
     delay(PN532_NTAG_RETRY_PAUSE_MS);
   }
