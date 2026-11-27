@@ -43,6 +43,28 @@ int countBambuDataBlocksRead(const BambuTagData& tag) {
 // off the loop task stack.
 static BambuTagData scan_buf;
 
+// Block 0 already comes with sector 0 in the loop of scanTag(). This second
+// read runs after the last sector was authenticated, and a MIFARE Classic
+// answers a read outside the authenticated sector with a NAK, so it is
+// expected to fail and to cost one timeout. The verbose line is there to
+// show whether it ever adds anything before it goes.
+static void rereadBlock0(BambuTagData& tag) {
+  uint8_t block0[16];
+  const bool had_it = tag.block_ok[0];
+  const uint32_t start_ms = millis();
+  const bool ok = nfcReadMifareBlock(0, block0);
+  const uint32_t took_ms = millis() - start_ms;
+  const char* content = "-";
+  if (ok && had_it) content = memcmp(block0, tag.blocks[0], 16) == 0 ? "same" : "differs";
+  if (ok) {
+    memcpy(tag.blocks[0], block0, 16);
+    tag.block_ok[0] = true;
+  }
+  if (sd_verbose)
+    logSDf("[verbose] NFC: block 0 re-read %s in %lu ms, from sector 0 %s, content %s",
+           ok ? "ok" : "failed", (unsigned long)took_ms, had_it ? "yes" : "no", content);
+}
+
 // The attempts on the tag on the reader, for the one SD line
 // bambuScanReport() writes once the placement has settled. Each attempt used
 // to write four lines of its own, and a placement takes up to six.
@@ -157,11 +179,7 @@ BambuScanResult scanTag(uint8_t *uid, uint8_t uid_len) {
   Serial.printf("%d/48 blocks read\n", success_count);
   if (sd_verbose) logSDf("[verbose] NFC: %d/48 blocks read", success_count);
 
-  uint8_t block0[16];
-  if (nfcReadMifareBlock(0, block0)) {
-    memcpy(scan_buf.blocks[0], block0, 16);
-    scan_buf.block_ok[0] = true;
-  }
+  rereadBlock0(scan_buf);
 
   parseTagData(scan_buf);
 
