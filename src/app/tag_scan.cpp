@@ -13,7 +13,9 @@
 #include "app/tag_scan_internal.h"
 #include "bambu/bambu_scan.h"
 #include "creality/creality_scan.h"
+#include "hardware/i2c_scan.h"
 #include "hardware/nfc.h"
+#include "hardware/pins.h"
 #include "hardware/sd_logger.h"
 #include "hardware/sound.h"
 #include "openprinttag/opt_sim.h"
@@ -138,10 +140,12 @@ void tagReaderRecoverTick() {
         logSDf("NFC: reader recovered (fw 0x%08lX)", (unsigned long)ver);
         updateHeaderStatus();
       } else {
-        Serial.printf("NFC: re-init failed (%u/%u)\n",
-                      nfc_recover_tries, NFC_RECOVER_ATTEMPTS);
-        logSDf("NFC: re-init failed (%u/%u)",
-               nfc_recover_tries, NFC_RECOVER_ATTEMPTS);
+        char lines[I2C_LINE_LEVELS_LEN];
+        i2cLineLevels(hw_pins::I2C_EXT_SDA, hw_pins::I2C_EXT_SCL, lines, sizeof(lines));
+        Serial.printf("NFC: re-init failed (%u/%u), %s\n",
+                      nfc_recover_tries, NFC_RECOVER_ATTEMPTS, lines);
+        logSDf("NFC: re-init failed (%u/%u), %s",
+               nfc_recover_tries, NFC_RECOVER_ATTEMPTS, lines);
       }
     }
   } else if (nfc_ok) {
@@ -307,13 +311,16 @@ static void tagScanNoTag() {
     nfc_miss_streak = 0;
     if (!nfcHardwarePing()) {
       uint32_t ver = 0;
+      // Read before the re-init, which drives the bus itself.
+      char lines[I2C_LINE_LEVELS_LEN];
+      i2cLineLevels(hw_pins::I2C_EXT_SDA, hw_pins::I2C_EXT_SCL, lines, sizeof(lines));
       bool recovered = nfcHardwareReinit(&ver);
       nfc_stat_reinits++;
       nfcReaderNoteRecovery();
-      Serial.printf("NFC: reader not responding, re-init %s (fw 0x%08lX)\n",
-        recovered ? "ok" : "FAILED", (unsigned long)ver);
-      logSDf("NFC: reader re-init %s (fw 0x%08lX)",
-        recovered ? "ok" : "failed", (unsigned long)ver);
+      Serial.printf("NFC: reader not responding (%s), re-init %s (fw 0x%08lX)\n",
+        lines, recovered ? "ok" : "FAILED", (unsigned long)ver);
+      logSDf("NFC: reader not responding (%s), re-init %s (fw 0x%08lX)",
+        lines, recovered ? "ok" : "failed", (unsigned long)ver);
       nfc_ok = recovered;
       updateHeaderStatus();
     }

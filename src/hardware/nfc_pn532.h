@@ -34,3 +34,7 @@ bool pn532WriteNtagPage(uint8_t page, uint8_t* data);
 
 bool pn532ArmForWake();
 bool pn532PowerCycle(TwoWire* wire, int8_t rstpdn_pin);
+
+struct NfcRfCounts;
+// The counters since the last call, then zero.
+void pn532RfCountsTake(NfcRfCounts* out);

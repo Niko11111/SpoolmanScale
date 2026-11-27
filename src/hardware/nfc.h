@@ -116,6 +116,6 @@ bool nfcArmForWake();
 // unless the boot scan saw a PN532.
 bool nfcPn532PowerCycle(TwoWire* wire, int8_t rstpdn_pin);
 
-// How the tag commands since the last call went, by cause (PN7160 only, see
-// nfc_rf_counts.h); then zero. False on a PN532, out left zeroed.
+// How the tag commands since the last call went, by cause (see
+// nfc_rf_counts.h); then zero. True for both chips.
 bool nfcRfCountsTake(NfcRfCounts* out);

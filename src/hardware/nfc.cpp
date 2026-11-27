@@ -126,7 +126,10 @@ bool nfcPn532PowerCycle(TwoWire* wire, int8_t rstpdn_pin) {
 
 bool nfcRfCountsTake(NfcRfCounts* out) {
   if (out) *out = {};
-  if (s_chip != NFC_CHIP_PN7160) return false;
-  pn7160RfCountsTake(out);
+  if (s_chip == NFC_CHIP_PN7160) {
+    pn7160RfCountsTake(out);
+  } else {
+    pn532RfCountsTake(out);
+  }
   return true;
 }
