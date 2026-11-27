@@ -310,16 +310,30 @@ bool pn532WriteMifareBlock(uint8_t block, const uint8_t data[16]) {
   return status == 0x00;
 }
 
-bool pn532ReadNtagPage(uint8_t page, uint8_t* data) {
-  if (!nfc) return false;
-  for (int retry = 0; retry < 3; retry++) {
+// The library's ntag2xx_ReadPage() sends nothing for this page and above.
+static constexpr uint8_t PN532_LIB_NTAG_READ_LIMIT = 231;
+static constexpr uint8_t PN532_NTAG_READ_TRIES = 3;
+static constexpr uint32_t PN532_NTAG_RETRY_PAUSE_MS = 2;
+
+// One NTAG READ (0x30): the tag answers with four pages from page on, 16
+// bytes. mifareclassic_ReadDataBlock() sends the very command and checks the
+// same status byte as ntag2xx_ReadPage(), which keeps only the first four
+// bytes and drops the other twelve the tag already sent.
+bool pn532ReadNtag4Pages(uint8_t page, uint8_t out[16]) {
+  if (!nfc || page >= PN532_LIB_NTAG_READ_LIMIT) return false;
+  for (uint8_t attempt = 0; attempt < PN532_NTAG_READ_TRIES; attempt++) {
     if (linkSilent()) return false;
-    const bool ok = nfc->ntag2xx_ReadPage(page, data);
-    countExchange();
-    if (ok) return true;
-    delay(2);
+    if (readBlockCounted(page, out)) return true;
+    delay(PN532_NTAG_RETRY_PAUSE_MS);
   }
   return false;
+}
+
+bool pn532ReadNtagPage(uint8_t page, uint8_t* data) {
+  uint8_t four_pages[16];
+  if (!pn532ReadNtag4Pages(page, four_pages)) return false;
+  memcpy(data, four_pages, 4);
+  return true;
 }
 
 // The pages the library's ntag2xx_WritePage() sends at all; outside them it

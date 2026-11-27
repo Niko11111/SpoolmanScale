@@ -102,6 +102,11 @@ bool nfcAuthMifareSector(int sector, const uint8_t key[6], const uint8_t uid[4],
 // Writes one 16 byte block of the sector authenticated last.
 bool nfcWriteMifareBlock(uint8_t block, const uint8_t data[16]);
 bool nfcReadNtagPage(uint8_t page, uint8_t* data);
+// One READ: the four pages from page on, 16 bytes, which the tag sends for
+// every page read anyway. Past its last page a tag rolls over to page 0, so
+// a caller uses only the pages it asked for (tagw::readPages()).
+#define NFC_NTAG_PAGES_PER_READ  4
+bool nfcReadNtag4Pages(uint8_t page, uint8_t out[16]);
 bool nfcWriteNtagPage(uint8_t page, uint8_t* data);
 
 // Leaves the reader searching, for a tag to wake the ESP from deep sleep over

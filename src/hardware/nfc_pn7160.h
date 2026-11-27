@@ -42,6 +42,7 @@ bool pn7160ReadMifareBlock(uint8_t block, uint8_t data[16]);
 bool pn7160ReadMifareSector(uint8_t sector, const uint8_t key[6], const uint8_t uid[4],
                             uint8_t blocks[4][16], uint8_t key_type);
 bool pn7160ReadNtagPage(uint8_t page, uint8_t data[4]);
+bool pn7160ReadNtag4Pages(uint8_t page, uint8_t out[16]);
 bool pn7160ReadVicinityBlock(uint8_t block, uint8_t data[4]);
 bool pn7160ReadVicinityBlocks(uint8_t first, uint16_t count, uint8_t* out);
 

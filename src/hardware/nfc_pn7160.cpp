@@ -794,14 +794,22 @@ bool pn7160ReadMifareSector(uint8_t sector, const uint8_t key[6], const uint8_t 
   return false;
 }
 
-bool pn7160ReadNtagPage(uint8_t page, uint8_t data[4]) {
+// READ returns four pages; all 16 bytes are handed on.
+bool pn7160ReadNtag4Pages(uint8_t page, uint8_t out[NTAG_READ_BYTES]) {
   if (s_target.proto != NCI_PROT_T2T) return false;
   const uint8_t cmd[] = {CMD_READ, page};
   uint8_t resp[NCI_PAYLOAD_MAX];
   uint8_t n = 0;
   if (!exchange(cmd, sizeof(cmd), resp, &n)) return false;
   if (n < NTAG_READ_BYTES + 1 || resp[n - 1] != TAG_STATUS_OK) return false;
-  memcpy(data, resp, NTAG_PAGE_BYTES);
+  memcpy(out, resp, NTAG_READ_BYTES);
+  return true;
+}
+
+bool pn7160ReadNtagPage(uint8_t page, uint8_t data[4]) {
+  uint8_t four_pages[NTAG_READ_BYTES];
+  if (!pn7160ReadNtag4Pages(page, four_pages)) return false;
+  memcpy(data, four_pages, NTAG_PAGE_BYTES);
   return true;
 }
 

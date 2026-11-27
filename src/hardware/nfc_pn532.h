@@ -30,6 +30,7 @@ bool pn532AuthMifareSector(int sector, const uint8_t key[6], const uint8_t uid[4
                            uint8_t key_type);
 bool pn532WriteMifareBlock(uint8_t block, const uint8_t data[16]);
 bool pn532ReadNtagPage(uint8_t page, uint8_t* data);
+bool pn532ReadNtag4Pages(uint8_t page, uint8_t out[16]);
 bool pn532WriteNtagPage(uint8_t page, uint8_t* data);
 
 bool pn532ArmForWake();

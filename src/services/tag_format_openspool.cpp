@@ -127,14 +127,19 @@ bool tagw::readOpenSpool(char *out, size_t out_len) {
   // Zeroed: only the pages the TLV claims are read, and a record that says it
   // reaches past them must copy zeros, not whatever the stack held before.
   uint8_t buf[240] = {0};
-  if (!nfcReadNtagPage(4, buf)) return false;
+  // The first READ brings pages 4 to 7, the rest follow four at a time.
+  if (!readPages(NTAG_FIRST_USER_PAGE, NFC_NTAG_PAGES_PER_READ, buf)) return false;
   if (buf[0] != 0x03) return false;          // not an NDEF TLV, stop here
   int len = buf[1];
   const int need = 2 + len;
   const int pages = (need + 3) / 4;
   if (pages > (int)sizeof(buf) / 4) return false;
-  for (int p2 = 1; p2 < pages; p2++)
-    if (!nfcReadNtagPage((uint8_t)(4 + p2), buf + p2 * 4)) return false;
+  if (pages > NFC_NTAG_PAGES_PER_READ &&
+      !readPages(NTAG_FIRST_USER_PAGE + NFC_NTAG_PAGES_PER_READ,
+                 (uint16_t)(pages - NFC_NTAG_PAGES_PER_READ),
+                 buf + NFC_NTAG_PAGES_PER_READ * NTAG_BYTES_PER_PAGE)) {
+    return false;
+  }
   if (len < 5 || 2 + len > (int)sizeof(buf)) return false;
   int tlen = buf[3];
   int plen = buf[4];

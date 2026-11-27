@@ -42,6 +42,10 @@ struct AceFields {
 // The page every record starts on, once the four the chip keeps for itself
 // are past.
 #define NTAG_FIRST_USER_PAGE    4
+// Bytes in one NTAG page.
+#define NTAG_BYTES_PER_PAGE     4
+// One past the highest page number a READ can address.
+#define NTAG_PAGE_LIMIT         256
 
 // NDEF on an NTAG: TLV 0x03, length, one application/json record, 0xFE.
 // Record header D2 = MB|ME|SR, TNF 2 (media type).
@@ -78,6 +82,9 @@ bool wrText(uint8_t first, const char *s);
 bool wrU16Pair(uint8_t page, uint16_t a, uint16_t b);
 bool eraseTag();
 void readText(uint8_t first, char *out, size_t out_len);
+// count pages from first into out (count * NTAG_BYTES_PER_PAGE bytes), one READ
+// per four pages. False as soon as one READ fails; out is then partly filled.
+bool readPages(uint8_t first, uint16_t count, uint8_t *out);
 uint16_t rdU16(const uint8_t *d);
 
 // ---- tag_inspect.cpp

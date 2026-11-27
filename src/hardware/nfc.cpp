@@ -110,6 +110,11 @@ bool nfcReadNtagPage(uint8_t page, uint8_t* data) {
   return pn532ReadNtagPage(page, data);
 }
 
+bool nfcReadNtag4Pages(uint8_t page, uint8_t out[16]) {
+  if (s_chip == NFC_CHIP_PN7160) return pn7160ReadNtag4Pages(page, out);
+  return pn532ReadNtag4Pages(page, out);
+}
+
 bool nfcWriteNtagPage(uint8_t page, uint8_t* data) {
   if (s_chip == NFC_CHIP_PN7160) return pn7160WriteNtagPage(page, data);
   return pn532WriteNtagPage(page, data);

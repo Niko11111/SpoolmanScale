@@ -117,10 +117,24 @@ bool tagw::eraseTag() {
   return true;
 }
 
+// Every READ starts on a page that was asked for, so the tag sends nothing it
+// did not send for the single page reads before (each of them returned four
+// pages too); of the last READ only the pages asked for are kept.
+bool tagw::readPages(uint8_t first, uint16_t count, uint8_t *out) {
+  if (!out || first + count > NTAG_PAGE_LIMIT) return false;
+  for (uint16_t done = 0; done < count; done += NFC_NTAG_PAGES_PER_READ) {
+    uint8_t four_pages[NFC_NTAG_PAGES_PER_READ * NTAG_BYTES_PER_PAGE];
+    if (!nfcReadNtag4Pages((uint8_t)(first + done), four_pages)) return false;
+    const uint16_t left = count - done;
+    const uint16_t take = left < NFC_NTAG_PAGES_PER_READ ? left : NFC_NTAG_PAGES_PER_READ;
+    memcpy(out + done * NTAG_BYTES_PER_PAGE, four_pages, take * NTAG_BYTES_PER_PAGE);
+  }
+  return true;
+}
+
 void tagw::readText(uint8_t first, char *out, size_t out_len) {
   uint8_t buf[16] = {0};
-  for (int i = 0; i < 4; i++)
-    if (!nfcReadNtagPage(first + i, buf + i * 4)) { out[0] = 0; return; }
+  if (!readPages(first, 4, buf)) { out[0] = 0; return; }
   size_t j = 0;
   for (size_t i = 0; i < 16 && j < out_len - 1; i++) {
     char c = (char)buf[i];
