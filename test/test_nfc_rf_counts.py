@@ -71,11 +71,23 @@ int main() {
   assert(nfcPn532AnswerStatus(auth_frame, &st) && st == 0x14);
   assert(!nfcPn532AnswerStatus(bad_lcs, &st) && !nfcPn532AnswerStatus(wrong_code, &st));
   NfcRfCounts e = {};
-  nfcRfCountPn532Exchange(e, ok_frame);
-  nfcRfCountPn532Exchange(e, auth_frame);
-  nfcRfCountPn532Exchange(e, command);
-  nfcRfCountPn532Exchange(e, bad_lcs);
+  assert(nfcRfCountPn532Exchange(e, ok_frame));
+  assert(nfcRfCountPn532Exchange(e, auth_frame));   // a refusal is still an answer
+  assert(!nfcRfCountPn532Exchange(e, command));
+  assert(!nfcRfCountPn532Exchange(e, bad_lcs));
   assert(e.commands == 4 && e.answered_ok == 1 && e.tag_status == 1 && e.no_answer == 2);
+
+  // Silent chip: three commands in a row without an answer, any answer resets.
+  uint8_t s = 0;
+  s = nfcPn532SilentStep(s, false);
+  s = nfcPn532SilentStep(s, false);
+  assert(s == 2 && !nfcPn532LinkSilent(s));
+  s = nfcPn532SilentStep(s, false);
+  assert(nfcPn532LinkSilent(s));
+  s = nfcPn532SilentStep(s, true);
+  assert(s == 0 && !nfcPn532LinkSilent(s));
+  s = 255;
+  assert(nfcPn532SilentStep(s, false) == 255);       // saturates, never wraps to 0
   return 0;
 }
 """

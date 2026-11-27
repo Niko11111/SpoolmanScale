@@ -102,3 +102,13 @@ void i2cLineLevels(int8_t sda_pin, int8_t scl_pin, char *out, size_t out_len) {
   if (!out || out_len == 0) return;
   snprintf(out, out_len, "SDA %s, SCL %s", lineLevel(sda_pin), lineLevel(scl_pin));
 }
+
+bool i2cLineHeldLow(int8_t sda_pin, int8_t scl_pin) {
+#ifndef SPOOLMANSCALE_SIM
+  return gpio_get_level((gpio_num_t)sda_pin) == 0 || gpio_get_level((gpio_num_t)scl_pin) == 0;
+#else
+  (void)sda_pin;
+  (void)scl_pin;
+  return false;
+#endif
+}

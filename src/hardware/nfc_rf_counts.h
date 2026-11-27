@@ -114,14 +114,34 @@ inline void nfcRfCountPn532Status(NfcRfCounts& c, uint8_t status) {
 }
 
 // One PN532 tag command, from the frame the library left in its buffer.
-inline void nfcRfCountPn532Exchange(NfcRfCounts& c, const uint8_t* frame) {
+// Returns whether the chip answered at all, whatever the tag did.
+inline bool nfcRfCountPn532Exchange(NfcRfCounts& c, const uint8_t* frame) {
   c.commands++;
   uint8_t status = 0;
   if (!nfcPn532AnswerStatus(frame, &status)) {
     c.no_answer++;
-    return;
+    return false;
   }
   nfcRfCountPn532Status(c, status);
+  return true;
+}
+
+// A live PN532 answers every InDataExchange, with a time-out status at the
+// latest (its default retry time-out is 51.2 ms, well inside the library's
+// 1 s wait), so this many tag commands in a row without any answer frame mean
+// the chip or the bus, not the tag. Three rather than two leaves room for a
+// single garbled acknowledgement on a noisy bus.
+#define PN532_SILENT_COMMANDS_GIVE_UP  3
+
+// Counts commands in a row without an answer: up on silence, back to zero on
+// any answer. Saturates instead of wrapping.
+inline uint8_t nfcPn532SilentStep(uint8_t silent_in_row, bool answered) {
+  if (answered) return 0;
+  return silent_in_row < UINT8_MAX ? (uint8_t)(silent_in_row + 1) : silent_in_row;
+}
+
+inline bool nfcPn532LinkSilent(uint8_t silent_in_row) {
+  return silent_in_row >= PN532_SILENT_COMMANDS_GIVE_UP;
 }
 
 // The counters as one JSON object, for the measurement's answer.

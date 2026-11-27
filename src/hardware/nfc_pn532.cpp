@@ -17,6 +17,16 @@ static constexpr uint8_t MIFARE_SECTOR_READ_ATTEMPTS = 3;
 static TwoWire* nfc_wire = nullptr;
 static int8_t   nfc_reset_pin = -1;
 
+// What the tag commands since the last pn532RfCountsTake() came to, by cause.
+// Diagnostics only: nothing decides on these.
+static NfcRfCounts s_rf = {};
+
+// Tag commands in a row that got no answer frame at all. At
+// PN532_SILENT_COMMANDS_GIVE_UP a sector or page read stops instead of
+// spending two 1 s library waits on every remaining command; any answer, a
+// poll that finds a tag or a fresh start clears it. Writes do not look at it.
+static uint8_t s_silent_in_row = 0;
+
 // An ACK frame sent by the host aborts whatever the PN532 is working on.
 static const uint8_t PN532_ABORT_FRAME[] = { 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00 };
 // Time for the PN532 to drop the aborted command before the next one arrives,
@@ -63,6 +73,7 @@ static bool pn532StartChip(uint32_t* firmware_version) {
   if (firmware_version) *firmware_version = version;
   if (!version) return false;
   if (!nfc->SAMConfig()) logSD("NFC: PN532 did not acknowledge SAMConfig");
+  s_silent_in_row = 0;
   return true;
 }
 
@@ -89,7 +100,11 @@ bool pn532Reinit(uint32_t* firmware_version) {
 }
 
 bool pn532ReadPassiveTarget(uint8_t* uid, uint8_t* uid_len, uint16_t timeout_ms) {
-  return nfc && nfc->readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, uid_len, timeout_ms);
+  if (!nfc || !nfc->readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, uid_len, timeout_ms)) {
+    return false;
+  }
+  s_silent_in_row = 0;   // the chip just selected a tag: the link works
+  return true;
 }
 
 // Sends one command the library has no function for and reads its response
@@ -173,14 +188,15 @@ static void noteAuthStatus() {
   if (s_last_auth_status == PN532_STATUS_AUTH_ERROR) s_sector_refused_by_card = true;
 }
 
-// What the tag commands since the last pn532RfCountsTake() came to, by cause.
-// Diagnostics only: nothing decides on these.
-static NfcRfCounts s_rf = {};
-
 // Counts the tag command the library has just run, from the frame it left in
 // its buffer. Called after every library call that sends an InDataExchange.
 static void countExchange() {
-  nfcRfCountPn532Exchange(s_rf, pn532_packetbuffer);
+  const bool answered = nfcRfCountPn532Exchange(s_rf, pn532_packetbuffer);
+  s_silent_in_row = nfcPn532SilentStep(s_silent_in_row, answered);
+}
+
+static bool linkSilent() {
+  return nfcPn532LinkSilent(s_silent_in_row);
 }
 
 static bool readBlockCounted(uint8_t block, uint8_t data[16]) {
@@ -226,6 +242,7 @@ bool pn532ReadMifareSector(int sector, uint8_t key[6], uint8_t uid[4], uint8_t b
   if (!nfc) return false;
 
   for (uint8_t attempt = 0; attempt < MIFARE_SECTOR_READ_ATTEMPTS; attempt++) {
+    if (linkSilent()) break;
     if (attempt > 0) {
       delay(20);
       if (!reselectMifareUid(uid, 120)) {
@@ -296,6 +313,7 @@ bool pn532WriteMifareBlock(uint8_t block, const uint8_t data[16]) {
 bool pn532ReadNtagPage(uint8_t page, uint8_t* data) {
   if (!nfc) return false;
   for (int retry = 0; retry < 3; retry++) {
+    if (linkSilent()) return false;
     const bool ok = nfc->ntag2xx_ReadPage(page, data);
     countExchange();
     if (ok) return true;
