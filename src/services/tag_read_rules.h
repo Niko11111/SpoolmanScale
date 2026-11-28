@@ -10,8 +10,10 @@
 // key on every tag would cost Bambu tags, the largest group by far, their
 // first read. So each foreign family has a mode:
 //
-//   AUTO  Bambu first. A tag that refused the Bambu keys gets one try with the
-//         family's key on the next poll (tag_scan_mifare.cpp). The first tag
+//   AUTO  Bambu first. A tag that refused the Bambu keys on two scans, with
+//         not a block read, gets one try with the family's key
+//         (tag_scan_mifare.cpp): a weak Bambu chip refuses now and then, a
+//         wrong key every time. The first tag
 //         that opens with it marks the family as seen, and from then on the
 //         scale reads it the way ON does. A key that opens a tag cannot be
 //         mistaken, so nothing ever marks a family wrongly.

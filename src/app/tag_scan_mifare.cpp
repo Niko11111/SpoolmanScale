@@ -38,18 +38,26 @@ using namespace tagscan;
 static unsigned long last_bambu_retry_ms = 0; // backoff between Bambu re-scans
 static bool snapmaker_decoded = false;  // this placement read as a Snapmaker tag
 static bool foreign_probed = false;     // this placement had its one try with the other keys
+static int  bambu_refused_scans = 0;    // Bambu scans this placement the card itself refused
 static char cfs_checked_uid[24] = "";   // own CFS tag compared with Spoolman this placement
 
+// A refusal alone does not tell a foreign key from a weak Bambu chip. On
+// 28.11.2026 a Bambu tag at the edge of the PN7160 field (38 mm) refused
+// sector 0 with 0x03 and read 48/48 on its next attempt. A wrong key is
+// refused on every attempt, a weak chip only now and then.
+constexpr int FOREIGN_PROBE_AFTER_REFUSED_SCANS = 2;
+
 // The one try with the Creality and Snapmaker keys while they are automatic
-// and not seen yet (services/tag_read_rules.h): once per placement, on the
-// poll after the first Bambu scan, only for a card that took part and turned
-// the Bambu keys down with not a single block read. A tag that never answered
-// says nothing about its keys, and a remembered one goes its known way. Not
-// while the second tag of a Bambu spool is asked for: a weak Bambu chip can
-// refuse too, and foreign keys knocked one off the reader there (#77). The
-// Bambu retries keep every attempt; they follow on the next poll.
+// and not seen yet (services/tag_read_rules.h): once per placement, only for
+// a card that turned the Bambu keys down itself on two scans, the first and
+// its retry, with not a single block read. A tag that never answered says
+// nothing about its keys, and a remembered one goes its known way. Not while
+// the second tag of a Bambu spool is asked for: foreign keys knocked a weak
+// Bambu chip off the reader there (#77). The probe uses up no Bambu retry;
+// the rest follow after their backoff.
 static bool foreignProbeDue(const uint8_t *uid, int bambu_blocks_read) {
-  if (foreign_probed || bambu_blocks_read > 0 || !bambu_card_refused) return false;
+  if (foreign_probed || bambu_blocks_read > 0) return false;
+  if (bambu_refused_scans < FOREIGN_PROBE_AFTER_REFUSED_SCANS) return false;
   if (creality_decoded || snapmaker_decoded || blank_mifare) return false;
   if (nfc_retry_count >= NFC_MAX_RETRIES) return false;
   if (secondTagExpectsBambu() || isSecondTagPopupOpen()) return false;
@@ -150,6 +158,7 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
     bambu_card_refused = false;
     snapmaker_decoded = false;
     foreign_probed = false;
+    bambu_refused_scans = 0;
     creality_decoded = false;
     blank_mifare = false;
     cfs_checked_uid[0] = '\0';
@@ -265,7 +274,7 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
         tagFamilySet(uid, TAG_FAMILY_NOT_CREALITY);
       }
       scanTag(uid, uidLen);
-      if (bambuScanCardRefused()) bambu_card_refused = true;
+      if (bambuScanCardRefused()) { bambu_card_refused = true; bambu_refused_scans++; }
       // Remembered as soon as any sector read, not only once the scan
       // has settled on a later poll: on 13.10.2026 a Bambu spool read
       // 6/48 blocks and dropped out before that poll ever came.
@@ -354,7 +363,7 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
       }
     } else {
       scanTag(uid, uidLen);
-      if (bambuScanCardRefused()) bambu_card_refused = true;
+      if (bambuScanCardRefused()) { bambu_card_refused = true; bambu_refused_scans++; }
       if (countBambuDataBlocksRead(g_tag) > 0) tagFamilySet(uid, TAG_FAMILY_BAMBU);
     }
   } else {
