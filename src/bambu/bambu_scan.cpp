@@ -219,7 +219,8 @@ void bambuScanReport() {
   const int blocks = countBambuDataBlocksRead(g_tag);
   if (blocks == 0) {
     // Whether the card answered and said no, or never answered: only the
-    // first rules out a Bambu chip (PN532 status 0x14 against 0x01).
+    // first speaks against a Bambu chip (PN532 0x14, PN7160 0x03; silence
+    // reports 0xFF here).
     logSDf("NFC: %s refused the Bambu keys, %d attempt(s)%s, last %s (status 0x%02X)",
            s_attempt_uid, attempts,
            s_probe_refused ? ", the last stopped at the probe" : "",

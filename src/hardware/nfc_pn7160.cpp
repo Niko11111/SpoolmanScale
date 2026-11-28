@@ -731,6 +731,20 @@ static bool exchange(const uint8_t* cmd, uint8_t len, uint8_t resp[NCI_PAYLOAD_M
   return noteExchangeFailed(cmd[0], "no answer", &s_rf.no_answer);
 }
 
+// What the authentications since the last pn7160SectorReadStart() came to,
+// see nfcLastSectorRefusedByCard() in nfc.h.
+static bool    s_auth_refused_by_card = false;
+static uint8_t s_last_auth_status = NFC_AUTH_STATUS_NONE;
+
+void pn7160SectorReadStart() {
+  s_auth_refused_by_card = false;
+  s_last_auth_status = NFC_AUTH_STATUS_NONE;
+}
+
+bool pn7160LastSectorRefusedByCard() { return s_auth_refused_by_card; }
+
+uint8_t pn7160LastAuthStatus() { return s_last_auth_status; }
+
 bool pn7160AuthMifare(uint8_t sector, const uint8_t key[6], uint8_t key_type) {
   if (s_target.proto != NCI_PROT_MIFARE) return false;
   const uint8_t select = MFC_KEY_EMBEDDED | (key_type == NFC_KEY_A ? 0 : MFC_KEY_SELECT_B);
@@ -740,8 +754,8 @@ bool pn7160AuthMifare(uint8_t sector, const uint8_t key[6], uint8_t key_type) {
   uint8_t n = 0;
   const bool answered = exchange(cmd, sizeof(cmd), resp, &n);
   const bool ok = answered && n >= 2 && resp[0] == MFC_AUTH_REQ && resp[n - 1] == TAG_STATUS_OK;
-  // Which status means "the card refused the key" is to be read off these
-  // lines on the bench (nfcLastSectorRefusedByCard() stays false until then).
+  if (!ok && answered && n >= 2 && resp[0] == MFC_AUTH_REQ) s_last_auth_status = resp[n - 1];
+  if (!ok && answered && nfcPn7160AuthRefused(resp, n)) s_auth_refused_by_card = true;
   if (!ok && sd_verbose) {
     logSDf("[verbose] PN7160: sector %u key %c %s (status 0x%02X)", sector,
            key_type == NFC_KEY_A ? 'A' : 'B', answered ? "refused" : "unanswered",

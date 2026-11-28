@@ -76,21 +76,21 @@ bool nfcInRelease();
 #define NFC_KEY_A 0
 #define NFC_KEY_B 1
 // NFC_KEY_B is what every caller has always had and what Bambu tags read
-// with, including its second attempt, left exactly as it was. NFC_KEY_A is a
-// single attempt with key A, which no caller used before Snapmaker tags.
+// with, including its second attempt, left exactly as it was. NFC_KEY_A tries
+// key A only, which no caller used before Snapmaker tags. Either way a sector
+// gets up to three attempts, each after a fresh selection of the card.
 bool nfcReadMifareSector(int sector, uint8_t key[6], uint8_t uid[4], uint8_t blocks[4][16],
                          uint8_t key_type = NFC_KEY_B);
 // Whether the card itself refused a key during the last nfcReadMifareSector():
-// it answered the authentication and turned the key down (PN532 status 0x14).
-// False when every attempt went unanswered - a weak or halted card, which may
-// well hold that key. Only what the read already did; no command of its own.
-// Always false on a PN7160: which of its status codes means "refused by the
-// card" is not measured yet, and false is the side that tries again.
+// it answered the authentication and turned the key down (PN532 status 0x14,
+// PN7160 status 0x03, see nfc_rf_counts.h). False when every attempt went
+// unanswered - a weak or halted card, which may well hold that key. Only what
+// the read already did; no command of its own. Evidence, not proof: a weak
+// Bambu chip has been seen refusing its own keys (15.11.2026).
 bool nfcLastSectorRefusedByCard();
-// The PN532 status of the last failed authentication in that read, for the
-// log; NFC_AUTH_STATUS_NONE when none failed or no response frame came back.
-// Always NFC_AUTH_STATUS_NONE on a PN7160, whose codes mean something else;
-// its driver logs them itself.
+// The chip's status of the last failed authentication in that read, for the
+// log; NFC_AUTH_STATUS_NONE when none failed or no answer came back. The codes
+// are the chip's own: 0x14 is a refusal on a PN532, 0x03 on a PN7160.
 #define NFC_AUTH_STATUS_NONE 0xFF
 uint8_t nfcLastAuthStatus();
 bool nfcReadMifareBlock(uint8_t block, uint8_t data[16]);

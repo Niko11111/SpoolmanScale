@@ -78,16 +78,23 @@ uint8_t nfcRfFieldCycle() {
 
 bool nfcReadMifareSector(int sector, uint8_t key[6], uint8_t uid[4], uint8_t blocks[4][16],
                          uint8_t key_type) {
-  // Cleared for either chip: a PN7160 read leaves both answers at "nothing
-  // known", as it did while they lived in this file.
+  if (s_chip == NFC_CHIP_PN7160) {
+    pn7160SectorReadStart();
+    return pn7160ReadMifareSector(sector, key, uid, blocks, key_type);
+  }
   pn532SectorReadStart();
-  if (s_chip == NFC_CHIP_PN7160) return pn7160ReadMifareSector(sector, key, uid, blocks, key_type);
   return pn532ReadMifareSector(sector, key, uid, blocks, key_type);
 }
 
-bool nfcLastSectorRefusedByCard() { return pn532LastSectorRefusedByCard(); }
+bool nfcLastSectorRefusedByCard() {
+  if (s_chip == NFC_CHIP_PN7160) return pn7160LastSectorRefusedByCard();
+  return pn532LastSectorRefusedByCard();
+}
 
-uint8_t nfcLastAuthStatus() { return pn532LastAuthStatus(); }
+uint8_t nfcLastAuthStatus() {
+  if (s_chip == NFC_CHIP_PN7160) return pn7160LastAuthStatus();
+  return pn532LastAuthStatus();
+}
 
 bool nfcReadMifareBlock(uint8_t block, uint8_t data[16]) {
   if (s_chip == NFC_CHIP_PN7160) return pn7160ReadMifareBlock(block, data);

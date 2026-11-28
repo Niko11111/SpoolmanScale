@@ -36,6 +36,11 @@ bool pn7160Release();
 // Reads from the tag selected by the last poll. Each is one exchange of at
 // most TAG_CMD_TIMEOUT_MS (see the .cpp). key_type is NFC_KEY_A or NFC_KEY_B.
 bool pn7160AuthMifare(uint8_t sector, const uint8_t key[6], uint8_t key_type);
+// What the authentications since pn7160SectorReadStart() came to, the
+// PN7160's side of nfcLastSectorRefusedByCard() and nfcLastAuthStatus().
+void pn7160SectorReadStart();
+bool pn7160LastSectorRefusedByCard();
+uint8_t pn7160LastAuthStatus();
 bool pn7160ReadMifareBlock(uint8_t block, uint8_t data[16]);
 // nfcReadMifareSector() for the PN7160: up to three attempts, the later ones
 // after a fresh selection of the same UID, as the PN532 path does it.

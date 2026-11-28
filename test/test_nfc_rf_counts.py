@@ -88,6 +88,16 @@ int main() {
   assert(s == 0 && !nfcPn532LinkSilent(s));
   s = 255;
   assert(nfcPn532SilentStep(s, false) == 255);       // saturates, never wraps to 0
+
+  // PN7160: only an authentication answer with status 0x03 is a refusal.
+  const uint8_t refused[]  = {0x40, 0x03};
+  const uint8_t opened[]   = {0x40, 0x00};
+  const uint8_t other[]    = {0x40, 0x01};
+  const uint8_t not_auth[] = {0x10, 0x03};          // a read's answer, not an authentication's
+  assert(nfcPn7160AuthRefused(refused, 2));
+  assert(!nfcPn7160AuthRefused(opened, 2) && !nfcPn7160AuthRefused(other, 2));
+  assert(!nfcPn7160AuthRefused(not_auth, 2));
+  assert(!nfcPn7160AuthRefused(refused, 1) && !nfcPn7160AuthRefused(refused, 0));
   return 0;
 }
 """

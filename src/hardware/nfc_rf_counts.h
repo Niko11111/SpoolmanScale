@@ -56,6 +56,21 @@ inline const char* nfcRfStatusName(uint8_t status) {
   }
 }
 
+// The PN7160's answer to a MIFARE Classic authentication over its TAG-CMD
+// interface: the request byte 0x40, then a status. 0x03 is the card taking
+// part and turning the key down (28.11.2026, test board: a Bambu tag offered
+// the Creality key answered 0x03 and read 48/48 blocks with its own keys right
+// after). A tag that never answered sends no answer frame at all.
+#define PN7160_MFC_AUTH_ANSWER   0x40
+#define PN7160_MFC_AUTH_REFUSED  0x03
+
+// True when resp (n bytes, as the exchange returned it) is the card refusing
+// the key. Like the PN532's 0x14 this is evidence, not proof: a weak Bambu
+// chip held far off has been seen answering with the refusal too (15.11.2026).
+inline bool nfcPn7160AuthRefused(const uint8_t* resp, uint8_t n) {
+  return n >= 2 && resp[0] == PN7160_MFC_AUTH_ANSWER && resp[n - 1] == PN7160_MFC_AUTH_REFUSED;
+}
+
 // PN532 error codes in the status byte of an InDataExchange answer (UM0701-02,
 // "Error handling"). The low six bits are the code; bit 6 (more information)
 // and bit 7 (NAD present) say nothing about success.
