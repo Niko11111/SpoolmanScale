@@ -2,6 +2,8 @@
 
 #include "hardware/display_power.h"
 #include "hardware/nfc.h"
+#include "hardware/pn7160_tuning.h"
+#include "hardware/sd_logger.h"
 #include "services/nfc_measure.h"
 #include "services/nfc_wake_test.h"
 #include "services/tag_read_mode.h"
@@ -75,6 +77,37 @@ static void wakeTestRoutes(WebServer& srv) {
   });
 }
 
+// The PN7160 bench setting (hardware/pn7160_tuning.h). Stored only: the
+// reader takes it at its next start, so a restart follows a change.
+static void tuningRoutes(WebServer& srv) {
+  srv.on("/api/nfc/tuning", HTTP_GET, [&srv]() {
+    if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_LOGS))) return;
+    char out[NFC_TEST_JSON_LEN];
+    snprintf(out, sizeof(out), "{\"tuning\":\"%s\",\"chip\":\"%s\",\"options\":\"%s\"}",
+             pn7160TuningName(pn7160TuningGet()), nfcChipName(), pn7160TuningNames());
+    srv.send(200, "application/json", out);
+  });
+  srv.on("/api/nfc/tuning", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_LOGS))) return;
+    Pn7160Tuning tuning;
+    if (!pn7160TuningFromName(srv.arg("v").c_str(), &tuning)) {
+      char err[96];
+      snprintf(err, sizeof(err), "{\"error\":\"v is one of %s\"}", pn7160TuningNames());
+      srv.send(400, "application/json", err);
+      return;
+    }
+    if (!pn7160TuningSet(tuning)) {
+      srv.send(500, "application/json", "{\"error\":\"could not store the setting\"}");
+      return;
+    }
+    logSDf("Web: PN7160 tuning -> %s (from the next start)", pn7160TuningName(tuning));
+    char out[NFC_TEST_JSON_LEN];
+    snprintf(out, sizeof(out), "{\"tuning\":\"%s\",\"restart_needed\":true}",
+             pn7160TuningName(tuning));
+    srv.send(200, "application/json", out);
+  });
+}
+
 void nfcTestRoutes(WebServer& srv) {
   wakeTestRoutes(srv);
   openPrintTagRoutes(srv);
@@ -83,6 +116,7 @@ void nfcTestRoutes(WebServer& srv) {
     tagReadForgetSeen();
     srv.send(200, "application/json", "{\"ok\":true}");
   });
+  tuningRoutes(srv);
   // Only parks the request: the reader belongs to the loop task, and a
   // measurement takes seconds.
   srv.on("/api/nfc/measure", HTTP_POST, [&srv]() {

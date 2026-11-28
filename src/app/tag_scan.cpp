@@ -184,7 +184,11 @@ static void readerWatchdogCheck() {
     updateHeaderStatus();
     return;
   }
-  if (nfcHardwarePing()) return;
+  // Answering the ping is not enough: a PN532 back from a short power loss
+  // answers it and stays blind until it is set up again (28.11.2026, plug
+  // out for 11 s). A chip that answers but refuses the set-up gets the
+  // re-init below.
+  if (nfcHardwarePing() && nfcHardwareRearm()) return;
   uint32_t ver = 0;
   bool recovered = nfcHardwareReinit(&ver);
   nfc_stat_reinits++;
