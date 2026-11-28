@@ -2,6 +2,7 @@
 
 #include "hardware/sd_logger.h"
 #include "services/prefs_store.h"
+#include "services/tag_family.h"
 #include "services/user_options.h"
 
 namespace {
@@ -85,4 +86,16 @@ void tagReadNoteSeen(TagReadFamily family) {
 bool tagReadProbeAllowed(TagReadFamily family) {
   const FamilyState* f = familyState(family);
   return f && tagReadMayProbe(f->mode, f->seen);
+}
+
+void tagReadForgetSeen() {
+  for (FamilyState& f : s_families) {
+    f.seen = false;
+    prefsRemoveKey(f.seen_key);
+    applyGate(f);
+  }
+  const int creality = tagFamilyForgetAll(TAG_FAMILY_CREALITY);
+  const int snapmaker = tagFamilyForgetAll(TAG_FAMILY_SNAPMAKER);
+  logSDf("Web: Creality and Snapmaker tags back to none seen, %d + %d remembered tags forgotten",
+         creality, snapmaker);
 }

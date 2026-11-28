@@ -42,3 +42,8 @@ void tagReadNoteSeen(TagReadFamily family);
 
 // Whether the one try after a refused Bambu key may run for this family.
 bool tagReadProbeAllowed(TagReadFamily family);
+
+// Both families back to "none seen yet", and every UID remembered as one of
+// them forgotten: the next Creality or Snapmaker tag is a first one again.
+// For tests; the maintenance route POST /api/nfc/tagread/reset.
+void tagReadForgetSeen();

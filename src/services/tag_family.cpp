@@ -269,3 +269,17 @@ void tagFamilySet(const uint8_t uid[4], TagFamily family) {
   if (persisted(family))   appendRecord(uid, family);
   else if (persisted(old)) appendRecord(uid, TAG_FAMILY_UNKNOWN);   // a tombstone
 }
+
+int tagFamilyForgetAll(TagFamily family) {
+  load();
+  if (!s_tab || family == TAG_FAMILY_UNKNOWN) return 0;
+  int forgotten = 0;
+  for (int i = s_count - 1; i >= 0; i--) {
+    if (s_tab[i].family != (char)family) continue;
+    uint8_t uid[4];
+    memcpy(uid, s_tab[i].uid, 4);
+    tagFamilySet(uid, TAG_FAMILY_UNKNOWN);   // removes entry i, the ones after it move up
+    forgotten++;
+  }
+  return forgotten;
+}

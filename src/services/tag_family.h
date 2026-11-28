@@ -69,3 +69,6 @@ TagFamily tagFamilyGet(const uint8_t uid[4]);
 // Records a family for the UID. TAG_FAMILY_UNKNOWN removes the entry. The
 // same family again writes nothing and only marks the tag as just seen.
 void tagFamilySet(const uint8_t uid[4], TagFamily family);
+// Forgets every UID remembered as `family`, one tombstone each. For a test
+// that has to see the first tag of a family again. Returns how many.
+int tagFamilyForgetAll(TagFamily family);

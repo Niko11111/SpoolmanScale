@@ -4,6 +4,7 @@
 #include "hardware/nfc.h"
 #include "services/nfc_measure.h"
 #include "services/nfc_wake_test.h"
+#include "services/tag_read_mode.h"
 #include "openprinttag/opt_scan.h"
 #include "openprinttag/opt_sim.h"
 #include "web/web_access.h"
@@ -77,6 +78,11 @@ static void wakeTestRoutes(WebServer& srv) {
 void nfcTestRoutes(WebServer& srv) {
   wakeTestRoutes(srv);
   openPrintTagRoutes(srv);
+  srv.on("/api/nfc/tagread/reset", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_LOGS))) return;
+    tagReadForgetSeen();
+    srv.send(200, "application/json", "{\"ok\":true}");
+  });
   // Only parks the request: the reader belongs to the loop task, and a
   // measurement takes seconds.
   srv.on("/api/nfc/measure", HTTP_POST, [&srv]() {
