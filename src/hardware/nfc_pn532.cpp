@@ -92,6 +92,13 @@ bool pn532Ping() {
   return nfc && nfc->getFirmwareVersion() != 0;
 }
 
+// SAMConfig again, the one setting a start gives the chip. A PN532 that lost
+// power for a moment (a loose plug, 28.11.2026) answers the ping above but
+// finds no tag until it gets it back. A chip that kept it is not changed.
+bool pn532Rearm() {
+  return nfc && nfc->SAMConfig();
+}
+
 // Re-runs the start on the existing instance. Returns true once the reader
 // answers again.
 bool pn532Reinit(uint32_t* firmware_version) {

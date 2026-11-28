@@ -10,6 +10,7 @@
 
 bool pn532Begin(TwoWire* wire, int8_t reset_pin, int8_t irq_pin, uint32_t* firmware_version);
 bool pn532Ping();
+bool pn532Rearm();
 bool pn532Reinit(uint32_t* firmware_version);
 
 bool pn532ReadPassiveTarget(uint8_t* uid, uint8_t* uid_len, uint16_t timeout_ms);
