@@ -43,9 +43,11 @@
 //  spool in use outlives the tags of spools long thrown away. 767 UIDs are
 //  some 380 Bambu spools (two tags each).
 //
-//  Only while Creality or Snapmaker tags are switched on: those are the
-//  probes it saves. With both off the scale neither reads nor writes this
-//  area, exactly as before it existed.
+//  Always in use, whatever the Creality and Snapmaker modes are: a Bambu tag
+//  remembered as Bambu never gets the one try with the other keys that a
+//  refused Bambu key earns while they are automatic (tag_scan_mifare.cpp),
+//  and it is already known once a Creality tag switches the full path on.
+//  It costs a Bambu user one 8 byte write per new tag.
 // ============================================================
 
 // Two halves of 8 kB that take turns, see tag_family.cpp. A host test may
