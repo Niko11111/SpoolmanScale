@@ -23,6 +23,7 @@
 // scan path relies on that after a refused key.
 
 #include "nfc_pn7160.h"
+#include "pn7160_tuning.h"
 
 #include <string.h>
 
@@ -189,6 +190,7 @@ constexpr uint8_t  RESET_TRIES         = 3;
 constexpr uint16_t RESET_RETRY_MS      = 100;
 constexpr uint8_t  PEEK_BYTES          = 3;     // an NCI header
 constexpr uint16_t INIT_TIMEOUT_MS     = 150;   // the library's own value for CORE_INIT
+constexpr uint16_t EEPROM_SET_TIMEOUT_MS = 100; // the library's NCI_EEPROM_CONFIG_TIMEOUT_MS
 constexpr uint16_t FIELD_OFF_MS        = 20;    // as the PN532's field cycle
 constexpr uint8_t  ARM_DRAIN_FRAMES_MAX = 8;
 // CORE_RESET_NTF: [7] length of the manufacturer data, [8..] the data.
@@ -428,10 +430,29 @@ static bool startDiscovery(uint32_t deadline_ms) {
 // The library answers 0 for success, also where its return type is bool.
 static bool libOk(int result) { return result == SUCCESS; }
 
+// The bench setting of hardware/pn7160_tuning.h, written over what
+// configureSettings() has just written and applied the way the library applies
+// its own: a reset and CORE_INIT. The library setting adds nothing.
+static bool applyTuning() {
+  const Pn7160Tuning tuning = pn7160TuningGet();
+  const Pn7160Frame* frames = nullptr;
+  const size_t count = pn7160TuningFrames(tuning, &frames);
+  if (count == 0) return true;
+  for (size_t i = 0; i < count; i++) {
+    if (!control(frames[i].data, frames[i].len, deadlineIn(EEPROM_SET_TIMEOUT_MS))) return false;
+  }
+  if (!resetChip()) return false;
+  awaitNtf(GID_CORE, OID_CORE_RESET, deadlineIn(RESET_NTF_TIMEOUT_MS));
+  if (!control(CMD_CORE_INIT, sizeof(CMD_CORE_INIT), deadlineIn(INIT_TIMEOUT_MS))) return false;
+  logSDf("PN7160: tuning '%s' written over the library's settings", pn7160TuningName(tuning));
+  return true;
+}
+
 static const char* bringUp() {
   const char* failed = connect();
   if (failed) return failed;
   if (!libOk(s_lib->configureSettings())) return "settings";
+  if (!applyTuning()) return "tuning";
   if (!libOk(s_lib->configMode())) return "mode";
   if (!control(CMD_SET_DISCOVERY_PERIOD, sizeof(CMD_SET_DISCOVERY_PERIOD),
                deadlineIn(CTRL_TIMEOUT_MS))) return "period";
