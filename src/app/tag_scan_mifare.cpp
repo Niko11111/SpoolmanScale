@@ -47,14 +47,31 @@ static char cfs_checked_uid[24] = "";   // own CFS tag compared with Spoolman th
 // refused on every attempt, a weak chip only now and then.
 constexpr int FOREIGN_PROBE_AFTER_REFUSED_SCANS = 2;
 
+// Which keys the try uses on a tag remembered as `family`. One not known yet
+// gets every family that is automatic and not seen. One remembered as
+// Creality or Snapmaker gets its own key alone, while its family counts as
+// not seen: remembered under the old on/off switch, before a device kept the
+// seen flag, it would otherwise get neither the try nor its family's full
+// path (29.11.2026, the test board). A Bambu or blank one gets none.
+static bool probeWithCreality(TagFamily family) {
+  if (family != TAG_FAMILY_UNKNOWN && family != TAG_FAMILY_NOT_CREALITY &&
+      family != TAG_FAMILY_CREALITY) return false;
+  return tagReadProbeAllowed(TAG_READ_CREALITY);
+}
+
+static bool probeWithSnapmaker(TagFamily family) {
+  if (family != TAG_FAMILY_UNKNOWN && family != TAG_FAMILY_NOT_CREALITY &&
+      family != TAG_FAMILY_SNAPMAKER) return false;
+  return tagReadProbeAllowed(TAG_READ_SNAPMAKER);
+}
+
 // The one try with the Creality and Snapmaker keys while they are automatic
 // and not seen yet (services/tag_read_rules.h): once per placement, only for
 // a card that turned the Bambu keys down itself on two scans, the first and
 // its retry, with not a single block read. A tag that never answered says
-// nothing about its keys, and a remembered one goes its known way. Not while
-// the second tag of a Bambu spool is asked for: foreign keys knocked a weak
-// Bambu chip off the reader there (#77). The probe uses up no Bambu retry;
-// the rest follow after their backoff.
+// nothing about its keys. Not while the second tag of a Bambu spool is asked
+// for: foreign keys knocked a weak Bambu chip off the reader there (#77). The
+// probe uses up no Bambu retry; the rest follow after their backoff.
 static bool foreignProbeDue(const uint8_t *uid, int bambu_blocks_read) {
   if (foreign_probed || bambu_blocks_read > 0) return false;
   if (bambu_refused_scans < FOREIGN_PROBE_AFTER_REFUSED_SCANS) return false;
@@ -62,8 +79,7 @@ static bool foreignProbeDue(const uint8_t *uid, int bambu_blocks_read) {
   if (nfc_retry_count >= NFC_MAX_RETRIES) return false;
   if (secondTagExpectsBambu() || isSecondTagPopupOpen()) return false;
   const TagFamily family = tagFamilyGet(uid);
-  if (family != TAG_FAMILY_UNKNOWN && family != TAG_FAMILY_NOT_CREALITY) return false;
-  return tagReadProbeAllowed(TAG_READ_CREALITY) || tagReadProbeAllowed(TAG_READ_SNAPMAKER);
+  return probeWithCreality(family) || probeWithSnapmaker(family);
 }
 
 // A key opened the tag: remembered for its UID, and looked up by it at once.
@@ -84,9 +100,10 @@ static const char* crealityProbeWord(CrealityScanResult r) {
 static void foreignProbe(uint8_t *uid, const char *uid_str) {
   foreign_probed = true;
   const unsigned long t0 = millis();
+  const TagFamily family = tagFamilyGet(uid);
   const char *creality = "-", *snapmaker = "-";
   bool settled = false;
-  if (tagReadProbeAllowed(TAG_READ_CREALITY)) {
+  if (probeWithCreality(family)) {
     const CrealityScanResult r = probeCrealityTag(uid, 4);
     creality = crealityProbeWord(r);
     // Empty or unreadable still opened with Creality's key: its family, and
@@ -94,7 +111,7 @@ static void foreignProbe(uint8_t *uid, const char *uid_str) {
     if (r == CREALITY_SCAN_OK) creality_decoded = true;
     if (r != CREALITY_SCAN_NO_AUTH) { foreignProbeSettled(uid, TAG_FAMILY_CREALITY); settled = true; }
   }
-  if (!settled && tagReadProbeAllowed(TAG_READ_SNAPMAKER)) {
+  if (!settled && probeWithSnapmaker(family)) {
     const bool read = probeSnapmakerTag(uid, 4) != SNAPMAKER_SCAN_NO_AUTH;
     snapmaker = read ? "read" : "not opened";
     if (read) { snapmaker_decoded = true; foreignProbeSettled(uid, TAG_FAMILY_SNAPMAKER); }
