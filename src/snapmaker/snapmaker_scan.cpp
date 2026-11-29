@@ -151,12 +151,14 @@ SnapmakerScanResult probeSnapmakerTag(uint8_t *uid, uint8_t uid_len) {
   snprintf(uid_str, sizeof(uid_str), "%02X:%02X:%02X:%02X", uid[0], uid[1], uid[2], uid[3]);
   const bool opened =
       nfcAuthMifareSector(SNAPMAKER_PROBE_SECTOR, keyA[SNAPMAKER_PROBE_SECTOR], uid, NFC_KEY_A);
+  const char* answer = nfcLastAuthWord();
   // Woken either way: an authenticated card does not answer the next poll
   // (creality_scan.cpp), a refused one is off the reader for a while. The
   // same wake the Creality path uses after its reads.
   bool silent = false;
   const int woke = mifareWakeCard(uid, uid_str, &silent);
   if (opened) return scanSnapmakerTag(uid, uid_len);
-  logSDf("NFC: %s not opened with the Snapmaker keys, one try (woke=%d)", uid_str, woke);
+  logSDf("NFC: %s not opened with the Snapmaker keys, one try, %s (woke=%d)", uid_str, answer,
+         woke);
   return SNAPMAKER_SCAN_NO_AUTH;
 }

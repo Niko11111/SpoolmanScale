@@ -84,7 +84,8 @@ bool nfcInRelease();
 // gets up to three attempts, each after a fresh selection of the card.
 bool nfcReadMifareSector(int sector, uint8_t key[6], uint8_t uid[4], uint8_t blocks[4][16],
                          uint8_t key_type = NFC_KEY_B);
-// Whether the card itself refused a key during the last nfcReadMifareSector():
+// Whether the card itself refused a key during the last nfcReadMifareSector()
+// or nfcAuthMifareSector():
 // it answered the authentication and turned the key down (PN532 status 0x14,
 // PN7160 status 0x03, see nfc_rf_counts.h). False when every attempt went
 // unanswered - a weak or halted card, which may well hold that key. Only what
@@ -96,6 +97,10 @@ bool nfcLastSectorRefusedByCard();
 // are the chip's own: 0x14 is a refusal on a PN532, 0x03 on a PN7160.
 #define NFC_AUTH_STATUS_NONE 0xFF
 uint8_t nfcLastAuthStatus();
+// The last failed authentication in words, for a log line.
+inline const char* nfcLastAuthWord() {
+  return nfcLastSectorRefusedByCard() ? "refused by the card" : "no answer from the card";
+}
 bool nfcReadMifareBlock(uint8_t block, uint8_t data[16]);
 // One authentication of a sector trailer, no retry and no reselect: the
 // Creality writer probes which key a blank tag opens with, and a second try

@@ -18,7 +18,8 @@ bool pn532InRelease();
 uint8_t pn532RfFieldCycle();
 
 // Clears what the authentications of the last sector read came to. Called by
-// nfcReadMifareSector() for a PN532; the PN7160 keeps its own pair.
+// nfcReadMifareSector() and nfcAuthMifareSector() for a PN532; the PN7160
+// keeps its own pair.
 void pn532SectorReadStart();
 bool pn532ReadMifareSector(int sector, uint8_t key[6], uint8_t uid[4], uint8_t blocks[4][16],
                            uint8_t key_type);

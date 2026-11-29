@@ -184,9 +184,11 @@ CrealityScanResult probeCrealityTag(uint8_t *uid, uint8_t uid_len) {
     return scanCrealityTag(uid, uid_len, /*fresh=*/false);
   }
   // Woken for whatever comes next, the Bambu retries most likely.
+  const char* answer = nfcLastAuthWord();
   bool silent = false;
   const int woke = mifareWakeCard(uid, uid_str, &silent);
-  logSDf("NFC: %s not opened with the Creality key, one try (woke=%d)", uid_str, woke);
+  logSDf("NFC: %s not opened with the Creality key, one try, %s (woke=%d)", uid_str, answer,
+         woke);
   return CREALITY_SCAN_NO_AUTH;
 }
 

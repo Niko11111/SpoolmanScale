@@ -303,6 +303,7 @@ bool pn532AuthMifareSector(int sector, const uint8_t key[6], const uint8_t uid[4
   const bool ok = nfc->mifareclassic_AuthenticateBlock(u, 4, sector * 4 + 3,
                                                        key_type == NFC_KEY_A ? 0 : 1, k);
   countExchange();
+  if (!ok) noteAuthStatus();
   return ok;
 }
 

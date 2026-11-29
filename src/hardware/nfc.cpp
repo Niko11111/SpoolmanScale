@@ -109,7 +109,11 @@ bool nfcReadMifareBlock(uint8_t block, uint8_t data[16]) {
 
 bool nfcAuthMifareSector(int sector, const uint8_t key[6], const uint8_t uid[4],
                          uint8_t key_type) {
-  if (s_chip == NFC_CHIP_PN7160) return pn7160AuthMifare(sector, key, key_type);
+  if (s_chip == NFC_CHIP_PN7160) {
+    pn7160SectorReadStart();
+    return pn7160AuthMifare(sector, key, key_type);
+  }
+  pn532SectorReadStart();
   return pn532AuthMifareSector(sector, key, uid, key_type);
 }
 
