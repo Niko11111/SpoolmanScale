@@ -348,6 +348,7 @@ STR_TAG_COMP_NFCID_SUB	12	320	NEVER	src/ui/tag_companion_screen.cpp makeListBtn 
 # from x 56 to the end, 412 - 56 - 12 = 344, -20 for the tick; chips and tiles
 # 132 px with 12 px air.
 STR_UNK_ASK	16	290	NEVER	src/ui/ui_common.cpp addSettingRow title with help
+STR_EMBED_ANY	16	290	NEVER	src/ui/ui_common.cpp addSettingRow title with help
 STR_UNK_SUGGEST_ONE	14	400	NEVER	src/ui/unknown_spool_popup.cpp caption, UNK_TEXT_W
 STR_UNK_SUGGEST_MANY	14	400	NEVER	src/ui/unknown_spool_popup.cpp caption, UNK_TEXT_W
 STR_UNK_SUGGEST_NEW	14	400	NEVER	src/ui/unknown_spool_popup.cpp caption, UNK_TEXT_W

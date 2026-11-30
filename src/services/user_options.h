@@ -275,6 +275,17 @@ extern bool g_tag2_ask;
 // only those buttons, as before.
 extern bool g_unk_ask;
 
+// Whether any page may show the web interface in a frame, not only the
+// backend address stored on the scale (issue #78). Off by default: off sends
+// frame-ancestors with exactly that one origin, so opening FilaMan or
+// BamBuddy by its name while the scale knows its IP leaves the frame empty.
+// On sends frame-ancestors *, so both work - and so would any other page open
+// in the same browser, which could lay its own buttons over the scale's.
+// Flashing, erasing and restarting stay behind the maintenance switch, which
+// is what keeps that trade acceptable. Only read in FilaMan and BamBuddy
+// mode, the two backends that embed the scale.
+extern bool g_embed_any;
+
 // Whether the scale offers the AMS bay picker after weighing a spool, for the
 // backends that can pin a spool to a bay. Off by default: the assignment also
 // configures the bay on the printer over MQTT, and that is a side effect

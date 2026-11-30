@@ -631,8 +631,10 @@ static const char APP_JS[] PROGMEM =
   // spoolmanscale:theme by anyone else (the FilaMan plugin page), and kept in
   // sessionStorage so the next page of the scale starts in it instead of
   // flashing; otherwise the
-  // browser's, when data-tsys says so. Only the parent may set it, and that
-  // is the backend: the page's frame-ancestors lets nobody else frame it.
+  // browser's, when data-tsys says so. Only the parent may set it: the
+  // backend, which frame-ancestors names - or, with "Embed from any address"
+  // on, any page that frames the scale, which then picks light or dark and
+  // nothing more.
   // Set before the body is drawn, and again on every change, with the own
   // colours laid over the new palette.
   "var SCH=(function(){var d=document.documentElement,own=d.getAttribute('data-theme'),"

@@ -102,6 +102,12 @@ struct SettingDesc {
   // exception: it is not a switch, but it should read as active while a mode
   // is set. SET_BOOL ignores this - its own value decides.
   bool active_if_set;
+
+  // The web page is rebuilt after a change, not just the options list. For
+  // a row whose value other parts of that page are built from: the embed
+  // card words its steps by "embed_any". Last and usually left out, so a row
+  // without it reads false. The device ignores it.
+  bool reload_page;
 };
 
 // The subtitle a row shows, already resolved. In order: sub_fn when set, then

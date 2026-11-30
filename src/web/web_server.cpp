@@ -11,6 +11,7 @@
 #include "services/remote_link.h"
 #include "services/setup_portal.h"
 #include "services/tag_write.h"
+#include "services/user_options.h"
 #include "services/wifi_manager.h"
 #include "web/web_access.h"
 #include "web/web_assets.h"
@@ -176,6 +177,21 @@ static String backendFrameOrigin() {
   return origin;
 }
 
+// What frame-ancestors allows, empty for nothing. With "Embed from any
+// address" on, every origin: the backend opened by its name while the scale
+// knows its IP is a different origin to the browser, and the frame would stay
+// empty (issue #78). Still only in FilaMan and BamBuddy mode, and checked
+// before the stored address on purpose: an address the origin check refuses
+// (an IPv6 literal) embeds this way too. Without any backend address there
+// is no backend page to embed in, so the DENY stands as before.
+static String frameAncestors() {
+  if (!backendIsFilaMan() && !backendIsBamBuddy()) return "";
+  const char *base = backendBaseUrl();
+  if (!base || !base[0]) return "";
+  if (g_embed_any) return "*";
+  return backendFrameOrigin();
+}
+
 static void serverEnsureRunning() {
   if (ota_server_running) return;
   registerRoutes();
@@ -274,8 +290,9 @@ static void registerRoutes() {
       // The one exception is a FilaMan or BamBuddy backend set on the scale,
       // so its sidebar link or plugin page can show it. A browser that
       // knows frame-ancestors follows it and skips the DENY above; an older
-      // one keeps refusing every frame.
-      const String frame_origin = backendFrameOrigin();
+      // one keeps refusing every frame. "Embed from any address" widens it
+      // to every origin, see frameAncestors().
+      const String frame_origin = frameAncestors();
       if (frame_origin.length()) {
         ota_server.sendHeader("Content-Security-Policy", "frame-ancestors " + frame_origin);
       }
