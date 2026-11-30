@@ -17,6 +17,7 @@
 #include "services/backend_api.h"
 #include "services/drying_sync.h"
 #include "services/local_date.h"
+#include "services/location_display_rules.h"
 #include "services/tag_spool_match.h"
 #include "services/text_util.h"
 #include "ui/date_display.h"
@@ -123,7 +124,9 @@ bool labelSpoolFromScan(SpoolLabelData* out) {
   snprintf(out->article, sizeof(out->article), "%s", sm_article_nr);
   if (sm_tare_source != TARE_NONE && sm_spool_weight > 0) out->spool_weight_g = sm_spool_weight;
   if (sm_total > 0) out->net_weight_g = sm_total;
-  utf8Cut(sm_location_name, sizeof(out->location) - 1, out->location, sizeof(out->location));
+  char location_shown[sizeof(sm_location_name)];
+  locationForDisplay(sm_location_name, location_shown, sizeof(location_shown));
+  utf8Cut(location_shown, sizeof(out->location) - 1, out->location, sizeof(out->location));
   driedToLocal(sm_last_dried, out->dried, sizeof(out->dried));
   // The drying a Bambu tag recommends, until the backend's arrives: only
   // while the tag on the reader is the one that found this spool, and only

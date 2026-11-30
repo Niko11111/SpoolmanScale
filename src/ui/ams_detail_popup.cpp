@@ -13,6 +13,7 @@
 #include "more_info_screen.h"
 #include "services/backend.h"
 #include "services/ams_pick.h"
+#include "services/location_display_rules.h"
 #include "services/backend_api.h"
 #include "services/server_reach.h"
 #include "services/dried_batch.h"
@@ -881,7 +882,9 @@ static void buildGrid(lv_obj_t* box, const AmsSpoolDetail& d) {
   cell(box, AMSD_CA, AMSD_R2, STR_LBL_TEMP, nozzle, UI_COL_INK_2);
   // A frame where the spool can be taken out of the AMS from here: its
   // location is what changes when it is.
-  cell(box, AMSD_CB, AMSD_R2, STR_BTN_LOCATION, d.location, UI_COL_ACCENT,
+  char location_shown[sizeof(d.location)];
+  locationForDisplay(d.location, location_shown, sizeof(location_shown));
+  cell(box, AMSD_CB, AMSD_R2, STR_BTN_LOCATION, location_shown, UI_COL_ACCENT,
        UI_FONT_BODY, canTakeOut(d) ? locationCellCb : nullptr);
 
   // Used on the left, dried on the right - the order the main screen puts

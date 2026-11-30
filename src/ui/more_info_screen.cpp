@@ -2,6 +2,7 @@
 #include "navigation.h"
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
+#include "services/location_display_rules.h"
 #include "services/tag_field.h"
 
 #include <Arduino.h>
@@ -628,7 +629,9 @@ void fetchAndFillLocationList() {
     const char* current = locTargetCurrent();
     bool is_current = (current[0] && strcmp(loc_name, current) == 0);
 
-    lv_obj_t *lbl_row = listRowLabel(row, LR_TEXT_LOCATION, loc_name);
+    char loc_label[LOCATION_NAME_MAX];
+    locationForDisplay(loc_name, loc_label, sizeof(loc_label));
+    lv_obj_t *lbl_row = listRowLabel(row, LR_TEXT_LOCATION, loc_label);
     if (is_current) listRowMarkCurrent(row, lbl_row);
     // One line high, so dot mode shortens a long name instead of wrapping it.
     lv_obj_set_size(lbl_row, LOC_ROW_LABEL_W, lv_font_get_line_height(&lv_font_montserrat_ext_16));
@@ -1119,7 +1122,7 @@ void buildMoreInfoScreen() {
   lv_obj_t *btn_loc_val = lv_label_create(btn_loc);
   // Whole, the label's dot mode shortens it; a byte cut could split an umlaut.
   char loc_val_buf[LOCATION_NAME_MAX];
-  snprintf(loc_val_buf, sizeof(loc_val_buf), "%s", sm_location_name[0] ? sm_location_name : "-");
+  locationForDisplay(sm_location_name[0] ? sm_location_name : "-", loc_val_buf, sizeof(loc_val_buf));
   lv_label_set_text(btn_loc_val, loc_val_buf);
   lv_obj_set_style_text_color(btn_loc_val, lv_color_hex(UI_COL_ACCENT), 0);
   lv_obj_set_style_text_font(btn_loc_val, &lv_font_montserrat_ext_16, 0);
