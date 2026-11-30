@@ -11,6 +11,7 @@
 #include "app/setup_flow.h"
 #include "hardware/display.h"
 #include "hardware/display_power.h"
+#include "hardware/climate_sensor.h"
 #include "hardware/fuel_gauge.h"
 #include "hardware/i2c_scan.h"
 #include "hardware/nfc.h"
@@ -233,6 +234,8 @@ void appSetup() {
   // Before the header is built, so the first paint already has the percent
   // when a gauge is on the bus.
   fuelGaugePoll(true);
+  // Sends the serial number command; the loop collects the answer.
+  climateSensorPoll(true);
 
   // Build UI immediately after display init so the user sees a screen right away.
   // lbl_status shows STR_BOOTING until wifiConnect() completes

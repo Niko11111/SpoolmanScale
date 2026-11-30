@@ -7,6 +7,7 @@
 
 #include "app/app_state.h"
 #include "app_config.h"
+#include "hardware/climate_sensor.h"
 #include "hardware/i2c_scan.h"
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
@@ -47,6 +48,25 @@ static const char* rssiWord(int r) {
   return "weak";
 }
 
+// The climate sensor as it stands: null without one, otherwise its address,
+// serial number and the latest reading with its age in seconds. Raw values
+// with two decimals, for comparing against a reference hygrometer.
+static String climateJson() {
+  if (!climateSensorPresent()) return F("null");
+  char b[160];
+  ClimateReading r;
+  if (climateSensorReading(&r)) {
+    snprintf(b, sizeof(b),
+             "{\"addr\":\"0x%02X\",\"serial\":\"%08lX\",\"t\":%.2f,\"rh\":%.2f,\"age\":%lu}",
+             climateSensorAddress(), (unsigned long)climateSensorSerial(),
+             r.temp_c, r.rh_pct, (unsigned long)((millis() - r.at_ms) / 1000UL));
+  } else {
+    snprintf(b, sizeof(b), "{\"addr\":\"0x%02X\",\"serial\":\"%08lX\"}",
+             climateSensorAddress(), (unsigned long)climateSensorSerial());
+  }
+  return String(b);
+}
+
 static String statusJson() {
   String j = "{";
   j += "\"version\":\"" + jsonEsc(FW_VERSION) + "\"";
@@ -81,6 +101,7 @@ static String statusJson() {
   j += ",\"nfc\":" + String(nfc_ok ? "true" : "false");
   j += ",\"nfc_chip\":\"" + String(nfcChipName()) + "\"";
   j += ",\"i2c\":\"" + jsonEsc(i2cScanLast()) + "\"";
+  j += ",\"climate\":" + climateJson();
   {
     // Two forms on purpose. "diag" is the code, always English, for whoever is
     // reading a paste of this JSON in a support thread; "diagText" is what the
@@ -388,6 +409,7 @@ static void routes(WebServer &srv) {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_STATUS))) return;
     i2cScanRefresh(I2C_EXT);
     logSDf("I2C_EXT rescan: %s", i2cScanLast());
+    climateSensorPoll(true);
     srv.send(200, "application/json",
              String("{\"i2c\":\"") + jsonEsc(i2cScanLast()) + "\"}");
   });
