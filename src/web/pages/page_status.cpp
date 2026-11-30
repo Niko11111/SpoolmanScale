@@ -21,6 +21,7 @@
 #include "services/user_options.h"
 #include "ui/weight_format.h"
 #include "web/web_access.h"
+#include "web/web_climate.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
@@ -322,6 +323,9 @@ static String body() {
   h += row(T(STR_W_R_SCANS), String(scan_count));
   h += F("</div></div>");
 
+  // ---- room climate (only with a sensor) --------------------------------
+  h += webClimateCard();
+
   // ---- access -----------------------------------------------------------
   // Not a second navigation - the tabs already do that. This says which
   // sections are actually being served, which the tabs cannot show.
@@ -420,6 +424,8 @@ static void routes(WebServer &srv) {
     if (!webRequire(srv, GATE_OPEN, T(STR_W_NAV_STATUS))) return;
     srv.send(200, "application/json", statusJson());
   });
+
+  webClimateRoutes(srv);
 }
 
 extern const WebPage PAGE_STATUS;

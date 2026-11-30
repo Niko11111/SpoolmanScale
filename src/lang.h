@@ -2158,6 +2158,10 @@ enum StringID {
   STR_W_TAGRD_OFF,
   STR_W_TAGRD_SEEN,           // a tag of the family has opened on this scale
   STR_W_TAGRD_UNSEEN,
+  STR_W_C_CLIMATE,            // web status card: room climate from the SHT4x
+  STR_W_R_HUMIDITY,
+  STR_W_CLIMATE_NOW,          // right end of the 24 h axis
+  STR_W_CLIMATE_NOTE,
   STR_COUNT
 };
 

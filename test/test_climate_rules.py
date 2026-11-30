@@ -1,0 +1,100 @@
+"""Compile the production climate rules and read the decisions back: the
+running average starts at the first reading and settles, the history keeps
+ten minute means, leaves a gap empty, wraps after 24 hours and survives a
+millis() overflow (services/climate_rules.h)."""
+import subprocess
+import tempfile
+from pathlib import Path
+
+root = Path(__file__).parents[1]
+source = r"""
+#include "services/climate_rules.h"
+#include <cassert>
+#include <cmath>
+
+static bool near(float a, float b) { return std::fabs(a - b) < 0.011f; }
+static const uint32_t MIN_MS = 60UL * 1000UL;
+
+int main() {
+  // Smoothing: the first reading as it is, then 20 % of every step.
+  ClimateSmooth s;
+  climateSmoothReset(&s);
+  climateSmoothAdd(&s, 20.0f, 50.0f);
+  assert(s.ready && near(s.temp_c, 20.0f) && near(s.rh_pct, 50.0f));
+  climateSmoothAdd(&s, 25.0f, 60.0f);
+  assert(near(s.temp_c, 21.0f) && near(s.rh_pct, 52.0f));
+  // A step settles to within 1 % in about 20 readings, i.e. 20 minutes.
+  for (int i = 0; i < 20; i++) climateSmoothAdd(&s, 25.0f, 60.0f);
+  assert(std::fabs(s.rh_pct - 60.0f) < 0.2f);
+
+  static ClimateHistory h;
+  climateHistoryReset(&h);
+  assert(climateHistorySize(&h) == 0);
+  float t = 0, rh = 0;
+  assert(!climateHistoryAt(&h, 0, &t, &rh));
+
+  // Ten readings, one a minute, in the first slot: the open slot is their mean.
+  const uint32_t t0 = 5000;
+  for (int i = 0; i < 10; i++) climateHistoryAdd(&h, 20.0f + i * 0.1f, 50.0f + i, t0 + i * MIN_MS);
+  assert(climateHistorySize(&h) == 1);
+  assert(climateHistoryAt(&h, 0, &t, &rh));
+  assert(near(t, 20.45f) && near(rh, 54.5f));
+
+  // The eleventh minute closes it and opens the next.
+  climateHistoryAdd(&h, 22.0f, 40.0f, t0 + 10 * MIN_MS);
+  assert(h.count == 1 && climateHistorySize(&h) == 2);
+  assert(climateHistoryAt(&h, 0, &t, &rh) && near(t, 20.45f) && near(rh, 54.5f));
+  assert(climateHistoryAt(&h, 1, &t, &rh) && near(t, 22.0f) && near(rh, 40.0f));
+
+  // A sensor away for 35 minutes: slot 2 closed, then three empty slots, and
+  // the reading lands in the slot its time belongs to.
+  climateHistoryAdd(&h, 23.0f, 45.0f, t0 + 45 * MIN_MS);
+  assert(h.count == 4 && climateHistorySize(&h) == 5);
+  assert(climateHistoryAt(&h, 1, &t, &rh) && near(t, 22.0f));
+  assert(!climateHistoryAt(&h, 2, &t, &rh));
+  assert(!climateHistoryAt(&h, 3, &t, &rh));
+  assert(climateHistoryAt(&h, 4, &t, &rh) && near(t, 23.0f) && near(rh, 45.0f));
+
+  // Two days on: the ring holds 24 h, all of it empty but the newest reading.
+  climateHistoryAdd(&h, 18.0f, 60.0f, t0 + 45 * MIN_MS + 2UL * 24UL * 60UL * MIN_MS);
+  assert(h.count == CLIMATE_SLOTS);
+  assert(climateHistorySize(&h) == CLIMATE_SLOTS + 1);
+  for (uint16_t i = 0; i < CLIMATE_SLOTS - 1; i++) assert(!climateHistoryAt(&h, i, &t, &rh));
+  assert(climateHistoryAt(&h, CLIMATE_SLOTS, &t, &rh) && near(t, 18.0f) && near(rh, 60.0f));
+  assert(!climateHistoryAt(&h, CLIMATE_SLOTS + 1, &t, &rh));
+
+  // A day of readings fills every slot and the oldest falls out.
+  climateHistoryReset(&h);
+  for (uint32_t m = 0; m < 25UL * 60UL; m++) {
+    climateHistoryAdd(&h, (float)(m / 60), 50.0f, m * MIN_MS);
+  }
+  assert(h.count == CLIMATE_SLOTS);
+  // 149 slots closed, the ring keeps the last 144: the oldest is minutes
+  // 50..59 (hour 0), the newest closed one minutes 1480..1489 (hour 24).
+  assert(climateHistoryAt(&h, 0, &t, &rh) && near(t, 0.0f));
+  assert(climateHistoryAt(&h, CLIMATE_SLOTS - 1, &t, &rh) && near(t, 24.0f));
+
+  // Across the millis() overflow at about 49.7 days.
+  climateHistoryReset(&h);
+  const uint32_t before = 0xFFFFFFFFu - 2 * MIN_MS;
+  climateHistoryAdd(&h, 20.0f, 50.0f, before);
+  climateHistoryAdd(&h, 21.0f, 50.0f, before + 11 * MIN_MS);   // wraps
+  assert(h.count == 1 && climateHistorySize(&h) == 2);
+  assert(climateHistoryAt(&h, 1, &t, &rh) && near(t, 21.0f));
+
+  // Below zero rounds the right way.
+  climateHistoryReset(&h);
+  climateHistoryAdd(&h, -5.555f, 50.0f, 0);
+  assert(climateHistoryAt(&h, 0, &t, &rh) && near(t, -5.56f));
+  return 0;
+}
+"""
+
+with tempfile.TemporaryDirectory() as tmp:
+    cpp = Path(tmp) / "test.cpp"
+    binary = Path(tmp) / "test"
+    cpp.write_text(source, encoding="utf-8")
+    subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", str(root / "src"),
+                    str(cpp), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+print("climate rules ok")

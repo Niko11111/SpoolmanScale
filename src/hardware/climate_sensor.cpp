@@ -7,6 +7,7 @@
 #include "app_config.h"
 #include "hardware/i2c_scan.h"
 #include "hardware/sd_logger.h"
+#include "services/climate_store.h"
 #include "services/sht4x_rules.h"
 
 // Room climate changes over minutes, so one reading a minute is plenty. The
@@ -64,6 +65,7 @@ static void markGone() {
   s_phase = CLIMATE_IDLE;
   s_misses = 0;
   s_have_reading = false;
+  climateStoreRestartSmoothing();
 }
 
 static void countMiss(const char *what) {
@@ -127,6 +129,7 @@ static void finishMeasurement() {
   s_last_ms = millis();
   s_reading = { sample.temp_c, sample.rh_pct, s_last_ms };
   s_have_reading = true;
+  climateStoreAdd(sample.temp_c, sample.rh_pct, s_last_ms);
   // The first reading at every level, so a boot log says the sensor works;
   // the rest, one a minute, only at verbose.
   if (first || sd_verbose) {

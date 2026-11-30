@@ -4698,6 +4698,12 @@ const char* const STRINGS[][3] = {
     "Déjà reconnu sur cette balance." },  // STR_W_TAGRD_SEEN
   { "Auf dieser Waage noch keiner erkannt.", "None seen on this scale yet.",
     "Aucun encore reconnu sur cette balance." },  // STR_W_TAGRD_UNSEEN
+  { "Raumklima",                             "Room climate",                 "Climat ambiant" },  // STR_W_C_CLIMATE
+  { "Luftfeuchte",                           "Humidity",                     "Humidité" },  // STR_W_R_HUMIDITY
+  { "jetzt",                                 "now",                          "maintenant" },  // STR_W_CLIMATE_NOW
+  { "Gemessen an der Waage, geglättet über 5 Minuten. Der Verlauf beginnt mit dem letzten Start und reicht bis zu 24 Stunden zurück.",
+    "Measured at the scale, smoothed over 5 minutes. The history begins at the last start and reaches back up to 24 hours.",
+    "Mesuré sur la balance, lissé sur 5 minutes. L'historique commence au dernier démarrage et remonte jusqu'à 24 heures." },  // STR_W_CLIMATE_NOTE
 };
 
 StringID tagWriteResultString(uint8_t code) {
