@@ -439,6 +439,9 @@ static String body() {
          // put it back. A switch claiming a state the scale is not in is worse
          // than no answer at all.
          "if(!r2.ok){c.checked=!want;flash('os-s',WS.err,true,4000);return;}"
+         // A row other parts of the page are built from: the whole page,
+         // or a card below keeps describing the old value.
+         "if(d.reload){location.reload();return;}"
          "flash('os-s',WS.ok,false,4000);load();});});"
          "w.appendChild(c);w.appendChild(document.createElement('i'));"
          "v.appendChild(w);}"
@@ -454,6 +457,7 @@ static String body() {
          "if(i===d.v)op.selected=true;sel.appendChild(op);});"
          "sel.addEventListener('change',()=>{"
          "post('/api/settings',d.id+'='+sel.value).then(r2=>{"
+         "if(r2.ok&&d.reload){location.reload();return;}"
          "flash('os-s',r2.ok?WS.ok:WS.err,!r2.ok,4000);load();});});"
          "v.appendChild(sel);}"
 
@@ -536,6 +540,7 @@ static String settingsJson() {
     if (s.str_info) {
       j += F(",\"info\":\""); j += jsonEsc(T((StringID)s.str_info)); j += F("\"");
     }
+    if (s.reload_page) j += F(",\"reload\":1");
     if (!device_only && s.opt_str && s.opt_count) {
       j += F(",\"opts\":[");
       for (uint8_t v = 0; v < s.opt_count; v++) {

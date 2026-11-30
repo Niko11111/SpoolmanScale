@@ -4661,6 +4661,22 @@ const char* const STRINGS[][3] = {
     "%d g supposé" },  // STR_OPT_FULL_ASSUMED
   { "Filament auf der vollen Spule, %d bis %d g", "Filament on the spool when full, %d to %d g",
     "Filament de la bobine pleine, %d à %d g" },  // STR_OPT_FULL_RANGE
+  // ── Embedding from any address (issue #78) ──
+  { "Von jeder Adresse einbetten",
+    "Embed from any address",
+    "Intégrer depuis toute adresse" },  // STR_EMBED_ANY
+  { "Backend per Name oder IP öffnen",
+    "Open the backend by name or IP",
+    "Ouvrir le backend par nom ou IP" },  // STR_EMBED_ANY_SUB
+  { "An: Das Backend zeigt die Waage in seiner Seite, egal ob du es über seinen Namen oder seine IP öffnest (über http). Dafür darf dann auch jede andere Seite, die in diesem Browser offen ist, die Waage einbetten und eigene Knöpfe darüberlegen und so anklicken lassen, was die Weboberfläche freigibt. Flashen, Löschen und Neustart bleiben gesperrt, solange „Wartung“ aus ist.\n\nAus: Nur die auf der Waage eingetragene Backend-Adresse darf sie einbetten.",
+    "On: the backend shows the scale in its page whether you open it by its name or by its IP (over http). In exchange, any other page open in this browser may then embed the scale too, lay its own buttons over it and so get clicked whatever the web interface allows. Flashing, erasing and restarting stay locked as long as \"Maintenance\" is off.\n\nOff: only the backend address entered on the scale may embed it.",
+    "Activé : le backend affiche la balance dans sa page, que vous l'ouvriez par son nom ou son IP (en http). Mais toute autre page ouverte dans ce navigateur peut alors aussi l'intégrer, poser ses boutons dessus et faire cliquer ce que l'interface web autorise. Flashage, effacement et redémarrage restent bloqués tant que Maintenance est désactivé.\n\nDésactivé : seule l'adresse du backend saisie sur la balance peut l'intégrer." },  // STR_EMBED_ANY_INFO
+  { "%s im Browser über http öffnen, unter dieser oder einer anderen Adresse",
+    "Open %s in the browser over http, at this address or any other",
+    "Ouvrez %s dans le navigateur en http, à cette adresse ou à une autre" },  // STR_W_EMBED_OPEN_ANY
+  { "„Von jeder Adresse einbetten“ ist an: Die Waage erscheint unter Name und IP gleichermaßen, solange das Backend über http geöffnet ist. Dafür dürfte auch jede andere Seite in diesem Browser sie einbetten.",
+    "\"Embed from any address\" is on: the scale shows under a name and an IP alike, as long as the backend is opened over http. In exchange, any other page in this browser could embed it as well.",
+    "« Intégrer depuis toute adresse » est activé : la balance s'affiche sous un nom comme sous une IP, tant que le backend est ouvert en http. En contrepartie, toute autre page de ce navigateur pourrait aussi l'intégrer." },  // STR_W_EMBED_NOTE_ANY
 };
 
 StringID tagWriteResultString(uint8_t code) {

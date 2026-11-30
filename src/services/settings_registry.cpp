@@ -107,6 +107,7 @@ static const uint16_t OPT_AMS_MODE[] = {
 //    str_name / str_sub / str_info / icon
 //    def / opt_count / opt_str
 //    applies / sub_fn / on_change / opens / opt_ok / active_if_set
+//    reload_page, left out where false
 // ---------------------------------------------------------------------------
 const SettingDesc SETTINGS[] = {
 
@@ -243,6 +244,17 @@ const SettingDesc SETTINGS[] = {
     STR_BBAMS_ASK, STR_BBAMS_ASK_SUB, STR_BBAMS_ASK_INFO, LV_SYMBOL_SHUFFLE,
     0, 0, nullptr,
     nullptr, nullptr, nullptr, OPEN_NONE, nullptr, false },
+
+  // ---- FilaMan and BamBuddy ----------------------------------------------
+
+  // Who may show the web interface in a frame (issue #78). Last, because it
+  // is about the backend's page rather than about a spool. Both backends
+  // that embed the scale, so web_server.cpp reads it only in those modes.
+  // The help text carries the warning; see g_embed_any for the trade.
+  { "embed_any", SET_BOOL, SC_FILAMAN | SC_BAMBUDDY, &g_embed_any,
+    STR_EMBED_ANY, STR_EMBED_ANY_SUB, STR_EMBED_ANY_INFO, LV_SYMBOL_EYE_OPEN,
+    0, 0, nullptr,
+    nullptr, nullptr, nullptr, OPEN_NONE, nullptr, false, true },
 };
 
 const size_t SETTINGS_COUNT = sizeof(SETTINGS) / sizeof(SETTINGS[0]);
