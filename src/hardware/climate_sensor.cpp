@@ -116,12 +116,13 @@ static void finishSerial() {
   startPhase(SHT4X_CMD_MEASURE_HIGH, CLIMATE_MEASURE_SENT, "measure command");
 }
 
-static void finishMeasurement() {
+// True for a new reading, and for a miss that took the sensor away.
+static bool finishMeasurement() {
   uint8_t frame[SHT4X_FRAME_LEN];
   Sht4xSample sample;
   if (!readFrame(frame) || !sht4xDecodeMeasurement(frame, &sample)) {
     countMiss("measurement");
-    return;
+    return s_addr == 0;
   }
   const bool first = !s_have_reading;
   s_misses = 0;
@@ -136,11 +137,12 @@ static void finishMeasurement() {
     logSDf("%sClimate: %.2f C, %.2f %%RH",
            first ? "" : "[verbose] ", sample.temp_c, sample.rh_pct);
   }
+  return true;
 }
 
-void climateSensorPoll(bool force) {
+bool climateSensorPoll(bool force) {
   if (force) detect();
-  if (!s_addr) return;
+  if (!s_addr) return false;
 
   const uint32_t now = millis();
   switch (s_phase) {
@@ -148,7 +150,7 @@ void climateSensorPoll(bool force) {
       if ((uint32_t)(now - s_phase_ms) >= CLIMATE_ANSWER_WAIT_MS) finishSerial();
       break;
     case CLIMATE_MEASURE_SENT:
-      if ((uint32_t)(now - s_phase_ms) >= CLIMATE_ANSWER_WAIT_MS) finishMeasurement();
+      if ((uint32_t)(now - s_phase_ms) >= CLIMATE_ANSWER_WAIT_MS) return finishMeasurement();
       break;
     case CLIMATE_IDLE:
       if ((uint32_t)(now - s_last_ms) >= CLIMATE_POLL_MS) {
@@ -158,4 +160,5 @@ void climateSensorPoll(bool force) {
       }
       break;
   }
+  return false;
 }

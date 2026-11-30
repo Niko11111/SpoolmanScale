@@ -28,6 +28,7 @@
 #include "bambu/bambu_tag.h"
 #include "hardware/display_power.h"
 #include "hardware/climate_sensor.h"
+#include "ui/header_climate.h"
 #include "hardware/fuel_gauge.h"
 #include "hardware/nfc.h"
 #include "hardware/scale.h"
@@ -1921,7 +1922,8 @@ void appLoop() {
   // percent or direction is the only reason the header is redrawn here.
   if (fuelGaugePoll()) updateHeaderStatus();
   // Same bus, paces itself to a reading a minute, never waits on the chip.
-  climateSensorPoll();
+  // The header is re-laid only when the chip would show other numbers.
+  if (climateSensorPoll() && headerClimateStale()) updateHeaderStatus();
 
   // What the device would tell its owner if it could talk. Paces itself, so it
   // is called unconditionally; the banner call below is a compare on every
