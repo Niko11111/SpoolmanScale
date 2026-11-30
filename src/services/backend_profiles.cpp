@@ -14,9 +14,10 @@
 #define NVS_OTHER_NAME      "bp1_name"
 #define NVS_OTHER_NAME_FOR  "bp1_for"
 
-// Not live yet at spooly.eu (404 on 03.11.2026): this branch tests against dev,
-// the merge changes it to https://spooly.eu/api/spoolman.
-#define SPOOLY_URL         "https://dev.spooly.eu/api/spoolman"
+// Spooly's live API (since 30.11.2026). A key entered while this pointed at
+// dev.spooly.eu stays with the profile (loadProfileAccess()), but the live
+// server does not know it: it answers 401 until the live key is entered.
+#define SPOOLY_URL         "https://spooly.eu/api/spoolman"
 #define SPOOLY_ACCOUNT_URL "https://spooly.eu"
 
 static const BackendProfile PROFILES[BP_COUNT] = {
