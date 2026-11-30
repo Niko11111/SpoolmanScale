@@ -143,6 +143,7 @@ STR_DIAG_PN532_MUTE_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, 
 STR_DIAG_UNCAL_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
 STR_DIAG_INVERTED_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
 STR_DIAG_NOISY_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
+STR_DIAG_ZERO_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
 
 # --- found by the width sweep of 16/09/2026 ---------------------------------
 # Every warning of check() was followed to its real widget. These are the places

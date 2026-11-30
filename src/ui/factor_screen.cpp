@@ -204,7 +204,7 @@ static void onZero(lv_event_t *e) {
     return;
   }
   int32_t raw = scaleHardwareReadRaw();
-  saveTareOffset(raw);
+  saveTareOffset(raw, "calibration");
   scale_weight_g = 0.0f;
   resetScaleFilter();
   if (lbl_scale_weight) lv_label_set_text(lbl_scale_weight, "0 g");

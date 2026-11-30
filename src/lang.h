@@ -2149,6 +2149,10 @@ enum StringID {
   STR_EMBED_ANY_INFO,
   STR_W_EMBED_OPEN_ANY,
   STR_W_EMBED_NOTE_ANY,
+  // Self diagnosis: a stored zero that held a load (Issue #102)
+  STR_DIAG_ZERO_BANNER,
+  STR_DIAG_ZERO_TITLE,
+  STR_DIAG_ZERO_TEXT,
   STR_COUNT
 };
 

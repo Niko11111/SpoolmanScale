@@ -65,7 +65,7 @@ static void handleCommand(const char* base, const char* key, const char* cmd,
     // Same three steps the tare button on the main screen performs. The
     // display picks the new value up on the next updateDisplay().
     int32_t raw = scaleHardwareReadRaw();
-    saveTareOffset(raw);
+    saveTareOffset(raw, "BamBuddy server");
     scale_weight_g = 0.0f;
     resetScaleFilter();
     bbSetTare(base, key, raw);

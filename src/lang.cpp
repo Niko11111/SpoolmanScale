@@ -4677,6 +4677,20 @@ const char* const STRINGS[][3] = {
   { "„Von jeder Adresse einbetten“ ist an: Die Waage erscheint unter Name und IP gleichermaßen, solange das Backend über http geöffnet ist. Dafür dürfte auch jede andere Seite in diesem Browser sie einbetten.",
     "\"Embed from any address\" is on: the scale shows under a name and an IP alike, as long as the backend is opened over http. In exchange, any other page in this browser could embed it as well.",
     "« Intégrer depuis toute adresse » est activé : la balance s'affiche sous un nom comme sous une IP, tant que le backend est ouvert en http. En contrepartie, toute autre page de ce navigateur pourrait aussi l'intégrer." },  // STR_W_EMBED_NOTE_ANY
+  // ── Diagnosis: a stored zero that holds a load (Issue #102) ──
+  { "Nullpunkt passt nicht", "Zero point is off", "Point zéro décalé" },  // STR_DIAG_ZERO_BANNER
+  { "Nullpunkt passt nicht", "Zero point is off", "Point zéro décalé" },  // STR_DIAG_ZERO_TITLE
+  { "Beim Start zeigte die Waage deutlich unter 0 g. Meist lag beim "
+    "gespeicherten Nullpunkt etwas auf, zum Beispiel eine Spule.\n\n"
+    "Nimm alles von der Waage und drücke TARE.\n\n"
+    "Sinkt die Zahl danach beim Auflegen, statt zu steigen, sind an der "
+    "NAU7802 A+ und A- vertauscht.",
+    "At start the scale read well below 0 g. Usually something lay on the "
+    "pad as the stored zero was set, a spool for example.\n\n"
+    "Take everything off the pad and press TARE.\n\n"
+    "If the number then goes down instead of up when you load the pad, A+ and "
+    "A- are swapped on the NAU7802.",
+    "Au démarrage, la balance affichait bien moins de 0 g. Souvent, le zéro a été fait avec une bobine sur le plateau.\n\nRetirez tout du plateau et appuyez sur TARE.\n\nSi ensuite le nombre baisse en chargeant le plateau, A+ et A- sont inversés sur le NAU7802." },  // STR_DIAG_ZERO_TEXT
 };
 
 StringID tagWriteResultString(uint8_t code) {
