@@ -660,7 +660,7 @@ void buildUI() {
       // all ones, and tare would store -1 as the zero point.
       if (scale_ready && scaleHardwarePresent()) {
         int32_t raw = scaleHardwareReadRaw();
-        saveTareOffset(raw);
+        saveTareOffset(raw, "TARE button");
         scale_weight_g = 0.0f;
         resetScaleFilter();
         lv_label_set_text(lbl_scale_weight, "0 g");

@@ -847,8 +847,9 @@ void appLoop() {
   // exactly what must not happen inside its own callback.
   if (cal_reset_pending) {
     cal_reset_pending = false;
+    // Zero first, while the old factor can still say in grams what it took.
+    saveTareOffset(0, "calibration reset");
     saveCalFactor(CAL_FACTOR_DEFAULT);
-    saveTareOffset(0);
     resetScaleFilter();
     scale_weight_g = 0.0f;
     logSD("Calibration reset to defaults");

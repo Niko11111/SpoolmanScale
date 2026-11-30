@@ -4661,6 +4661,20 @@ const char* const STRINGS[][3] = {
     "%d g supposé" },  // STR_OPT_FULL_ASSUMED
   { "Filament auf der vollen Spule, %d bis %d g", "Filament on the spool when full, %d to %d g",
     "Filament de la bobine pleine, %d à %d g" },  // STR_OPT_FULL_RANGE
+  // ── Diagnosis: a stored zero that holds a load (Issue #102) ──
+  { "Nullpunkt passt nicht", "Zero point is off", "Point zéro décalé" },  // STR_DIAG_ZERO_BANNER
+  { "Nullpunkt passt nicht", "Zero point is off", "Point zéro décalé" },  // STR_DIAG_ZERO_TITLE
+  { "Beim Start zeigte die Waage deutlich unter 0 g. Meist lag beim "
+    "gespeicherten Nullpunkt etwas auf, zum Beispiel eine Spule.\n\n"
+    "Nimm alles von der Waage und drücke TARE.\n\n"
+    "Sinkt die Zahl danach beim Auflegen, statt zu steigen, sind an der "
+    "NAU7802 A+ und A- vertauscht.",
+    "At start the scale read well below 0 g. Usually something lay on the "
+    "pad as the stored zero was set, a spool for example.\n\n"
+    "Take everything off the pad and press TARE.\n\n"
+    "If the number then goes down instead of up when you load the pad, A+ and "
+    "A- are swapped on the NAU7802.",
+    "Au démarrage, la balance affichait bien moins de 0 g. Souvent, le zéro a été fait avec une bobine sur le plateau.\n\nRetirez tout du plateau et appuyez sur TARE.\n\nSi ensuite le nombre baisse en chargeant le plateau, A+ et A- sont inversés sur le NAU7802." },  // STR_DIAG_ZERO_TEXT
 };
 
 StringID tagWriteResultString(uint8_t code) {

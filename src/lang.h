@@ -2144,6 +2144,10 @@ enum StringID {
   STR_OPT_FULL,
   STR_OPT_FULL_ASSUMED,
   STR_OPT_FULL_RANGE,
+  // Self diagnosis: a stored zero that held a load (Issue #102)
+  STR_DIAG_ZERO_BANNER,
+  STR_DIAG_ZERO_TITLE,
+  STR_DIAG_ZERO_TEXT,
   STR_COUNT
 };
 

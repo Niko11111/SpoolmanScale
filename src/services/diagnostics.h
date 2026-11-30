@@ -28,6 +28,7 @@ enum DiagCode : uint8_t {
   DIAG_SCALE_UNCALIBRATED,  // cal_factor still CAL_FACTOR_DEFAULT
   DIAG_SCALE_INVERTED,      // A+ and A- swapped
   DIAG_SCALE_NOISY,         // spread far too wide for a settled pad
+  DIAG_SCALE_ZERO_OFF,      // first settled reading after boot far below zero
 };
 
 // What the popup offers besides "Later". Deliberately small: an action the
@@ -47,6 +48,10 @@ enum DiagAction : uint8_t {
 // rather than in the loop, so the loop keeps one line and the thresholds stay
 // next to the code that interprets them.
 void diagnosticsNoteSample(float weight_g, float spread_g);
+
+// Called by saveTareOffset() for every new zero: whoever set it has decided
+// what an empty pad is, so a zero judged wrong at boot is no longer a finding.
+void diagnosticsNoteZeroSaved();
 
 // Re-evaluates at most every DIAG_TICK_MS. Safe to call every pass.
 void diagnosticsTick();

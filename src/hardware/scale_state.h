@@ -4,7 +4,10 @@
 
 void saveCalFactor(float factor);
 void saveBagWeight(float weight);
-void saveTareOffset(int32_t offset);
+// Every new zero writes one log line with `source` (plain ASCII, e.g. "TARE
+// button") and the grams it takes away, so a zero that holds a spool can be
+// traced to the moment it was set (Issue #102).
+void saveTareOffset(int32_t offset, const char *source);
 void resetScaleFilter();
 
 // Drift correction for an empty pad. Call once per new sample, after
