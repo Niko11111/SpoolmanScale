@@ -10,16 +10,19 @@
 // parameter, so lang.h has to come after anything that pulls it in.
 #include "lang.h"
 
-// Room for 145 slots of two values ("-12.34," / "100.0,") plus the frame.
-#define CLIMATE_JSON_RESERVE 2400
+// Room for 144 slots of two values ("-12.34," / "100.0,"), the single
+// readings of the open slot and the frame.
+#define CLIMATE_JSON_RESERVE 3000
+#define MS_PER_S 1000UL
 
+// The closed ten minute slots, oldest first, null for one without a reading.
+// The newest of them ended "edge" seconds ago.
 static void appendSeries(String &j, const char *key, bool humidity) {
   const ClimateHistory &h = climateStoreHistory();
-  const uint16_t n = climateHistorySize(&h);
   j += ",\"";
   j += key;
   j += "\":[";
-  for (uint16_t i = 0; i < n; i++) {
+  for (uint16_t i = 0; i < h.count; i++) {
     if (i) j += ',';
     float t = 0, rh = 0;
     if (!climateHistoryAt(&h, i, &t, &rh)) {
@@ -31,6 +34,25 @@ static void appendSeries(String &j, const char *key, bool humidity) {
     char b[12];
     if (humidity) snprintf(b, sizeof(b), "%.1f", rh);
     else          snprintf(b, sizeof(b), "%.2f", t);
+    j += b;
+  }
+  j += ']';
+}
+
+// The open slot's readings one by one as [seconds ago, humidity,
+// temperature], so the curve moves every minute and not every ten.
+static void appendRecent(String &j) {
+  const ClimateHistory &h = climateStoreHistory();
+  const uint32_t now = millis();
+  char b[48];
+  snprintf(b, sizeof(b), ",\"edge\":%lu,\"rr\":[",
+           h.open ? (unsigned long)((now - h.open_ms) / MS_PER_S) : 0UL);
+  j += b;
+  float t = 0, rh = 0;
+  uint32_t at = 0;
+  for (uint8_t i = 0; climateHistoryRecentAt(&h, i, &t, &rh, &at); i++) {
+    snprintf(b, sizeof(b), "%s[%lu,%.1f,%.2f]", i ? "," : "",
+             (unsigned long)((now - at) / MS_PER_S), rh, t);
     j += b;
   }
   j += ']';
@@ -50,6 +72,7 @@ static String climateApiJson() {
   j += climateSensorPresent() ? ",\"present\":true" : ",\"present\":false";
   appendSeries(j, "rhs", true);
   appendSeries(j, "ts", false);
+  appendRecent(j);
   j += '}';
   return j;
 }
@@ -59,7 +82,7 @@ static String climateApiJson() {
 static String chartBlock(const char *title, const char *id) {
   String h = F("<div class='clch'><div class='k'>");
   h += title;
-  h += F(", 24 h</div><svg id='");
+  h += F("</div><svg id='");
   h += id;
   h += F("' height='120' role='img' aria-label='");
   h += title;
@@ -85,38 +108,48 @@ static String cardStyle() {
 static String cardScript() {
   String h = F("<script>");
   h += "const CLN=" + jsStr(T(STR_W_CLIMATE_NOW)) + ";";
-  h += F("const CLS=144;let clData=null;"
-         "function clAgo(k){const m=k*10;if(!m)return CLN;"
+  // The time axis grows with the history in these steps, so a scale that
+  // started minutes ago does not show them as a sliver at the right edge.
+  h += F("const CLM=1440,CLSTEP=[60,180,360,720,1440];let clData=null;"
+         "function clSpanTxt(m){return m>=60?(m/60)+' h':m+' min';}"
+         "function clAgo(m){m=Math.round(m);if(m<1)return CLN;"
          "const hh=Math.floor(m/60),mm=m%60;"
          "return '-'+(hh?hh+' h ':'')+(mm?mm+' min':'');}"
-         "function clDraw(id,vals,unit,span,dec){"
+         // Minutes ago per point: a closed slot at its middle, counted back
+         // from the edge of the open slot, then the open slot's readings.
+         "function clPts(d,k,ki){const n=d[k].length,e=d.edge/60;"
+         "const p=d[k].map((v,i)=>({a:e+(n-1-i)*10+5,v:v}));"
+         "d.rr.forEach(r=>p.push({a:r[0]/60,v:r[ki]}));"
+         "return p.filter(q=>q.a<=CLM);}"
+         "function clDraw(id,pts,unit,span,dec){"
          "const s=document.getElementById(id);if(!s)return;"
          "const W=s.clientWidth||600,H=120,L=44,R=10,TP=8,B=22;"
          "s.setAttribute('viewBox','0 0 '+W+' '+H);"
-         "const n=vals.length,got=vals.filter(v=>v!==null);"
+         "const n=pts.length,got=pts.filter(q=>q.v!==null).map(q=>q.v);"
          "if(!got.length){s.innerHTML='';return;}"
          "let lo=Math.min(...got),hi=Math.max(...got);"
          "if(hi-lo<span){const m=(hi+lo)/2;lo=m-span/2;hi=m+span/2;}"
-         "const x=i=>W-R-(n-1-i)*(W-L-R)/CLS;"
+         "const oldest=Math.max(...pts.map(q=>q.a));"
+         "const SP=CLSTEP.find(v=>v>=oldest)||CLM;"
+         "const x=a=>W-R-a*(W-L-R)/SP;"
          "const y=v=>TP+(hi-v)*(H-TP-B)/(hi-lo);"
          "let d='',dots='',pen=false;"
-         "vals.forEach((v,i)=>{if(v===null){pen=false;return;}"
-         "const lone=(i===0||vals[i-1]===null)&&(i===n-1||vals[i+1]===null);"
-         "if(lone)dots+='<circle cx=\"'+x(i).toFixed(1)+'\" cy=\"'+y(v).toFixed(1)+'\" r=\"3\" fill=\"var(--accent)\"/>';"
-         "d+=(pen?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1);pen=true;});"
+         "pts.forEach((q,i)=>{if(q.v===null){pen=false;return;}"
+         "const lone=(i===0||pts[i-1].v===null)&&(i===n-1||pts[i+1].v===null);"
+         "if(lone)dots+='<circle cx=\"'+x(q.a).toFixed(1)+'\" cy=\"'+y(q.v).toFixed(1)+'\" r=\"3\" fill=\"var(--accent)\"/>';"
+         "d+=(pen?'L':'M')+x(q.a).toFixed(1)+' '+y(q.v).toFixed(1);pen=true;});"
          "const g=v=>'<line x1=\"'+L+'\" x2=\"'+(W-R)+'\" y1=\"'+y(v).toFixed(1)+'\" y2=\"'+y(v).toFixed(1)+'\" stroke=\"var(--line-soft)\"/>'"
          "+'<text x=\"'+(L-6)+'\" y=\"'+(y(v)+4).toFixed(1)+'\" text-anchor=\"end\">'+v.toFixed(dec)+'</text>';"
          "const xt=(px,t,a)=>'<text x=\"'+px+'\" y=\"'+(H-6)+'\" text-anchor=\"'+a+'\">'+t+'</text>';"
          "s.innerHTML=g(hi)+g((hi+lo)/2)+g(lo)"
-         "+xt(L,'-24 h','start')+xt(L+(W-L-R)/2,'-12 h','middle')+xt(W-R,CLN,'end')"
+         "+xt(L,'-'+clSpanTxt(SP),'start')+xt(L+(W-L-R)/2,'-'+clSpanTxt(SP/2),'middle')+xt(W-R,CLN,'end')"
          "+'<line id=\"'+id+'X\" y1=\"'+TP+'\" y2=\"'+(H-B)+'\" stroke=\"var(--ink-soft)\" visibility=\"hidden\"/>'"
          "+'<path d=\"'+d+'\" fill=\"none\" stroke=\"var(--accent)\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>'+dots;"
-         "s.onpointermove=e=>{const r=s.getBoundingClientRect();"
-         "const k=Math.round((W-R-(e.clientX-r.left))*CLS/(W-L-R));"
-         "const i=Math.min(n-1,Math.max(0,n-1-k));"
-         "const c=document.getElementById(id+'X'),tip=document.getElementById(id+'Tip');"
-         "c.setAttribute('x1',x(i));c.setAttribute('x2',x(i));c.setAttribute('visibility','visible');"
-         "tip.textContent=clAgo(n-1-i)+': '+(vals[i]===null?'-':vals[i].toFixed(dec)+' '+unit);};"
+         "s.onpointermove=e=>{const mx=e.clientX-s.getBoundingClientRect().left;"
+         "let bi=0,bd=1e9;pts.forEach((q,i)=>{const dd=Math.abs(x(q.a)-mx);if(dd<bd){bd=dd;bi=i;}});"
+         "const q=pts[bi],c=document.getElementById(id+'X'),tip=document.getElementById(id+'Tip');"
+         "c.setAttribute('x1',x(q.a));c.setAttribute('x2',x(q.a));c.setAttribute('visibility','visible');"
+         "tip.textContent=clAgo(q.a)+': '+(q.v===null?'-':q.v.toFixed(dec)+' '+unit);};"
          "s.onpointerleave=()=>{const c=document.getElementById(id+'X');"
          "if(c)c.setAttribute('visibility','hidden');"
          "document.getElementById(id+'Tip').innerHTML='&nbsp;';};}"
@@ -124,7 +157,7 @@ static String cardScript() {
          "const t=document.getElementById('clT'),h=document.getElementById('clRh');"
          "if(t)t.textContent=d.t===null?'-':d.t.toFixed(1)+' \\u00B0C';"
          "if(h)h.textContent=d.rh===null?'-':Math.round(d.rh)+' %';"
-         "clDraw('clRhC',d.rhs,'%',10,0);clDraw('clTC',d.ts,'\\u00B0C',2,1);}"
+         "clDraw('clRhC',clPts(d,'rhs',1),'%',10,0);clDraw('clTC',clPts(d,'ts',2),'\\u00B0C',2,1);}"
          "function clTick(){if(document.hidden)return;"
          "fetch('/api/climate',{cache:'no-store'}).then(r=>r.json()).then(clShow).catch(()=>{});}"
          "clTick();setInterval(clTick,60000);"

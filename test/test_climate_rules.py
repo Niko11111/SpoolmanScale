@@ -40,11 +40,21 @@ int main() {
   assert(climateHistoryAt(&h, 0, &t, &rh));
   assert(near(t, 20.45f) && near(rh, 54.5f));
 
+  // The open slot also keeps each reading with its time.
+  assert(h.recent_n == 10);
+  uint32_t at = 0;
+  assert(climateHistoryRecentAt(&h, 3, &t, &rh, &at) && near(t, 20.3f) && near(rh, 53.0f));
+  assert(at == t0 + 3 * MIN_MS);
+  assert(!climateHistoryRecentAt(&h, 10, &t, &rh, &at));
+
   // The eleventh minute closes it and opens the next.
   climateHistoryAdd(&h, 22.0f, 40.0f, t0 + 10 * MIN_MS);
   assert(h.count == 1 && climateHistorySize(&h) == 2);
   assert(climateHistoryAt(&h, 0, &t, &rh) && near(t, 20.45f) && near(rh, 54.5f));
   assert(climateHistoryAt(&h, 1, &t, &rh) && near(t, 22.0f) && near(rh, 40.0f));
+  // Closing a slot starts the single readings over with the new one.
+  assert(h.recent_n == 1);
+  assert(climateHistoryRecentAt(&h, 0, &t, &rh, &at) && near(t, 22.0f) && at == t0 + 10 * MIN_MS);
 
   // A sensor away for 35 minutes: slot 2 closed, then three empty slots, and
   // the reading lands in the slot its time belongs to.

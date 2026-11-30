@@ -25,6 +25,11 @@ constexpr uint32_t CLIMATE_SLOT_MS = 10UL * 60UL * 1000UL;
 constexpr uint16_t CLIMATE_SLOTS = 144;              // 24 h of 10 min slots
 constexpr uint16_t CLIMATE_RH_EMPTY = 0xFFFF;        // marks a slot with no reading
 constexpr float CLIMATE_CENTI = 100.0f;              // slots store 1/100 units
+// The readings of the open slot, kept one by one so a curve can show the
+// last minutes at their own time: with only the slot mean, a freshly started
+// scale showed one dot that did not move for ten minutes. Ten readings fit a
+// slot at one a minute; a few spare cover a late loop pass.
+constexpr uint8_t CLIMATE_RECENT_MAX = 16;
 
 struct ClimateSmooth {
   bool ready;
@@ -66,6 +71,9 @@ struct ClimateHistory {
   float sum_t;
   float sum_rh;
   uint16_t n;
+  ClimateSlot recent[CLIMATE_RECENT_MAX];
+  uint32_t recent_ms[CLIMATE_RECENT_MAX];
+  uint8_t recent_n;
 };
 
 inline void climateHistoryReset(ClimateHistory *h) {
@@ -76,6 +84,7 @@ inline void climateHistoryReset(ClimateHistory *h) {
   h->sum_t = 0;
   h->sum_rh = 0;
   h->n = 0;
+  h->recent_n = 0;
 }
 
 inline void climateHistoryPush(ClimateHistory *h, ClimateSlot s) {
@@ -103,6 +112,7 @@ inline void climateHistoryCatchUp(ClimateHistory *h, uint32_t now_ms) {
   h->sum_t = 0;
   h->sum_rh = 0;
   h->n = 0;
+  h->recent_n = 0;
 }
 
 inline void climateHistoryAdd(ClimateHistory *h, float temp_c, float rh_pct, uint32_t now_ms) {
@@ -115,6 +125,21 @@ inline void climateHistoryAdd(ClimateHistory *h, float temp_c, float rh_pct, uin
   h->sum_t += temp_c;
   h->sum_rh += rh_pct;
   h->n++;
+  if (h->recent_n < CLIMATE_RECENT_MAX) {
+    h->recent[h->recent_n] = climateSlotMean(temp_c, rh_pct, 1);
+    h->recent_ms[h->recent_n] = now_ms;
+    h->recent_n++;
+  }
+}
+
+// Reading `idx` of the open slot, oldest first, with its millis().
+inline bool climateHistoryRecentAt(const ClimateHistory *h, uint8_t idx,
+                                   float *temp_c, float *rh_pct, uint32_t *at_ms) {
+  if (idx >= h->recent_n) return false;
+  *temp_c = h->recent[idx].temp_centi / CLIMATE_CENTI;
+  *rh_pct = h->recent[idx].rh_centi / CLIMATE_CENTI;
+  *at_ms = h->recent_ms[idx];
+  return true;
 }
 
 // Closed slots plus the open one when it holds a reading.
