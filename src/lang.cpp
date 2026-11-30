@@ -2395,9 +2395,9 @@ const char* const STRINGS[][3] = {
     "Printer reports %s - check the assignment in the backend",
     "Imprimante : %s - vérifier l'affectation" },  // STR_AMSD_TYPE_CONFLICT
   { "Snapmaker-Tags lesen", "Read Snapmaker tags", "Lire les tags Snapmaker" },  // STR_W_SNAPMAKER
-  { "Versucht bei einem 4-Byte-Tag, der kein Bambu-Tag ist, die Snapmaker-Schlüssel und liest Material und Farbe vom Tag. Kostet jeden anderen 4-Byte-Tag etwa eine halbe Sekunde beim Auflegen. Aus lassen, wenn keine Snapmaker-Spulen im Haus sind.",
-    "Tries Snapmaker's keys on a 4 byte tag that is not a Bambu tag and reads material and colour off the tag. Costs every other 4 byte tag about half a second when it is put down. Leave it off if there are no Snapmaker spools around.",
-    "Essaie les clés Snapmaker sur un tag de 4 octets qui n'est pas un tag Bambu, et lit le matériau et la couleur sur le tag. Chaque autre tag de 4 octets met alors environ une demi-seconde de plus à être reconnu. À laisser désactivé s'il n'y a pas de bobines Snapmaker." },  // STR_W_SNAPMAKER_HINT
+  { "Liest Material und Farbe von Snapmaker-Tags. Automatisch: Die Snapmaker-Schlüssel gehen nur an einen Tag, der die Bambu-Schlüssel abgelehnt hat, und ab dem ersten Snapmaker-Tag gilt An. An: Jeder 4-Byte-Tag, der kein Bambu-Tag ist, bekommt sie, das kostet ihn etwa eine halbe Sekunde.",
+    "Reads material and colour off Snapmaker tags. Automatic: Snapmaker's keys only go to a tag that has refused the Bambu keys, and from the first Snapmaker tag on it works as On. On: every 4 byte tag that is not a Bambu tag gets them, which costs it about half a second.",
+    "Lit le matériau et la couleur des tags Snapmaker. Automatique : les clés Snapmaker ne sont envoyées qu'à un tag qui a refusé les clés Bambu, et à partir du premier tag Snapmaker la balance fonctionne comme en mode Activé. Activé : chaque tag de 4 octets qui n'est pas un tag Bambu les reçoit, ce qui lui coûte environ une demi-seconde." },  // STR_W_SNAPMAKER_HINT
   { "Einmalig kurz per USB aktualisieren",
     "A quick one-time update over USB",
     "Mise à jour USB rapide, une fois" },  // STR_PART_HINT_TITLE
@@ -3807,9 +3807,9 @@ const char* const STRINGS[][3] = {
     "Pas encore joint. La balance interroge environ 20 s après le démarrage et à l'ouverture de la vue AMS." },  // STR_W_AMS_SOURCE_UNSEEN
   { "Creality-CFS-Tags lesen und schreiben", "Read and write Creality CFS tags",
     "Lire et écrire les tags Creality CFS" },  // STR_W_CREALITY
-  { "Liest Creality-CFS-Tags (K2 Plus, K2 Pro, K2 Max, Hi): Material, Farbe und Gewicht. Bietet an, einen leeren MIFARE-Tag mit den Daten der Spule zu beschreiben, damit das CFS ihn erkennt. Ein unbekannter 4-Byte-Tag wird zuerst als Creality-Tag versucht, danach als Bambu-Tag.",
-    "Reads Creality CFS tags (K2 Plus, K2 Pro, K2 Max, Hi): material, colour and weight. Offers to write a blank MIFARE tag with the spool's data so the CFS recognises it. An unknown 4 byte tag is tried as a Creality tag first, then as a Bambu tag.",
-    "Lit les tags Creality CFS (K2 Plus, K2 Pro, K2 Max, Hi) : matériau, couleur et poids. Propose d'écrire les données de la bobine sur un tag MIFARE vierge pour que le CFS le reconnaisse. Un tag de 4 octets inconnu est d'abord essayé comme tag Creality, puis comme tag Bambu." },  // STR_W_CREALITY_HINT
+  { "Liest Creality-CFS-Tags (K2 Plus, K2 Pro, K2 Max, Hi): Material, Farbe und Gewicht. Bietet an, einen leeren MIFARE-Tag mit den Daten der Spule zu beschreiben, damit das CFS ihn erkennt. Automatisch: Der Creality-Schlüssel kommt erst an einen Tag, der die Bambu-Schlüssel abgelehnt hat, und ab dem ersten Creality-Tag gilt An. An: Ein neuer 4-Byte-Tag wird zuerst als Creality-Tag versucht, das kostet jeden neuen Bambu-Tag einmal etwa eine Sekunde.",
+    "Reads Creality CFS tags (K2 Plus, K2 Pro, K2 Max, Hi): material, colour and weight. Offers to write a blank MIFARE tag with the spool's data so the CFS recognises it. Automatic: the Creality key only goes to a tag that has refused the Bambu keys, and from the first Creality tag on it works as On. On: a new 4 byte tag is tried as a Creality tag first, which costs every new Bambu tag about a second, once.",
+    "Lit les tags Creality CFS (K2 Plus, K2 Pro, K2 Max, Hi) : matériau, couleur et poids. Propose d'écrire les données de la bobine sur un tag MIFARE vierge pour que le CFS le reconnaisse. Automatique : la clé Creality n'est envoyée qu'à un tag qui a refusé les clés Bambu, et à partir du premier tag Creality la balance fonctionne comme en mode Activé. Activé : un nouveau tag de 4 octets est d'abord essayé comme tag Creality, ce qui coûte une fois environ une seconde à chaque nouveau tag Bambu." },  // STR_W_CREALITY_HINT
   { "Kein leerer Tag. Er wurde nicht verändert.",
     "Not a blank tag. It was left as it is.",
     "Tag non vierge. Il est resté tel quel." },  // STR_TW_ERR_NOT_BLANK
@@ -4691,6 +4691,13 @@ const char* const STRINGS[][3] = {
     "If the number then goes down instead of up when you load the pad, A+ and "
     "A- are swapped on the NAU7802.",
     "Au démarrage, la balance affichait bien moins de 0 g. Souvent, le zéro a été fait avec une bobine sur le plateau.\n\nRetirez tout du plateau et appuyez sur TARE.\n\nSi ensuite le nombre baisse en chargeant le plateau, A+ et A- sont inversés sur le NAU7802." },  // STR_DIAG_ZERO_TEXT
+  { "Automatisch",                           "Automatic",                    "Automatique" },  // STR_W_TAGRD_AUTO
+  { "An",                                    "On",                           "Activé" },  // STR_W_TAGRD_ON
+  { "Aus",                                   "Off",                          "Désactivé" },  // STR_W_TAGRD_OFF
+  { "Auf dieser Waage schon erkannt.", "Already seen on this scale.",
+    "Déjà reconnu sur cette balance." },  // STR_W_TAGRD_SEEN
+  { "Auf dieser Waage noch keiner erkannt.", "None seen on this scale yet.",
+    "Aucun encore reconnu sur cette balance." },  // STR_W_TAGRD_UNSEEN
 };
 
 StringID tagWriteResultString(uint8_t code) {

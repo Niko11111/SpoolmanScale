@@ -75,19 +75,19 @@ extern bool g_wake_on_load;
 // shown. On by default: the fill alone says little more than "some left".
 extern bool g_bat_percent;
 
-// Try Snapmaker's keys on a 4 byte tag that refused the Bambu ones. Off by
-// default, and off means not one extra byte goes to the reader: nobody here
-// owns a Snapmaker spool, so the decoding is proven on a contributor's tag
-// only, and the attempt costs every other 4 byte tag about half a second.
-// Only in the web interface, the device has no screen to spare for it.
+// The full Snapmaker path: its keys on every 4 byte tag that the Bambu probe
+// found nothing on, costing such a tag about half a second. Nobody here owns
+// a Snapmaker spool, so the decoding is proven on a contributor's tag only.
+// Set by services/tag_read_mode.cpp alone: ON, or AUTO once a Snapmaker tag
+// has opened on this scale. Read-only everywhere else.
 extern bool g_snapmaker_tags;
 
-// Read Creality CFS tags (K2 Plus, K2 Pro, K2 Max, Hi): material, colour and
-// weight, and offer to write a blank MIFARE tag as one. Opt-in, off by
-// default like Snapmaker: the Creality key costs every other 4 byte tag one
-// refused authentication on its first placement, and that cost belongs to
-// the people who want the feature. Off, none of it touches the reader, the
-// data partition or the network.
+// The full Creality CFS path (K2 Plus, K2 Pro, K2 Max, Hi): material, colour
+// and weight, the Creality key first on an unknown 4 byte tag, and the offer
+// to write a blank MIFARE tag as one. The key first costs every new Bambu tag
+// about a second (seven refused authentications), which is why it waits in
+// AUTO until a Creality tag has opened on this scale. Set by
+// services/tag_read_mode.cpp alone; read-only everywhere else.
 extern bool g_creality_tags;
 
 // Where the drying date goes in BamBuddy mode. BamBuddy has no field for it

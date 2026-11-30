@@ -44,7 +44,7 @@ static uint32_t s_started_ms = 0;
 static uint32_t s_ended_ms = 0;
 static uint32_t s_next_cycle_ms = 0;
 static NfcMeasureStats s_stats = {};
-// Why commands failed during the run (PN7160 only; s_rf_valid false on a PN532).
+// Why commands failed during the run, for either chip.
 static NfcRfCounts s_rf = {};
 static bool s_rf_valid = false;
 
@@ -161,7 +161,7 @@ static void begin() {
   logSDf("NFC measure: %s, %u s, started", nfcChipName(), s_seconds);
 }
 
-// The causes in one line, PN7160 only.
+// The causes in one line.
 static void logRfCounts() {
   if (!s_rf_valid) return;
   logSDf("NFC measure: %s commands %lu, ok %lu, tag status %lu, no answer %lu, dropped %lu, "

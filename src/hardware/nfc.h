@@ -31,6 +31,9 @@ bool nfcChipOnBus(TwoWire& wire);
 bool nfcHardwareBegin(TwoWire* wire, int8_t reset_pin, int8_t irq_pin,
                       uint32_t* firmware_version = nullptr);
 bool nfcHardwarePing();
+// Gives a reader that answers the ping its start set-up again (PN532: SAMConfig),
+// for one that lost power for a moment. False when it does not take it.
+bool nfcHardwareRearm();
 bool nfcHardwareReinit(uint32_t* firmware_version = nullptr);
 // What a uid buffer handed to nfcReadPassiveTarget() has to hold. ISO 14443-3A
 // knows three sizes - 4, 7 and 10 bytes - and the library copies whatever the
@@ -76,23 +79,28 @@ bool nfcInRelease();
 #define NFC_KEY_A 0
 #define NFC_KEY_B 1
 // NFC_KEY_B is what every caller has always had and what Bambu tags read
-// with, including its second attempt, left exactly as it was. NFC_KEY_A is a
-// single attempt with key A, which no caller used before Snapmaker tags.
+// with, including its second attempt, left exactly as it was. NFC_KEY_A tries
+// key A only, which no caller used before Snapmaker tags. Either way a sector
+// gets up to three attempts, each after a fresh selection of the card.
 bool nfcReadMifareSector(int sector, uint8_t key[6], uint8_t uid[4], uint8_t blocks[4][16],
                          uint8_t key_type = NFC_KEY_B);
-// Whether the card itself refused a key during the last nfcReadMifareSector():
-// it answered the authentication and turned the key down (PN532 status 0x14).
-// False when every attempt went unanswered - a weak or halted card, which may
-// well hold that key. Only what the read already did; no command of its own.
-// Always false on a PN7160: which of its status codes means "refused by the
-// card" is not measured yet, and false is the side that tries again.
+// Whether the card itself refused a key during the last nfcReadMifareSector()
+// or nfcAuthMifareSector():
+// it answered the authentication and turned the key down (PN532 status 0x14,
+// PN7160 status 0x03, see nfc_rf_counts.h). False when every attempt went
+// unanswered - a weak or halted card, which may well hold that key. Only what
+// the read already did; no command of its own. Evidence, not proof: a weak
+// Bambu chip has been seen refusing its own keys (15.11.2026).
 bool nfcLastSectorRefusedByCard();
-// The PN532 status of the last failed authentication in that read, for the
-// log; NFC_AUTH_STATUS_NONE when none failed or no response frame came back.
-// Always NFC_AUTH_STATUS_NONE on a PN7160, whose codes mean something else;
-// its driver logs them itself.
+// The chip's status of the last failed authentication in that read, for the
+// log; NFC_AUTH_STATUS_NONE when none failed or no answer came back. The codes
+// are the chip's own: 0x14 is a refusal on a PN532, 0x03 on a PN7160.
 #define NFC_AUTH_STATUS_NONE 0xFF
 uint8_t nfcLastAuthStatus();
+// The last failed authentication in words, for a log line.
+inline const char* nfcLastAuthWord() {
+  return nfcLastSectorRefusedByCard() ? "refused by the card" : "no answer from the card";
+}
 bool nfcReadMifareBlock(uint8_t block, uint8_t data[16]);
 // One authentication of a sector trailer, no retry and no reselect: the
 // Creality writer probes which key a blank tag opens with, and a second try
@@ -102,6 +110,11 @@ bool nfcAuthMifareSector(int sector, const uint8_t key[6], const uint8_t uid[4],
 // Writes one 16 byte block of the sector authenticated last.
 bool nfcWriteMifareBlock(uint8_t block, const uint8_t data[16]);
 bool nfcReadNtagPage(uint8_t page, uint8_t* data);
+// One READ: the four pages from page on, 16 bytes, which the tag sends for
+// every page read anyway. Past its last page a tag rolls over to page 0, so
+// a caller uses only the pages it asked for (tagw::readPages()).
+#define NFC_NTAG_PAGES_PER_READ  4
+bool nfcReadNtag4Pages(uint8_t page, uint8_t out[16]);
 bool nfcWriteNtagPage(uint8_t page, uint8_t* data);
 
 // Leaves the reader searching, for a tag to wake the ESP from deep sleep over
@@ -116,6 +129,6 @@ bool nfcArmForWake();
 // unless the boot scan saw a PN532.
 bool nfcPn532PowerCycle(TwoWire* wire, int8_t rstpdn_pin);
 
-// How the tag commands since the last call went, by cause (PN7160 only, see
-// nfc_rf_counts.h); then zero. False on a PN532, out left zeroed.
+// How the tag commands since the last call went, by cause (see
+// nfc_rf_counts.h); then zero. True for both chips.
 bool nfcRfCountsTake(NfcRfCounts* out);

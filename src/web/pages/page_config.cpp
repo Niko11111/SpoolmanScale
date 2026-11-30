@@ -24,6 +24,7 @@
 #include "services/mdns_service.h"
 #include "services/nfc_wake_test.h"
 #include "services/prefs_store.h"
+#include "services/tag_read_mode.h"
 #include "hardware/scale_state.h"
 #include "services/user_options.h"
 #include "services/time_service.h"
@@ -121,17 +122,48 @@ static void addSwitch(String &h, const char *id, bool on, int label, int hint) {
   h += F("-s'></span>");
 }
 
-// Which foreign tags the reader tries. First on the page: these switches are
-// the ones people come here for, and the list grows with every maker added.
+// One foreign tag family: automatic, on or off (services/tag_read_rules.h),
+// and whether a tag of it has opened on this scale, which is what moves
+// automatic to the full path. Rendered with its state, like the switches.
+static void addTagReadMode(String &h, const char *id, TagReadFamily family, int label,
+                           int hint) {
+  static const int OPTION_LABELS[] = {STR_W_TAGRD_AUTO, STR_W_TAGRD_ON, STR_W_TAGRD_OFF};
+  const TagReadMode mode = tagReadModeOf(family);
+  h += F("<div class='field'><label for='");
+  h += id;
+  h += F("'>");
+  h += T(label);
+  h += F("</label><select id='");
+  h += id;
+  h += F("'>");
+  for (uint8_t m = TAG_READ_AUTO; m <= TAG_READ_OFF; m++) {
+    h += F("<option value='");
+    h += String((unsigned)m);
+    h += F("'");
+    if (m == mode) h += F(" selected");
+    h += F(">");
+    h += T(OPTION_LABELS[m]);
+    h += F("</option>");
+  }
+  h += F("</select><span class='hint'>");
+  h += T(hint);
+  h += F(" ");
+  h += T(tagReadSeen(family) ? STR_W_TAGRD_SEEN : STR_W_TAGRD_UNSEEN);
+  h += F("</span><span class='msg' id='");
+  h += id;
+  h += F("-s'></span></div>");
+}
+
+// Which foreign tags the reader tries. First on the page: these are the
+// settings people come here for, and the list grows with every maker added.
 // Both take effect with the next tag and need no restart.
 static void addTagFormatsCard(String &h) {
   h += F("<div class='card'><h2>");
   h += T(STR_W_C_TAG_FORMATS);
   h += F("</h2>");
-  addSwitch(h, "sn", g_snapmaker_tags, STR_W_SNAPMAKER, STR_W_SNAPMAKER_HINT);
+  addTagReadMode(h, "sn", TAG_READ_SNAPMAKER, STR_W_SNAPMAKER, STR_W_SNAPMAKER_HINT);
+  addTagReadMode(h, "cr", TAG_READ_CREALITY, STR_W_CREALITY, STR_W_CREALITY_HINT);
   h += F("</div>");
-  addSwitch(h, "cr", g_creality_tags, STR_W_CREALITY, STR_W_CREALITY_HINT);
-  h += F("</div></div>");
 }
 
 // The manual's page on moving the reset wire to RSTPDN, with the photo of
@@ -391,8 +423,14 @@ static void addScript(String &h) {
          "bindSwitch('wk','/api/wakeload');"
          "if(!$('nw').disabled)bindSwitch('nw','/api/nfcwake');"
          "bindSwitch('sf','/api/scalefitted');"
-         "bindSwitch('sn','/api/snapmaker');"
-         "bindSwitch('cr','/api/creality');"
+         // The two tag families pick a mode; the select already shows the
+         // one asked for, so a failure puts the previous one back.
+         "function bindMode(id,url){const el=$(id);let was=el.value;"
+         "el.addEventListener('change',()=>{const want=el.value;"
+         "post(url,want).then(r=>{if(r.ok)was=want;else el.value=was;"
+         "flash(id+'-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
+         "bindMode('sn','/api/snapmaker');"
+         "bindMode('cr','/api/creality');"
          "if($('bp'))bindSwitch('bp','/api/batpercent');"
          "$('sf-rb').addEventListener('click',doRestart);"
          "$('ll-b').addEventListener('click',setLimits);"
@@ -419,6 +457,19 @@ static String body() {
   h += webShellRestartUi();
   addScript(h);
   return h;
+}
+
+// The body is the mode, 0 automatic, 1 on, 2 off. Anything else is refused
+// and changes nothing.
+static void sendTagReadMode(WebServer &srv, TagReadFamily family) {
+  const String arg = srv.arg("plain");
+  const bool digit = arg.length() == 1 && isdigit((unsigned char)arg[0]);
+  if (!digit || !tagReadSetMode(family, (uint8_t)arg.toInt())) {
+    srv.send(400, "application/json", "{\"ok\":false,\"error\":\"mode 0, 1 or 2\"}");
+    return;
+  }
+  srv.send(200, "application/json",
+           String("{\"ok\":true,\"v\":") + String((unsigned)tagReadModeOf(family)) + "}");
 }
 
 static void routes(WebServer &srv) {
@@ -564,22 +615,12 @@ static void routes(WebServer &srv) {
 
   srv.on("/api/snapmaker", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
-    const bool on = (srv.arg("plain").toInt() != 0);
-    g_snapmaker_tags = on;
-    prefsPutBool("snapmaker", on);
-    logSDf("Web: Snapmaker tags -> %s", on ? "ON" : "OFF");
-    srv.send(200, "application/json", on ? "{\"ok\":true,\"v\":1}"
-                                         : "{\"ok\":true,\"v\":0}");
+    sendTagReadMode(srv, TAG_READ_SNAPMAKER);
   });
 
   srv.on("/api/creality", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
-    const bool on = (srv.arg("plain").toInt() != 0);
-    g_creality_tags = on;
-    prefsPutBool("creality", on);
-    logSDf("Web: Creality tags -> %s", on ? "ON" : "OFF");
-    srv.send(200, "application/json", on ? "{\"ok\":true,\"v\":1}"
-                                         : "{\"ok\":true,\"v\":0}");
+    sendTagReadMode(srv, TAG_READ_CREALITY);
   });
 
   // The header is redrawn from the loop (header_redraw_pending), not from

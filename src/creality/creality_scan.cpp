@@ -6,6 +6,7 @@
 #include "bambu/bambu_tag.h"
 #include "services/spool_color.h"
 #include "services/mifare_write.h"
+#include "services/tag_read_mode.h"
 #include <Arduino.h>
 #include <cstring>
 #include <stdio.h>
@@ -91,6 +92,7 @@ CrealityScanResult scanCrealityTag(uint8_t *uid, uint8_t uid_len, bool fresh) {
   logSDf("NFC: %s opened with the Creality key (%s, woke=%d%s)",
          uid_str, ok_a ? "key A" : "key B", ok_a ? woke_a : woke_b,
          (ok_a && fresh) ? ", first try" : "");
+  tagReadNoteSeen(TAG_READ_CREALITY);   // a key that opens cannot be mistaken
 
   const bool empty = sectorEmpty(blocks);
   noteEmpty(uid, empty);
@@ -167,6 +169,27 @@ CrealityScanResult scanCrealityTag(uint8_t *uid, uint8_t uid_len, bool fresh) {
 
   g_tag_ready = true;
   return CREALITY_SCAN_OK;
+}
+
+// The sector the Creality record sits in, and the one the probe asks.
+static constexpr int CREALITY_RECORD_SECTOR = 1;
+
+CrealityScanResult probeCrealityTag(uint8_t *uid, uint8_t uid_len) {
+  if (uid_len != 4) return CREALITY_SCAN_NO_AUTH;
+  uint8_t key[6];
+  if (!crealityDeriveSectorKey(uid, key)) return CREALITY_SCAN_NO_AUTH;
+  char uid_str[24];
+  snprintf(uid_str, sizeof(uid_str), "%02X:%02X:%02X:%02X", uid[0], uid[1], uid[2], uid[3]);
+  if (nfcAuthMifareSector(CREALITY_RECORD_SECTOR, key, uid, NFC_KEY_A)) {
+    return scanCrealityTag(uid, uid_len, /*fresh=*/false);
+  }
+  // Woken for whatever comes next, the Bambu retries most likely.
+  const char* answer = nfcLastAuthWord();
+  bool silent = false;
+  const int woke = mifareWakeCard(uid, uid_str, &silent);
+  logSDf("NFC: %s not opened with the Creality key, one try, %s (woke=%d)", uid_str, answer,
+         woke);
+  return CREALITY_SCAN_NO_AUTH;
 }
 
 int crealityRecoverCard(const uint8_t uid[4], const char* uid_str) {

@@ -43,9 +43,11 @@
 //  spool in use outlives the tags of spools long thrown away. 767 UIDs are
 //  some 380 Bambu spools (two tags each).
 //
-//  Only while Creality or Snapmaker tags are switched on: those are the
-//  probes it saves. With both off the scale neither reads nor writes this
-//  area, exactly as before it existed.
+//  Always in use, whatever the Creality and Snapmaker modes are: a Bambu tag
+//  remembered as Bambu never gets the one try with the other keys that a
+//  refused Bambu key earns while they are automatic (tag_scan_mifare.cpp),
+//  and it is already known once a Creality tag switches the full path on.
+//  It costs a Bambu user one 8 byte write per new tag.
 // ============================================================
 
 // Two halves of 8 kB that take turns, see tag_family.cpp. A host test may
@@ -67,3 +69,6 @@ TagFamily tagFamilyGet(const uint8_t uid[4]);
 // Records a family for the UID. TAG_FAMILY_UNKNOWN removes the entry. The
 // same family again writes nothing and only marks the tag as just seen.
 void tagFamilySet(const uint8_t uid[4], TagFamily family);
+// Forgets every UID remembered as `family`, one tombstone each. For a test
+// that has to see the first tag of a family again. Returns how many.
+int tagFamilyForgetAll(TagFamily family);

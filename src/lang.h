@@ -2153,6 +2153,11 @@ enum StringID {
   STR_DIAG_ZERO_BANNER,
   STR_DIAG_ZERO_TITLE,
   STR_DIAG_ZERO_TEXT,
+  STR_W_TAGRD_AUTO,           // web config, Creality/Snapmaker mode: automatic
+  STR_W_TAGRD_ON,
+  STR_W_TAGRD_OFF,
+  STR_W_TAGRD_SEEN,           // a tag of the family has opened on this scale
+  STR_W_TAGRD_UNSEEN,
   STR_COUNT
 };
 

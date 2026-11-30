@@ -1,6 +1,7 @@
-"""Compile the sorting of the PN7160's error notifications and check that each
-NCI status lands in its own counter, that the last one is kept raw, and the
-JSON the measurement answers with (hardware/nfc_rf_counts.h)."""
+"""Compile the sorting of the PN7160's error notifications and of the PN532's
+answer status bytes, and check that each status lands in its own counter, that
+the last one is kept raw, that a PN532 buffer holding no answer counts as no
+answer, and the JSON the measurement answers with (hardware/nfc_rf_counts.h)."""
 import subprocess
 import tempfile
 from pathlib import Path
@@ -41,6 +42,62 @@ int main() {
     "\"dropped\":0,\"rf_timeout\":1,\"rf_corrupted\":1,\"rf_protocol\":0,"
     "\"activation_failed\":0,\"other_errors\":0,\"reselect_miss\":0,"
     "\"last_error\":176}") == 0);
+
+  // PN532: the status byte of an InDataExchange answer, by cause.
+  NfcRfCounts p = {};
+  nfcRfCountPn532Status(p, 0x00);
+  nfcRfCountPn532Status(p, 0x40);   // "more information" alone is success
+  nfcRfCountPn532Status(p, 0x01);   // the tag did not answer
+  nfcRfCountPn532Status(p, 0x02);   // CRC, parity and framing count together
+  nfcRfCountPn532Status(p, 0x03);
+  nfcRfCountPn532Status(p, 0x05);
+  nfcRfCountPn532Status(p, 0x0B);
+  nfcRfCountPn532Status(p, 0x14);   // the card refused the key
+  nfcRfCountPn532Status(p, 0x29);   // released and gone: the tag dropped
+  nfcRfCountPn532Status(p, 0x2B);
+  nfcRfCountPn532Status(p, 0x27);   // anything else
+  assert(p.answered_ok == 2 && p.rf_timeout == 1 && p.rf_corrupted == 3);
+  assert(p.rf_protocol == 1 && p.tag_status == 1 && p.dropped == 2 && p.other_errors == 1);
+  assert(p.last_error == 0x27);
+  assert(p.commands == 0 && p.no_answer == 0);
+
+  // From the library's buffer: an answer frame, a garbled one, a command.
+  const uint8_t ok_frame[]   = {0x00, 0x00, 0xFF, 0x03, 0xFD, 0xD5, 0x41, 0x00, 0xEA, 0x00};
+  const uint8_t auth_frame[] = {0x00, 0x00, 0xFF, 0x03, 0xFD, 0xD5, 0x41, 0x14, 0xD6, 0x00};
+  const uint8_t bad_lcs[]    = {0x00, 0x00, 0xFF, 0x03, 0xFC, 0xD5, 0x41, 0x00, 0xEA, 0x00};
+  const uint8_t wrong_code[] = {0x00, 0x00, 0xFF, 0x03, 0xFD, 0xD5, 0x4B, 0x00, 0xE0, 0x00};
+  const uint8_t command[]    = {0x40, 0x01, 0x30, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  uint8_t st = 0xEE;
+  assert(nfcPn532AnswerStatus(auth_frame, &st) && st == 0x14);
+  assert(!nfcPn532AnswerStatus(bad_lcs, &st) && !nfcPn532AnswerStatus(wrong_code, &st));
+  NfcRfCounts e = {};
+  assert(nfcRfCountPn532Exchange(e, ok_frame));
+  assert(nfcRfCountPn532Exchange(e, auth_frame));   // a refusal is still an answer
+  assert(!nfcRfCountPn532Exchange(e, command));
+  assert(!nfcRfCountPn532Exchange(e, bad_lcs));
+  assert(e.commands == 4 && e.answered_ok == 1 && e.tag_status == 1 && e.no_answer == 2);
+
+  // Silent chip: three commands in a row without an answer, any answer resets.
+  uint8_t s = 0;
+  s = nfcPn532SilentStep(s, false);
+  s = nfcPn532SilentStep(s, false);
+  assert(s == 2 && !nfcPn532LinkSilent(s));
+  s = nfcPn532SilentStep(s, false);
+  assert(nfcPn532LinkSilent(s));
+  s = nfcPn532SilentStep(s, true);
+  assert(s == 0 && !nfcPn532LinkSilent(s));
+  s = 255;
+  assert(nfcPn532SilentStep(s, false) == 255);       // saturates, never wraps to 0
+
+  // PN7160: only an authentication answer with status 0x03 is a refusal.
+  const uint8_t refused[]  = {0x40, 0x03};
+  const uint8_t opened[]   = {0x40, 0x00};
+  const uint8_t other[]    = {0x40, 0x01};
+  const uint8_t not_auth[] = {0x10, 0x03};          // a read's answer, not an authentication's
+  assert(nfcPn7160AuthRefused(refused, 2));
+  assert(!nfcPn7160AuthRefused(opened, 2) && !nfcPn7160AuthRefused(other, 2));
+  assert(!nfcPn7160AuthRefused(not_auth, 2));
+  assert(!nfcPn7160AuthRefused(refused, 1) && !nfcPn7160AuthRefused(refused, 0));
   return 0;
 }
 """

@@ -23,6 +23,7 @@
 // scan path relies on that after a refused key.
 
 #include "nfc_pn7160.h"
+#include "pn7160_tuning.h"
 
 #include <string.h>
 
@@ -189,6 +190,7 @@ constexpr uint8_t  RESET_TRIES         = 3;
 constexpr uint16_t RESET_RETRY_MS      = 100;
 constexpr uint8_t  PEEK_BYTES          = 3;     // an NCI header
 constexpr uint16_t INIT_TIMEOUT_MS     = 150;   // the library's own value for CORE_INIT
+constexpr uint16_t EEPROM_SET_TIMEOUT_MS = 100; // the library's NCI_EEPROM_CONFIG_TIMEOUT_MS
 constexpr uint16_t FIELD_OFF_MS        = 20;    // as the PN532's field cycle
 constexpr uint8_t  ARM_DRAIN_FRAMES_MAX = 8;
 // CORE_RESET_NTF: [7] length of the manufacturer data, [8..] the data.
@@ -428,10 +430,29 @@ static bool startDiscovery(uint32_t deadline_ms) {
 // The library answers 0 for success, also where its return type is bool.
 static bool libOk(int result) { return result == SUCCESS; }
 
+// The bench setting of hardware/pn7160_tuning.h, written over what
+// configureSettings() has just written and applied the way the library applies
+// its own: a reset and CORE_INIT. The library setting adds nothing.
+static bool applyTuning() {
+  const Pn7160Tuning tuning = pn7160TuningGet();
+  const Pn7160Frame* frames = nullptr;
+  const size_t count = pn7160TuningFrames(tuning, &frames);
+  if (count == 0) return true;
+  for (size_t i = 0; i < count; i++) {
+    if (!control(frames[i].data, frames[i].len, deadlineIn(EEPROM_SET_TIMEOUT_MS))) return false;
+  }
+  if (!resetChip()) return false;
+  awaitNtf(GID_CORE, OID_CORE_RESET, deadlineIn(RESET_NTF_TIMEOUT_MS));
+  if (!control(CMD_CORE_INIT, sizeof(CMD_CORE_INIT), deadlineIn(INIT_TIMEOUT_MS))) return false;
+  logSDf("PN7160: tuning '%s' written over the library's settings", pn7160TuningName(tuning));
+  return true;
+}
+
 static const char* bringUp() {
   const char* failed = connect();
   if (failed) return failed;
   if (!libOk(s_lib->configureSettings())) return "settings";
+  if (!applyTuning()) return "tuning";
   if (!libOk(s_lib->configMode())) return "mode";
   if (!control(CMD_SET_DISCOVERY_PERIOD, sizeof(CMD_SET_DISCOVERY_PERIOD),
                deadlineIn(CTRL_TIMEOUT_MS))) return "period";
@@ -731,6 +752,20 @@ static bool exchange(const uint8_t* cmd, uint8_t len, uint8_t resp[NCI_PAYLOAD_M
   return noteExchangeFailed(cmd[0], "no answer", &s_rf.no_answer);
 }
 
+// What the authentications since the last pn7160SectorReadStart() came to,
+// see nfcLastSectorRefusedByCard() in nfc.h.
+static bool    s_auth_refused_by_card = false;
+static uint8_t s_last_auth_status = NFC_AUTH_STATUS_NONE;
+
+void pn7160SectorReadStart() {
+  s_auth_refused_by_card = false;
+  s_last_auth_status = NFC_AUTH_STATUS_NONE;
+}
+
+bool pn7160LastSectorRefusedByCard() { return s_auth_refused_by_card; }
+
+uint8_t pn7160LastAuthStatus() { return s_last_auth_status; }
+
 bool pn7160AuthMifare(uint8_t sector, const uint8_t key[6], uint8_t key_type) {
   if (s_target.proto != NCI_PROT_MIFARE) return false;
   const uint8_t select = MFC_KEY_EMBEDDED | (key_type == NFC_KEY_A ? 0 : MFC_KEY_SELECT_B);
@@ -740,8 +775,8 @@ bool pn7160AuthMifare(uint8_t sector, const uint8_t key[6], uint8_t key_type) {
   uint8_t n = 0;
   const bool answered = exchange(cmd, sizeof(cmd), resp, &n);
   const bool ok = answered && n >= 2 && resp[0] == MFC_AUTH_REQ && resp[n - 1] == TAG_STATUS_OK;
-  // Which status means "the card refused the key" is to be read off these
-  // lines on the bench (nfcLastSectorRefusedByCard() stays false until then).
+  if (!ok && answered && n >= 2 && resp[0] == MFC_AUTH_REQ) s_last_auth_status = resp[n - 1];
+  if (!ok && answered && nfcPn7160AuthRefused(resp, n)) s_auth_refused_by_card = true;
   if (!ok && sd_verbose) {
     logSDf("[verbose] PN7160: sector %u key %c %s (status 0x%02X)", sector,
            key_type == NFC_KEY_A ? 'A' : 'B', answered ? "refused" : "unanswered",
@@ -794,14 +829,22 @@ bool pn7160ReadMifareSector(uint8_t sector, const uint8_t key[6], const uint8_t 
   return false;
 }
 
-bool pn7160ReadNtagPage(uint8_t page, uint8_t data[4]) {
+// READ returns four pages; all 16 bytes are handed on.
+bool pn7160ReadNtag4Pages(uint8_t page, uint8_t out[NTAG_READ_BYTES]) {
   if (s_target.proto != NCI_PROT_T2T) return false;
   const uint8_t cmd[] = {CMD_READ, page};
   uint8_t resp[NCI_PAYLOAD_MAX];
   uint8_t n = 0;
   if (!exchange(cmd, sizeof(cmd), resp, &n)) return false;
   if (n < NTAG_READ_BYTES + 1 || resp[n - 1] != TAG_STATUS_OK) return false;
-  memcpy(data, resp, NTAG_PAGE_BYTES);
+  memcpy(out, resp, NTAG_READ_BYTES);
+  return true;
+}
+
+bool pn7160ReadNtagPage(uint8_t page, uint8_t data[4]) {
+  uint8_t four_pages[NTAG_READ_BYTES];
+  if (!pn7160ReadNtag4Pages(page, four_pages)) return false;
+  memcpy(data, four_pages, NTAG_PAGE_BYTES);
   return true;
 }
 

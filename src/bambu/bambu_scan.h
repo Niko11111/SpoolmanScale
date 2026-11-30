@@ -17,9 +17,10 @@ int countBambuDataBlocksRead(const BambuTagData& tag);
 BambuScanResult scanTag(uint8_t *uid, uint8_t uid_len);
 
 // Whether the card itself refused a Bambu key in the last scanTag() - it
-// answered and turned the key down - rather than never answering. A Bambu chip
-// opens with these keys, so a refusal says "no Bambu chip"; silence says
-// nothing, a weak Bambu chip on the edge of the field is silent too.
+// answered and turned the key down - rather than never answering. A hint, not
+// proof: a Bambu chip on the edge of the field refuses its own keys now and
+// then, on both readers (PN532 15.11.2026, PN7160 and PN532 28.11.2026).
+// Silence says even less.
 bool bambuScanCardRefused();
 
 // One SD line for the attempts scanTag() made on the tag since the last

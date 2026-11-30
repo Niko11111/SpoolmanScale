@@ -19,6 +19,14 @@ bool crealityTagEmpty(const uint8_t uid[4]);
 // so key A is tried straight away. Otherwise the card is woken first.
 CrealityScanResult scanCrealityTag(uint8_t *uid, uint8_t uid_len, bool fresh);
 
+// One authentication with key A, for a tag that has just refused the Bambu
+// keys while Creality tags are automatic and none has been seen yet. A tag
+// that opens is woken and read in full by scanCrealityTag(); one that does
+// not costs a single refusal and is woken for the Bambu retries. Tags that
+// carry the key as key B only (FilaStation up to v2.10) are not found this
+// way; once a Creality tag has been seen, the full path tries both.
+CrealityScanResult probeCrealityTag(uint8_t *uid, uint8_t uid_len);
+
 // A Creality tag that was on the reader and stopped answering the polls is
 // woken (release, then up to two field cycles). Same return codes as the
 // "woke" in the log: 0 = no answer, 1 = plain wake, 2 = after release,

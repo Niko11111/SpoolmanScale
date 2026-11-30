@@ -18,6 +18,7 @@
 #include "prefs_store.h"
 #include "settings_registry.h"
 #include "tag_field.h"
+#include "tag_read_mode.h"
 #include "tag_write.h"
 #include "time_service.h"
 #include "user_options.h"
@@ -106,8 +107,8 @@ void loadPrefs() {
   g_whole_gram = prefsGetBool("whole_gram", true);
   g_wake_on_load = prefsGetBool("wake_load", true);
   g_bat_percent = prefsGetBool("bat_pct", true);
-  g_snapmaker_tags = prefsGetBool("snapmaker", false);
-  g_creality_tags = prefsGetBool("creality", false);
+  // Creality and Snapmaker: automatic, on or off, see tag_read_mode.h.
+  tagReadModeLoad();
   g_ble_enabled = prefsGetBool("ble_on", false);
   // Same default and the same reason: a device that was never told otherwise
   // has a scale. Only one built without a load cell says so once.

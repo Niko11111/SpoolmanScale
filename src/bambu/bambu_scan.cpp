@@ -157,11 +157,9 @@ BambuScanResult scanTag(uint8_t *uid, uint8_t uid_len) {
   Serial.printf("%d/48 blocks read\n", success_count);
   if (sd_verbose) logSDf("[verbose] NFC: %d/48 blocks read", success_count);
 
-  uint8_t block0[16];
-  if (nfcReadMifareBlock(0, block0)) {
-    memcpy(scan_buf.blocks[0], block0, 16);
-    scan_buf.block_ok[0] = true;
-  }
+  // No second read of block 0: it comes with sector 0 above, and read after
+  // the last sector it is outside the authenticated sector, so the tag NAKs.
+  // Measured on both readers (28.11.2026): it failed every time, 4-17 ms.
 
   parseTagData(scan_buf);
 
@@ -221,7 +219,8 @@ void bambuScanReport() {
   const int blocks = countBambuDataBlocksRead(g_tag);
   if (blocks == 0) {
     // Whether the card answered and said no, or never answered: only the
-    // first rules out a Bambu chip (PN532 status 0x14 against 0x01).
+    // first speaks against a Bambu chip (PN532 0x14, PN7160 0x03; silence
+    // reports 0xFF here).
     logSDf("NFC: %s refused the Bambu keys, %d attempt(s)%s, last %s (status 0x%02X)",
            s_attempt_uid, attempts,
            s_probe_refused ? ", the last stopped at the probe" : "",

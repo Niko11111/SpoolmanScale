@@ -38,6 +38,12 @@ bool nfcHardwarePing() {
   return pn532Ping();
 }
 
+// A PN7160 is not known to lose anything this way, so it has nothing to redo.
+bool nfcHardwareRearm() {
+  if (s_chip == NFC_CHIP_PN7160) return true;
+  return pn532Rearm();
+}
+
 bool nfcHardwareReinit(uint32_t* firmware_version) {
   if (s_chip == NFC_CHIP_PN7160) return pn7160Reinit(firmware_version);
   return pn532Reinit(firmware_version);
@@ -78,16 +84,23 @@ uint8_t nfcRfFieldCycle() {
 
 bool nfcReadMifareSector(int sector, uint8_t key[6], uint8_t uid[4], uint8_t blocks[4][16],
                          uint8_t key_type) {
-  // Cleared for either chip: a PN7160 read leaves both answers at "nothing
-  // known", as it did while they lived in this file.
+  if (s_chip == NFC_CHIP_PN7160) {
+    pn7160SectorReadStart();
+    return pn7160ReadMifareSector(sector, key, uid, blocks, key_type);
+  }
   pn532SectorReadStart();
-  if (s_chip == NFC_CHIP_PN7160) return pn7160ReadMifareSector(sector, key, uid, blocks, key_type);
   return pn532ReadMifareSector(sector, key, uid, blocks, key_type);
 }
 
-bool nfcLastSectorRefusedByCard() { return pn532LastSectorRefusedByCard(); }
+bool nfcLastSectorRefusedByCard() {
+  if (s_chip == NFC_CHIP_PN7160) return pn7160LastSectorRefusedByCard();
+  return pn532LastSectorRefusedByCard();
+}
 
-uint8_t nfcLastAuthStatus() { return pn532LastAuthStatus(); }
+uint8_t nfcLastAuthStatus() {
+  if (s_chip == NFC_CHIP_PN7160) return pn7160LastAuthStatus();
+  return pn532LastAuthStatus();
+}
 
 bool nfcReadMifareBlock(uint8_t block, uint8_t data[16]) {
   if (s_chip == NFC_CHIP_PN7160) return pn7160ReadMifareBlock(block, data);
@@ -96,7 +109,11 @@ bool nfcReadMifareBlock(uint8_t block, uint8_t data[16]) {
 
 bool nfcAuthMifareSector(int sector, const uint8_t key[6], const uint8_t uid[4],
                          uint8_t key_type) {
-  if (s_chip == NFC_CHIP_PN7160) return pn7160AuthMifare(sector, key, key_type);
+  if (s_chip == NFC_CHIP_PN7160) {
+    pn7160SectorReadStart();
+    return pn7160AuthMifare(sector, key, key_type);
+  }
+  pn532SectorReadStart();
   return pn532AuthMifareSector(sector, key, uid, key_type);
 }
 
@@ -108,6 +125,11 @@ bool nfcWriteMifareBlock(uint8_t block, const uint8_t data[16]) {
 bool nfcReadNtagPage(uint8_t page, uint8_t* data) {
   if (s_chip == NFC_CHIP_PN7160) return pn7160ReadNtagPage(page, data);
   return pn532ReadNtagPage(page, data);
+}
+
+bool nfcReadNtag4Pages(uint8_t page, uint8_t out[16]) {
+  if (s_chip == NFC_CHIP_PN7160) return pn7160ReadNtag4Pages(page, out);
+  return pn532ReadNtag4Pages(page, out);
 }
 
 bool nfcWriteNtagPage(uint8_t page, uint8_t* data) {
@@ -126,7 +148,10 @@ bool nfcPn532PowerCycle(TwoWire* wire, int8_t rstpdn_pin) {
 
 bool nfcRfCountsTake(NfcRfCounts* out) {
   if (out) *out = {};
-  if (s_chip != NFC_CHIP_PN7160) return false;
-  pn7160RfCountsTake(out);
+  if (s_chip == NFC_CHIP_PN7160) {
+    pn7160RfCountsTake(out);
+  } else {
+    pn532RfCountsTake(out);
+  }
   return true;
 }

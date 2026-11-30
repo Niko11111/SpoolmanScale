@@ -13,7 +13,9 @@
 #include "app/tag_scan_internal.h"
 #include "bambu/bambu_scan.h"
 #include "creality/creality_scan.h"
+#include "hardware/i2c_scan.h"
 #include "hardware/nfc.h"
+#include "hardware/pins.h"
 #include "hardware/sd_logger.h"
 #include "hardware/sound.h"
 #include "openprinttag/opt_sim.h"
@@ -138,10 +140,12 @@ void tagReaderRecoverTick() {
         logSDf("NFC: reader recovered (fw 0x%08lX)", (unsigned long)ver);
         updateHeaderStatus();
       } else {
-        Serial.printf("NFC: re-init failed (%u/%u)\n",
-                      nfc_recover_tries, NFC_RECOVER_ATTEMPTS);
-        logSDf("NFC: re-init failed (%u/%u)",
-               nfc_recover_tries, NFC_RECOVER_ATTEMPTS);
+        char lines[I2C_LINE_LEVELS_LEN];
+        i2cLineLevels(hw_pins::I2C_EXT_SDA, hw_pins::I2C_EXT_SCL, lines, sizeof(lines));
+        Serial.printf("NFC: re-init failed (%u/%u), %s\n",
+                      nfc_recover_tries, NFC_RECOVER_ATTEMPTS, lines);
+        logSDf("NFC: re-init failed (%u/%u), %s",
+               nfc_recover_tries, NFC_RECOVER_ATTEMPTS, lines);
       }
     }
   } else if (nfc_ok) {
@@ -151,6 +155,52 @@ void tagReaderRecoverTick() {
 
 // No tag answered the poll: the grace period, the wake of a silent Creality
 // tag, the hold by the weight, the removal, and the reader watchdog.
+// A bus some chip is holding low, with the reader not even acknowledging its
+// address. Ping and re-init would only spend their library waits on it, each
+// 10 ms step stretched by the bus time-out. Skipped only then, only for a
+// PN532 and only without a verified reset wire: a PN7160's re-init and a
+// verified wire both reset the chip, which may be what frees the bus. A
+// sleeping PN532 also ignores the address probe, but leaves both lines high,
+// so it still gets the re-init that wakes it.
+static bool readerBusHeld() {
+  if (nfcChip() != NFC_CHIP_PN532 || nfcResetVerified()) return false;
+  if (!i2cLineHeldLow(hw_pins::I2C_EXT_SDA, hw_pins::I2C_EXT_SCL)) return false;
+  return !nfcChipOnBus(I2C_EXT);
+}
+
+// ── Reader watchdog ───────────────────────────────────────────────
+// A long miss streak is normal with an empty scale, so it is not by itself
+// evidence of a problem. Probe the reader instead: a PN532 that has locked up
+// stops answering GetFirmwareVersion, and because it shares I2C_EXT with the
+// NAU7802 it would take the scale down too.
+static void readerWatchdogCheck() {
+  // Read before anything else touches the bus.
+  char lines[I2C_LINE_LEVELS_LEN];
+  i2cLineLevels(hw_pins::I2C_EXT_SDA, hw_pins::I2C_EXT_SCL, lines, sizeof(lines));
+  if (readerBusHeld()) {
+    // tagReaderRecoverTick() takes over and re-inits once the address answers.
+    logSDf("NFC: bus held (%s), reader silent, re-init left to the recovery", lines);
+    nfc_ok = false;
+    updateHeaderStatus();
+    return;
+  }
+  // Answering the ping is not enough: a PN532 back from a short power loss
+  // answers it and stays blind until it is set up again (28.11.2026, plug
+  // out for 11 s). A chip that answers but refuses the set-up gets the
+  // re-init below.
+  if (nfcHardwarePing() && nfcHardwareRearm()) return;
+  uint32_t ver = 0;
+  bool recovered = nfcHardwareReinit(&ver);
+  nfc_stat_reinits++;
+  nfcReaderNoteRecovery();
+  Serial.printf("NFC: reader not responding (%s), re-init %s (fw 0x%08lX)\n",
+    lines, recovered ? "ok" : "FAILED", (unsigned long)ver);
+  logSDf("NFC: reader not responding (%s), re-init %s (fw 0x%08lX)",
+    lines, recovered ? "ok" : "failed", (unsigned long)ver);
+  nfc_ok = recovered;
+  updateHeaderStatus();
+}
+
 static void tagScanNoTag() {
   // No tag found
   // A Creality tag that was read and then stops answering is most often
@@ -298,25 +348,9 @@ static void tagScanNoTag() {
     // even if tag is temporarily removed
   }
 
-  // ── Reader watchdog ───────────────────────────────────────────────
-  // A long miss streak is normal with an empty scale, so it is not by
-  // itself evidence of a problem. Probe the reader instead: a PN532 that
-  // has locked up stops answering GetFirmwareVersion, and because it
-  // shares I2C_EXT with the NAU7802 it would take the scale down too.
   if (nfc_miss_streak >= NFC_HEALTHCHECK_AFTER_MISSES) {
     nfc_miss_streak = 0;
-    if (!nfcHardwarePing()) {
-      uint32_t ver = 0;
-      bool recovered = nfcHardwareReinit(&ver);
-      nfc_stat_reinits++;
-      nfcReaderNoteRecovery();
-      Serial.printf("NFC: reader not responding, re-init %s (fw 0x%08lX)\n",
-        recovered ? "ok" : "FAILED", (unsigned long)ver);
-      logSDf("NFC: reader re-init %s (fw 0x%08lX)",
-        recovered ? "ok" : "failed", (unsigned long)ver);
-      nfc_ok = recovered;
-      updateHeaderStatus();
-    }
+    readerWatchdogCheck();
   }
 }
 

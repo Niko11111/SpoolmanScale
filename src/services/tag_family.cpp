@@ -10,7 +10,6 @@
 #include "bambu/bambu_catalog.h"
 #include "hardware/flash_log.h"
 #include "hardware/sd_logger.h"
-#include "services/user_options.h"
 
 // ---- where and how ------------------------------------------
 //
@@ -246,18 +245,13 @@ static void load() {
   loadFromFlash();
 }
 
-// The probes this memory saves are the Creality and the Snapmaker ones.
-static bool memoryInUse() { return g_creality_tags || g_snapmaker_tags; }
-
 TagFamily tagFamilyGet(const uint8_t uid[4]) {
-  if (!memoryInUse()) return TAG_FAMILY_UNKNOWN;
   load();
   const int i = s_tab ? tableFind(uid) : -1;
   return i < 0 ? TAG_FAMILY_UNKNOWN : (TagFamily)s_tab[i].family;
 }
 
 void tagFamilySet(const uint8_t uid[4], TagFamily family) {
-  if (!memoryInUse()) return;
   load();
   if (!s_tab) return;
   const int i = tableFind(uid);
@@ -274,4 +268,18 @@ void tagFamilySet(const uint8_t uid[4], TagFamily family) {
          familyName(family));
   if (persisted(family))   appendRecord(uid, family);
   else if (persisted(old)) appendRecord(uid, TAG_FAMILY_UNKNOWN);   // a tombstone
+}
+
+int tagFamilyForgetAll(TagFamily family) {
+  load();
+  if (!s_tab || family == TAG_FAMILY_UNKNOWN) return 0;
+  int forgotten = 0;
+  for (int i = s_count - 1; i >= 0; i--) {
+    if (s_tab[i].family != (char)family) continue;
+    uint8_t uid[4];
+    memcpy(uid, s_tab[i].uid, 4);
+    tagFamilySet(uid, TAG_FAMILY_UNKNOWN);   // removes entry i, the ones after it move up
+    forgotten++;
+  }
+  return forgotten;
 }

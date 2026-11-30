@@ -19,6 +19,7 @@
 #include "services/location_state.h"
 #include "services/mifare_write.h"
 #include "services/tag_family.h"
+#include "services/tag_read_mode.h"
 #include "services/tag_write.h"
 #include "services/user_options.h"
 #include "snapmaker/snapmaker_scan.h"
@@ -36,7 +37,88 @@ using namespace tagscan;
 
 static unsigned long last_bambu_retry_ms = 0; // backoff between Bambu re-scans
 static bool snapmaker_decoded = false;  // this placement read as a Snapmaker tag
+static bool foreign_probed = false;     // this placement had its one try with the other keys
+static int  bambu_refused_scans = 0;    // Bambu scans this placement the card itself refused
 static char cfs_checked_uid[24] = "";   // own CFS tag compared with Spoolman this placement
+
+// A refusal alone does not tell a foreign key from a weak Bambu chip. On
+// 28.11.2026 a Bambu tag at the edge of the PN7160 field (38 mm) refused
+// sector 0 with 0x03 and read 48/48 on its next attempt. A wrong key is
+// refused on every attempt, a weak chip only now and then.
+constexpr int FOREIGN_PROBE_AFTER_REFUSED_SCANS = 2;
+
+// Which keys the try uses on a tag remembered as `family`. One not known yet
+// gets every family that is automatic and not seen. One remembered as
+// Creality or Snapmaker gets its own key alone, while its family counts as
+// not seen: remembered under the old on/off switch, before a device kept the
+// seen flag, it would otherwise get neither the try nor its family's full
+// path (29.11.2026, the test board). A Bambu or blank one gets none.
+static bool probeWithCreality(TagFamily family) {
+  if (family != TAG_FAMILY_UNKNOWN && family != TAG_FAMILY_NOT_CREALITY &&
+      family != TAG_FAMILY_CREALITY) return false;
+  return tagReadProbeAllowed(TAG_READ_CREALITY);
+}
+
+static bool probeWithSnapmaker(TagFamily family) {
+  if (family != TAG_FAMILY_UNKNOWN && family != TAG_FAMILY_NOT_CREALITY &&
+      family != TAG_FAMILY_SNAPMAKER) return false;
+  return tagReadProbeAllowed(TAG_READ_SNAPMAKER);
+}
+
+// The one try with the Creality and Snapmaker keys while they are automatic
+// and not seen yet (services/tag_read_rules.h): once per placement, only for
+// a card that turned the Bambu keys down itself on two scans, the first and
+// its retry, with not a single block read. A tag that never answered says
+// nothing about its keys. Not while the second tag of a Bambu spool is asked
+// for: foreign keys knocked a weak Bambu chip off the reader there (#77). The
+// probe uses up no Bambu retry; the rest follow after their backoff.
+static bool foreignProbeDue(const uint8_t *uid, int bambu_blocks_read) {
+  if (foreign_probed || bambu_blocks_read > 0) return false;
+  if (bambu_refused_scans < FOREIGN_PROBE_AFTER_REFUSED_SCANS) return false;
+  if (creality_decoded || snapmaker_decoded || blank_mifare) return false;
+  if (nfc_retry_count >= NFC_MAX_RETRIES) return false;
+  if (secondTagExpectsBambu() || isSecondTagPopupOpen()) return false;
+  const TagFamily family = tagFamilyGet(uid);
+  return probeWithCreality(family) || probeWithSnapmaker(family);
+}
+
+// A key opened the tag: remembered for its UID, and looked up by it at once.
+static void foreignProbeSettled(uint8_t *uid, TagFamily family) {
+  tagFamilySet(uid, family);
+  nfc_retry_count = NFC_MAX_RETRIES;
+  last_nfc_check_ms = 0;
+}
+
+static const char* crealityProbeWord(CrealityScanResult r) {
+  switch (r) {
+    case CREALITY_SCAN_OK:      return "read";
+    case CREALITY_SCAN_NO_AUTH: return "not opened";
+    default:                    return "opened, no record";
+  }
+}
+
+static void foreignProbe(uint8_t *uid, const char *uid_str) {
+  foreign_probed = true;
+  const unsigned long t0 = millis();
+  const TagFamily family = tagFamilyGet(uid);
+  const char *creality = "-", *snapmaker = "-";
+  bool settled = false;
+  if (probeWithCreality(family)) {
+    const CrealityScanResult r = probeCrealityTag(uid, 4);
+    creality = crealityProbeWord(r);
+    // Empty or unreadable still opened with Creality's key: its family, and
+    // the CFS write is offered on its next placement, the full path by then.
+    if (r == CREALITY_SCAN_OK) creality_decoded = true;
+    if (r != CREALITY_SCAN_NO_AUTH) { foreignProbeSettled(uid, TAG_FAMILY_CREALITY); settled = true; }
+  }
+  if (!settled && probeWithSnapmaker(family)) {
+    const bool read = probeSnapmakerTag(uid, 4) != SNAPMAKER_SCAN_NO_AUTH;
+    snapmaker = read ? "read" : "not opened";
+    if (read) { snapmaker_decoded = true; foreignProbeSettled(uid, TAG_FAMILY_SNAPMAKER); }
+  }
+  logSDf("NFC: %s refused the Bambu keys, one try with the other keys: Creality %s, "
+         "Snapmaker %s (%lu ms)", uid_str, creality, snapmaker, millis() - t0);
+}
 
 void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
   // ── MIFARE Classic (Bambu) ────────────────────────────
@@ -92,6 +174,8 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
     bambu_uid_probed = false;
     bambu_card_refused = false;
     snapmaker_decoded = false;
+    foreign_probed = false;
+    bambu_refused_scans = 0;
     creality_decoded = false;
     blank_mifare = false;
     cfs_checked_uid[0] = '\0';
@@ -207,7 +291,7 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
         tagFamilySet(uid, TAG_FAMILY_NOT_CREALITY);
       }
       scanTag(uid, uidLen);
-      if (bambuScanCardRefused()) bambu_card_refused = true;
+      if (bambuScanCardRefused()) { bambu_card_refused = true; bambu_refused_scans++; }
       // Remembered as soon as any sector read, not only once the scan
       // has settled on a later poll: on 13.10.2026 a Bambu spool read
       // 6/48 blocks and dropped out before that poll ever came.
@@ -247,6 +331,8 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
       nfc_retry_count = NFC_MAX_RETRIES;
       last_nfc_check_ms = 0;
     }
+  } else if (foreignProbeDue(uid, bambu_blocks_read)) {
+    foreignProbe(uid, uid_str);
   } else if (bambu_blocks_read == 0 && !bambu_uid_probed &&
              nfc_retry_count >= NFC_UID_PROBE_AFTER_RETRIES &&
              nfc_retry_count < NFC_MAX_RETRIES &&
@@ -294,7 +380,7 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
       }
     } else {
       scanTag(uid, uidLen);
-      if (bambuScanCardRefused()) bambu_card_refused = true;
+      if (bambuScanCardRefused()) { bambu_card_refused = true; bambu_refused_scans++; }
       if (countBambuDataBlocksRead(g_tag) > 0) tagFamilySet(uid, TAG_FAMILY_BAMBU);
     }
   } else {

@@ -21,4 +21,7 @@
 // POST /api/nfc/opt/sim?v=sample&s=60  puts a simulated OpenPrintTag on the
 //                             reader for s seconds (1-600); v=off takes it
 //                             away (openprinttag/opt_sim.h). Maintenance gate.
+// POST /api/nfc/tagread/reset Creality and Snapmaker back to "none seen", their
+//                             remembered UIDs forgotten, so a test sees a first
+//                             tag again (services/tag_read_mode.h). Maintenance.
 void nfcTestRoutes(WebServer& srv);

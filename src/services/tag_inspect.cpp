@@ -169,13 +169,19 @@ static bool readAceFields(AceFields *f) {
   readText(ACE_P_SKU, f->sku, sizeof(f->sku));
   readText(ACE_P_BRAND, f->brand, sizeof(f->brand));
   readText(ACE_P_MATERIAL, f->material, sizeof(f->material));
-  uint8_t col[4] = {0}, wt[4] = {0}, ext[4] = {0}, bed[4] = {0}, dl[4] = {0};
-  if (!nfcReadNtagPage(ACE_P_COLOR, col) || !nfcReadNtagPage(ACE_P_WEIGHT, wt) ||
-      !nfcReadNtagPage(ACE_P_EXTRUDER, ext) || !nfcReadNtagPage(ACE_P_BED, bed) ||
-      !nfcReadNtagPage(ACE_P_DIALEN, dl)) {
+  uint8_t col[4] = {0}, ext[4] = {0};
+  // Bed, diameter/length and weight sit on three pages in a row: one READ.
+  static_assert(ACE_P_DIALEN == ACE_P_BED + 1 && ACE_P_WEIGHT == ACE_P_BED + 2,
+                "the ACE number pages 29 to 31 are read in one go");
+  uint8_t tail[3 * NTAG_BYTES_PER_PAGE] = {0};
+  if (!readPages(ACE_P_COLOR, 1, col) || !readPages(ACE_P_EXTRUDER, 1, ext) ||
+      !readPages(ACE_P_BED, 3, tail)) {
     logSD("Tag: an ACE number page did not read, the record is not taken");
     return false;
   }
+  const uint8_t *bed = tail;
+  const uint8_t *dl  = tail + NTAG_BYTES_PER_PAGE;
+  const uint8_t *wt  = tail + 2 * NTAG_BYTES_PER_PAGE;
   f->r = col[3]; f->g = col[2]; f->b = col[1];
   f->weight_g = rdU16(wt);
   f->et_lo = rdU16(ext);     f->et_hi = rdU16(ext + 2);
@@ -226,12 +232,11 @@ static bool tagDescribe(char *out, size_t out_len, TagInfo *ti) {
 
   // A page that will not read is not an empty page. Reporting blank here let
   // a badly seated tag look erased, and the result was cached as trusted.
+  // Pages 5 to 8 come in one READ, the one a read of page 5 always was.
+  uint8_t d[4 * NTAG_BYTES_PER_PAGE] = {0};
+  if (!readPages(5, 4, d)) return false;
   bool blank = true;
-  for (int pg = 5; pg <= 8 && blank; pg++) {
-    uint8_t d[4] = {0};
-    if (!nfcReadNtagPage(pg, d)) return false;
-    for (int i = 0; i < 4; i++) if (d[i]) { blank = false; break; }
-  }
+  for (size_t i = 0; i < sizeof(d); i++) if (d[i]) { blank = false; break; }
   snprintf(out, out_len, "%s", blank ? "blank" : "unrecognised data");
   if (ti) snprintf(ti->fmt, sizeof(ti->fmt), "%s", blank ? "blank" : "unknown");
   if (blank) {
@@ -239,8 +244,8 @@ static bool tagDescribe(char *out, size_t out_len, TagInfo *ti) {
       "{\"format\":\"NTAG\",\"uid\":\"%s\",\"state\":\"blank\",\"user_bytes\":%u}",
       g_tag.uid_str, (unsigned)cached_bytes);
   } else if (!cached_raw[0]) {
-    uint8_t p5[4] = {0}, p6[4] = {0}, p7[4] = {0};
-    nfcReadNtagPage(5, p5); nfcReadNtagPage(6, p6); nfcReadNtagPage(7, p7);
+    // Already read for the blank check above; a failed READ returned there.
+    const uint8_t *p5 = d, *p6 = d + NTAG_BYTES_PER_PAGE, *p7 = d + 2 * NTAG_BYTES_PER_PAGE;
     snprintf(cached_raw, sizeof(cached_raw),
       "{\"format\":\"NTAG\",\"uid\":\"%s\",\"state\":\"unrecognised data\","
       "\"p4_p7_hex\":\"%02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X\"}",

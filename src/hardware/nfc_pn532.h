@@ -10,6 +10,7 @@
 
 bool pn532Begin(TwoWire* wire, int8_t reset_pin, int8_t irq_pin, uint32_t* firmware_version);
 bool pn532Ping();
+bool pn532Rearm();
 bool pn532Reinit(uint32_t* firmware_version);
 
 bool pn532ReadPassiveTarget(uint8_t* uid, uint8_t* uid_len, uint16_t timeout_ms);
@@ -17,8 +18,8 @@ bool pn532InRelease();
 uint8_t pn532RfFieldCycle();
 
 // Clears what the authentications of the last sector read came to. Called by
-// nfcReadMifareSector() before it picks the chip, so the two answers below
-// start fresh for a PN7160 too.
+// nfcReadMifareSector() and nfcAuthMifareSector() for a PN532; the PN7160
+// keeps its own pair.
 void pn532SectorReadStart();
 bool pn532ReadMifareSector(int sector, uint8_t key[6], uint8_t uid[4], uint8_t blocks[4][16],
                            uint8_t key_type);
@@ -30,7 +31,12 @@ bool pn532AuthMifareSector(int sector, const uint8_t key[6], const uint8_t uid[4
                            uint8_t key_type);
 bool pn532WriteMifareBlock(uint8_t block, const uint8_t data[16]);
 bool pn532ReadNtagPage(uint8_t page, uint8_t* data);
+bool pn532ReadNtag4Pages(uint8_t page, uint8_t out[16]);
 bool pn532WriteNtagPage(uint8_t page, uint8_t* data);
 
 bool pn532ArmForWake();
 bool pn532PowerCycle(TwoWire* wire, int8_t rstpdn_pin);
+
+struct NfcRfCounts;
+// The counters since the last call, then zero.
+void pn532RfCountsTake(NfcRfCounts* out);
