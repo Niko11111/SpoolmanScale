@@ -392,7 +392,8 @@ int  bbTagRemoved(const char* base_url, const char* api_key,
        const char* tag_uid, uint32_t timeout_ms = 4000);
 
 // Live weight for the web interface. Throttled by the caller: at most once a
-// second and only on a change of 2 g or more.
+// second, on a change of 2 g or more or when the load came to rest
+// (bb_weight_report.h).
 int  bbScaleReading(const char* base_url, const char* api_key,
        float grams, bool stable, int32_t raw_adc, uint32_t timeout_ms = 4000);
 

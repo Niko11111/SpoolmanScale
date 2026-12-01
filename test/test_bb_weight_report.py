@@ -17,9 +17,11 @@ int main() {
   // Within the threshold and the flag unchanged: nothing to say.
   assert(!bbWeightReportDue(501.5f, 500.0f, false, false));
   assert(!bbWeightReportDue(500.0f, 500.0f, true, true));
-  // Within the threshold, but the load came to rest or started moving.
+  // Within the threshold, the load came to rest: reported once.
   assert(bbWeightReportDue(500.4f, 500.0f, true, false));
-  assert(bbWeightReportDue(500.4f, 500.0f, false, true));
+  // Within the threshold, the flag flickered to moving: not reported, so a
+  // spread around the settling threshold does not send every second.
+  assert(!bbWeightReportDue(500.4f, 500.0f, false, true));
   return 0;
 }
 '''
