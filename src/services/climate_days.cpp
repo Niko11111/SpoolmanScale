@@ -20,6 +20,7 @@
 #define DAYS_BYTES         (16UL * 1024UL)
 #define DAYS_SECTOR        4096UL
 #define DAYS_SLOTS         (DAYS_BYTES / CLIMATE_DAY_REC_BYTES)     // 1024
+static_assert(DAYS_SLOTS == CLIMATE_DAYS_CAPACITY, "the header names the ring's size");
 #define DAYS_PER_SECTOR    (DAYS_SECTOR / CLIMATE_DAY_REC_BYTES)    // 256
 // Slots read per flash access while scanning: 512 bytes on the stack.
 #define DAYS_READ_CHUNK    32
@@ -40,6 +41,7 @@ static const esp_partition_t *s_part = nullptr;
 static bool s_scanned = false;
 static uint16_t s_next = 0;        // the slot the next day goes into
 static uint16_t s_last_day = 0;    // the newest stored day, 0 for none
+static uint32_t s_generation = 0;
 
 static uint32_t rtcCrc() {
   return esp_rom_crc32_le(0, (const uint8_t *)&s_rtc, offsetof(DaysRtc, crc));
@@ -120,9 +122,10 @@ static void append(const ClimateDayRec &r) {
          r.rh_mean / CLIMATE_DAY_CENTI);
   s_last_day = r.day;
   s_next = (uint16_t)((s_next + 1) % DAYS_SLOTS);
+  s_generation++;
 }
 
-static bool todayIndex(uint16_t *day) {
+bool climateDayIndexToday(uint16_t *day) {
   if (!timeClockSet()) return false;
   const time_t now = time(nullptr);
   struct tm lt;
@@ -133,7 +136,7 @@ static bool todayIndex(uint16_t *day) {
 
 void climateDaysAdd(float temp_c, float rh_pct) {
   uint16_t day = 0;
-  if (!todayIndex(&day)) return;
+  if (!climateDayIndexToday(&day)) return;
   if (s_rtc.magic != DAYS_RTC_MAGIC || s_rtc.crc != rtcCrc()) climateDayStart(&s_rtc.acc, day);
   if (s_rtc.acc.day != day) {
     // Only a day that is over is stored; a clock that went back starts over.
@@ -167,4 +170,8 @@ bool climateDayToday(ClimateDayRec *out) {
   if (s_rtc.magic != DAYS_RTC_MAGIC || s_rtc.crc != rtcCrc() || s_rtc.acc.minutes == 0) return false;
   *out = climateDayClose(s_rtc.acc);
   return true;
+}
+
+uint32_t climateDaysGeneration() {
+  return s_generation;
 }

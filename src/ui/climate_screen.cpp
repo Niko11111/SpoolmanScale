@@ -354,17 +354,17 @@ lv_obj_t *climateValuesObj(lv_obj_t *parent, lv_coord_t right) {
 // The way in from the drying reminder: one row with today's numbers.
 #define CL_ROW_X          12
 #define CL_ROW_W         456
-#define CL_ROW_H          44
+#define CL_ROW_H          CLIMATE_ENTRY_ROW_H
 #define CL_ROW_RADIUS     10
 #define CL_ROW_PAD_X      14
 #define CL_ROW_ARROW_GAP  36     // values end here, left of the arrow
 
-void climateEntryRow(lv_obj_t *parent, lv_coord_t y) {
-  // With a sensor, reading or not: the drying reminder made room for it.
-  if (!climateSensorPresent()) return;
+// The button both forms share: the frame, the way in, the values and the
+// arrow.
+static lv_obj_t *entryButton(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w) {
   lv_obj_t *row = lv_btn_create(parent);
-  lv_obj_set_size(row, CL_ROW_W, CL_ROW_H);
-  lv_obj_set_pos(row, CL_ROW_X, y);
+  lv_obj_set_size(row, w, CL_ROW_H);
+  lv_obj_set_pos(row, x, y);
   lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_ROW), 0);
   lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
   lv_obj_set_style_radius(row, CL_ROW_RADIUS, 0);
@@ -377,18 +377,29 @@ void climateEntryRow(lv_obj_t *parent, lv_coord_t y) {
     show_climate_pending = CLIMATE_FROM_DRYING;
   }, LV_EVENT_CLICKED, nullptr);
 
-  lv_obj_t *name = lv_label_create(row);
-  lv_label_set_text(name, T(STR_W_C_CLIMATE));
-  lv_obj_set_style_text_font(name, UI_FONT_BODY, 0);
-  lv_obj_set_style_text_color(name, lv_color_hex(UI_COL_INK), 0);
-  lv_obj_align(name, LV_ALIGN_LEFT_MID, CL_ROW_PAD_X, 0);
-
   climateValuesObj(row, CL_ROW_ARROW_GAP);
   lv_obj_t *arrow = lv_label_create(row);
   lv_label_set_text(arrow, LV_SYMBOL_RIGHT);
   lv_obj_set_style_text_font(arrow, UI_FONT_SMALL, 0);
   lv_obj_set_style_text_color(arrow, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -CL_ROW_PAD_X, 0);
+  return row;
+}
+
+void climateEntryRow(lv_obj_t *parent, lv_coord_t y) {
+  // With a sensor, reading or not: the drying reminder made room for it.
+  if (!climateSensorPresent()) return;
+  lv_obj_t *row = entryButton(parent, CL_ROW_X, y, CL_ROW_W);
+  lv_obj_t *name = lv_label_create(row);
+  lv_label_set_text(name, T(STR_W_C_CLIMATE));
+  lv_obj_set_style_text_font(name, UI_FONT_BODY, 0);
+  lv_obj_set_style_text_color(name, lv_color_hex(UI_COL_INK), 0);
+  lv_obj_align(name, LV_ALIGN_LEFT_MID, CL_ROW_PAD_X, 0);
+}
+
+void climateEntryBox(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w) {
+  if (!climateSensorPresent()) return;
+  entryButton(parent, x, y, w);
 }
 
 // Right of the title, before the arrow: room for the arrow glyph and a gap.

@@ -27,6 +27,11 @@ void climateScreenRefresh();
 // Builds nothing without a climate sensor; before the first reading it
 // shows a dash.
 void climateEntryRow(lv_obj_t *parent, lv_coord_t y);
+// The same way in without its title, for a row it shares: at `x`, `y`,
+// `w` wide, as high as the row. Nothing without a climate sensor.
+void climateEntryBox(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w);
+// Height of both, so a row beside them can match.
+#define CLIMATE_ENTRY_ROW_H 44
 // The live values on a menu tile (the drying reminder's), right of its
 // title and before its arrow, as they are when the menu is built. Nothing
 // without a climate reading.

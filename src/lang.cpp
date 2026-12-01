@@ -4744,9 +4744,39 @@ const char* const STRINGS[][3] = {
   { "Der erste Tag wird um Mitternacht gespeichert, danach erscheint hier jeder Tag.",
     "The first day is kept at midnight; from then on every day shows up here.",
     "Le premier jour est enregistré à minuit ; ensuite, chaque jour apparaît ici." },  // STR_W_CLIMATE_DAYS_EMPTY
-  { "Tagesmittel",             "daily mean",           "moyenne du jour" },  // STR_W_CLIMATE_KEY_MEAN
-  { "bis zum Tageshöchstwert", "up to the daily high", "jusqu'au maximum du jour" },  // STR_W_CLIMATE_KEY_RH
-  { "Tagestief bis -hoch",     "daily low to high",    "du minimum au maximum du jour" },  // STR_W_CLIMATE_KEY_T
+  { "Tagesmittel", "daily mean",
+    "moyenne du jour" },  // STR_W_CLIMATE_KEY_MEAN
+  { "bis zum Tageshöchstwert", "up to the daily high",
+    "jusqu'au maximum du jour" },  // STR_W_CLIMATE_KEY_RH
+  { "Tagestief bis -hoch", "daily low to high",
+    "du minimum au maximum du jour" },  // STR_W_CLIMATE_KEY_T
+  { "Raumklima einrechnen", "Count room climate",
+    "Climat ambiant compris" },  // STR_DRY_CLIMATE_SWITCH
+  { "Raumklima in der Erinnerung einrechnen", "Count the room climate in the reminder",
+    "Prendre en compte le climat ambiant dans le rappel" },  // STR_W_DRY_CLIMATE_SWITCH
+  { "Feuchte Tage zählen mehr, trockene weniger: das Tagesmittel der Luftfeuchte durch 50 %, zwischen einem halben und zwei Tagen. Nur für Filament in der Raumluft: im Modus Material nicht für Materialien, die als luftdicht gelagert markiert sind. Tage ohne Messung zählen einfach. Das Filament sollte im selben Raum wie die Waage lagern.",
+    "Humid days count more, dry ones less: the day's mean humidity divided by 50 %, between half a day and two days. Only for filament in the room air: in the material mode not for materials marked as stored airtight. Days without a measurement count as one. The filament should be kept in the same room as the scale.",
+    "Les jours humides comptent davantage, les jours secs moins : l'humidité moyenne du jour divisée par 50 %, entre une demi-journée et deux jours. Uniquement pour le filament à l'air ambiant : en mode matériau, pas pour les matériaux marqués comme stockés hermétiquement. Les jours sans mesure comptent pour un. Le filament doit être stocké dans la même pièce que la balance." },  // STR_W_DRY_CLIMATE_NOTE
+  { "Letzte 30 Tage: %d %% im Mittel, ein Tag zählt wie %.2f",
+    "Last 30 days: %d %% on average, a day counts as %.2f",
+    "30 derniers jours : %d %% en moyenne, un jour compte pour %.2f" },  // STR_W_DRY_CLIMATE_RECENT_FMT
+  { "Noch kein gemessener Tag, bis dahin zählt jeder Tag einfach.",
+    "No measured day yet; until then every day counts as one.",
+    "Aucun jour mesuré pour l'instant ; d'ici là, chaque jour compte pour un." },  // STR_W_DRY_CLIMATE_NO_DAYS
+  { "Die Trocknungserinnerung färbt bei jeder Spule das Trocknungsdatum: grün, gelb ab der ersten Schwelle, rot ab der zweiten. Gezählt werden die Tage seit dem letzten Trocknen.\n\nMaterial: Jedes Material hat eigene Schwellen, einstellbar im Browser. Lagert ein Material luftdicht, werden seine Schwellen mit dem Faktor für luftdichte Lagerung multipliziert.\n\nManuell: Zwei Schwellen für alle Spulen, hier zum Antippen.",
+    "The drying reminder colours the drying date of every spool: green, amber from the first threshold, red from the second. It counts the days since the last drying.\n\nMaterial: every material has its own thresholds, set in the browser. A material stored airtight has its thresholds multiplied by the factor for airtight storage.\n\nManual: two thresholds for every spool, set here with a tap.",
+    "Le rappel de séchage colore la date de séchage de chaque bobine : vert, jaune dès le premier seuil, rouge dès le second. Il compte les jours depuis le dernier séchage.\n\nMatériau : chaque matériau a ses propres seuils, réglables dans le navigateur. Pour un matériau stocké sous vide, ses seuils sont multipliés par le facteur de stockage sous vide.\n\nManuel : deux seuils pour toutes les bobines, réglables ici d'un appui." },  // STR_DRY_HELP
+  { "Die Trocknungserinnerung färbt bei jeder Spule das Trocknungsdatum: grün, gelb ab der ersten Schwelle, rot ab der zweiten. Gezählt werden die Tage seit dem letzten Trocknen.\n\nMaterial: Jedes Material hat eigene Schwellen, einstellbar im Browser. Lagert ein Material luftdicht, werden seine Schwellen mit dem Faktor für luftdichte Lagerung multipliziert.\n\nManuell: Zwei Schwellen für alle Spulen, hier zum Antippen.\n\nRaumklima einrechnen: Mit dem Klimasensor zählt jeder Tag nach seiner mittleren Luftfeuchte. 50 % zählt als ein Tag. Bei 60 % zählen 5 Tage wie 6, bei 40 % wie 4. Höchstens zählt ein Tag doppelt, mindestens halb. Tage ohne Messung zählen als ein Tag, daher wirkt das Klima erst nach und nach. Im Modus Material gilt es nur für Materialien, die nicht luftdicht lagern, im Modus Manuell für alle Spulen. Das Filament sollte im selben Raum wie die Waage lagern.",
+    "The drying reminder colours the drying date of every spool: green, amber from the first threshold, red from the second. It counts the days since the last drying.\n\nMaterial: every material has its own thresholds, set in the browser. A material stored airtight has its thresholds multiplied by the factor for airtight storage.\n\nManual: two thresholds for every spool, set here with a tap.\n\nCount room climate: with the climate sensor, every day counts by its mean humidity. At 50 % a day counts as one. At 60 %, 5 days count as 6; at 40 %, as 4. A day counts at most double and at least half. Days without a measurement count as one day, so the climate shows its effect only over time. In the material mode it applies only to materials not stored airtight, in the manual mode to every spool. The filament should be kept in the same room as the scale.",
+    "Le rappel de séchage colore la date de séchage de chaque bobine : vert, jaune dès le premier seuil, rouge dès le second. Il compte les jours depuis le dernier séchage.\n\nMatériau : chaque matériau a ses propres seuils, réglables dans le navigateur. Pour un matériau stocké sous vide, ses seuils sont multipliés par le facteur de stockage sous vide.\n\nManuel : deux seuils pour toutes les bobines, réglables ici d'un appui.\n\nClimat ambiant compris : avec le capteur, chaque jour compte selon son humidité moyenne. À 50 %, un jour compte pour un. À 60 %, 5 jours comptent pour 6 ; à 40 %, pour 4. Un jour compte au plus double et au moins pour moitié. Les jours sans mesure comptent pour un jour, l'effet du climat n'apparaît donc que peu à peu. En mode matériau, cela ne concerne que les matériaux non stockés sous vide ; en mode manuel, toutes les bobines. Le filament doit être stocké dans la même pièce que la balance." },  // STR_DRY_HELP_CLIMATE
+  { "Modus",                                "Mode",                                 "Mode" },  // STR_W_DRY_MODE
+  { "Kein Ampelsignal am Trocknungsdatum.", "No traffic light on the drying date.",
+    "Aucun code couleur sur la date de séchage." },  // STR_W_DRY_MODE_OFF_HINT
+  { "Jedes Material mit eigenen Schwellen, in der Tabelle darunter.",
+    "Every material with its own thresholds, in the table below.",
+    "Chaque matériau avec ses propres seuils, dans le tableau ci-dessous." },  // STR_W_DRY_MODE_MAT_HINT
+  { "Zwei Schwellen für alle Spulen.", "Two thresholds for every spool.",
+    "Deux seuils pour toutes les bobines." },  // STR_W_DRY_MODE_MAN_HINT
 };
 
 StringID tagWriteResultString(uint8_t code) {

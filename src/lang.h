@@ -2185,6 +2185,19 @@ enum StringID {
   STR_W_CLIMATE_KEY_MEAN,
   STR_W_CLIMATE_KEY_RH,
   STR_W_CLIMATE_KEY_T,
+  // ---- Room climate in the drying reminder ----
+  STR_DRY_CLIMATE_SWITCH,
+  STR_W_DRY_CLIMATE_SWITCH,
+  STR_W_DRY_CLIMATE_NOTE,
+  STR_W_DRY_CLIMATE_RECENT_FMT,  // %d mean humidity, %.2f mean factor
+  STR_W_DRY_CLIMATE_NO_DAYS,
+  STR_DRY_HELP,               // the ? on the drying reminder
+  STR_DRY_HELP_CLIMATE,       // the same with a climate sensor
+  // ---- Web drying page, mode as on the scale ----
+  STR_W_DRY_MODE,
+  STR_W_DRY_MODE_OFF_HINT,
+  STR_W_DRY_MODE_MAT_HINT,
+  STR_W_DRY_MODE_MAN_HINT,
   STR_COUNT
 };
 

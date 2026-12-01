@@ -1,5 +1,8 @@
 #include "drying_config.h"
 
+#include "hardware/sd_logger.h"
+#include "services/prefs_store.h"
+
 uint8_t g_dry_mode = 0;
 int g_dry_man_yellow = 30;
 int g_dry_man_red = 90;
@@ -13,3 +16,11 @@ int g_dry_mat_yellow[7];
 int g_dry_mat_red[7];
 bool g_dry_mat_sealed[7];
 float g_dry_mult_sealed = 2.0f;
+bool g_dry_climate = false;
+
+void dryingSetClimate(bool on) {
+  if (g_dry_climate == on) return;
+  g_dry_climate = on;
+  prefsPutBool(DRY_CLIMATE_KEY, on);
+  logSDf("Drying Reminder: room climate %s", on ? "counted" : "not counted");
+}

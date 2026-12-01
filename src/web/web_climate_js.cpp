@@ -100,7 +100,7 @@ static const char CLIMATE_JS[] PROGMEM =
       "  const g=nice(lo.v,hi.v,minSpan,unit==='%');\n"
       "  const SP=STEPS.find(v=>v>=Math.max(...pts.map(q=>q.a)))||1440;\n"
       "  const x=a=>W-R-a*(W-L-R)/SP,y=v=>TP+(g.hi-v)*(H-TP-B)/(g.hi-g.lo);\n"
-      "  const val=v=>v.toFixed(dec)+' '+unit,at=a=>liveAt-a*MIN_MS;\n"
+      "  const val=v=>v.toFixed(dec)+'\\u00a0'+unit,at=a=>liveAt-a*MIN_MS;\n"
       "  const marks=hi.v>lo.v?mark(W,x(hi.a),y(hi.v),val(hi.v),true)+mark(W,x(lo.a),y(lo.v),val(lo.v),false):'';\n"
       "  s.innerHTML=grid(W,y,g.vals,dec)+axis24(W,SP,x)+cross(id)+path24(pts,x,y)+marks;\n"
       "  st.innerHTML=fmt(CLS.stats,{lo:'<b>'+val(lo.v)+'</b>',lt:clock(at(lo.a)),hi:'<b>'+val(hi.v)+'</b>',\n"

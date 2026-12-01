@@ -30,6 +30,59 @@
 #define DRY_INPUT_MAX_CHARS 3   // 999 days, as before
 // The room climate row (climate_screen.h), clear of every mode's content.
 #define DRY_CLIMATE_ROW_Y   242
+// With the reminder on, the row is shared: the switch that counts the climate
+// in on the left, the way into the climate screen on the right. The right
+// part holds the values (124 px) and the arrow (36 px).
+#define DRY_CLIMATE_X       12
+#define DRY_CLIMATE_SW_W    278
+#define DRY_CLIMATE_GAP     8
+#define DRY_CLIMATE_BOX_W   (456 - DRY_CLIMATE_SW_W - DRY_CLIMATE_GAP)
+#define DRY_CLIMATE_PAD_X   14
+#define DRY_CLIMATE_RADIUS  10
+
+// Count the room climate in: the house switch, whole button, state on the
+// right, green frame while on.
+static void climateSwitch(lv_obj_t *parent) {
+  lv_obj_t *sw = lv_btn_create(parent);
+  lv_obj_set_size(sw, DRY_CLIMATE_SW_W, CLIMATE_ENTRY_ROW_H);
+  lv_obj_set_pos(sw, DRY_CLIMATE_X, DRY_CLIMATE_ROW_Y);
+  lv_obj_set_style_bg_color(sw, lv_color_hex(UI_COL_ROW), 0);
+  lv_obj_set_style_bg_color(sw, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
+  lv_obj_set_style_radius(sw, DRY_CLIMATE_RADIUS, 0);
+  lv_obj_set_style_shadow_width(sw, 0, 0);
+  lv_obj_set_style_border_width(sw, 1, 0);
+  lv_obj_set_style_border_color(sw, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_LINE), 0);
+  lv_obj_set_style_pad_all(sw, 0, 0);
+  lv_obj_add_event_cb(sw, [](lv_event_t *e) {
+    dryingSetClimate(!g_dry_climate);
+    show_drying_reminder_pending = true;
+  }, LV_EVENT_CLICKED, nullptr);
+
+  lv_obj_t *title = lv_label_create(sw);
+  lv_label_set_text(title, T(STR_DRY_CLIMATE_SWITCH));
+  lv_obj_set_style_text_font(title, UI_FONT_BODY, 0);
+  lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_INK), 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, DRY_CLIMATE_PAD_X, 0);
+
+  lv_obj_t *state = lv_label_create(sw);
+  lv_label_set_text(state, T(g_dry_climate ? STR_ON : STR_OFF));
+  lv_obj_set_style_text_font(state, UI_FONT_SMALL, 0);
+  lv_obj_set_style_text_color(state, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
+  lv_obj_align(state, LV_ALIGN_RIGHT_MID, -DRY_CLIMATE_PAD_X, 0);
+}
+
+// The same place in every mode: below the content, above the footnote.
+// Switched off, the reminder has nothing to count the climate into.
+static void climateRow() {
+  if (!climateSensorPresent()) return;
+  if (g_dry_mode == 0) {
+    climateEntryRow(scr_drying_reminder, DRY_CLIMATE_ROW_Y);
+    return;
+  }
+  climateSwitch(scr_drying_reminder);
+  climateEntryBox(scr_drying_reminder, DRY_CLIMATE_X + DRY_CLIMATE_SW_W + DRY_CLIMATE_GAP,
+                  DRY_CLIMATE_ROW_Y, DRY_CLIMATE_BOX_W);
+}
 
 static bool onDryDone(const char *text) {
   int days = atoi(text);
@@ -80,6 +133,13 @@ void showDryingReminderScreen() {
       buildScaleSubScreen();
       lv_obj_clear_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN);
     });
+
+  // What the page means and how the climate counts, where there are
+  // thresholds to explain.
+  if (g_dry_mode != 0) {
+    addHeaderHelp(scr_drying_reminder, STR_DRYING_REMINDER_TITLE,
+                  climateSensorPresent() ? STR_DRY_HELP_CLIMATE : STR_DRY_HELP);
+  }
 
   // ── Modi-Toggle-Buttons ──────────────────────────────────
   // Drei Buttons nebeneinander: Aus / Material / Manuell
@@ -301,6 +361,5 @@ void showDryingReminderScreen() {
     lv_obj_align(info, LV_ALIGN_BOTTOM_MID, 0, -4);
   }
 
-  // The same place in every mode: below the content, above the footnote.
-  climateEntryRow(scr_drying_reminder, DRY_CLIMATE_ROW_Y);
+  climateRow();
 }

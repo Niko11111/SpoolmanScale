@@ -559,3 +559,4 @@ STR_CLIMATE_SPAN_FMT	12	150	NEVER	src/ui/climate_screen.cpp span caption above t
 STR_CLIMATE_UNIT_LABEL	14	456	NEVER	src/ui/language_screen.cpp caption of the room temperature unit, full width
 STR_BTN_LANG_SUB	12	320	NEVER	src/ui/system_screen.cpp language row subtitle, makeListBtn text_w
 STR_BTN_LANG_SUB_TEMP	12	320	NEVER	src/ui/system_screen.cpp language row subtitle with a climate sensor, makeListBtn text_w
+STR_DRY_CLIMATE_SWITCH	16	210	NEVER	src/ui/drying_reminder_screen.cpp climateSwitch: 278 px button, 14 px pads, 30 px ON/OFF, 8 px gap
