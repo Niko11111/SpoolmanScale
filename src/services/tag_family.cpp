@@ -31,7 +31,8 @@
 // A record costs one flash write of 8 bytes (a 128 byte log record measured
 // 0.43 ms, 20.09.2026). Erasing a half is two 4 kB sectors at 54 ms each,
 // once per compaction.
-#define TAG_FAMILY_OFFSET  (FLASH_LOG_BYTES + BAMBU_CATALOG_BYTES)
+#define TAG_FAMILY_OFFSET  DATA_TAG_FAMILY_OFFSET
+static_assert(TAG_FAMILY_BYTES <= DATA_TAG_FAMILY_BYTES, "the tag families fit their region");
 
 static constexpr size_t  HALF_BYTES = TAG_FAMILY_BYTES / 2;
 // The flash erases in sectors; a half has to be whole sectors.

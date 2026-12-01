@@ -9,8 +9,10 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <WebServer.h>
+#include <lvgl.h>
 
 #include "app/app_state.h"
+#include "app/deferred_actions.h"
 #include "hardware/climate_sensor.h"
 #include "hardware/sd_logger.h"
 #include "services/drying_climate.h"
@@ -26,7 +28,6 @@
 
 // The climate card and the reminder's settings with the material table.
 #define DRYING_PAGE_RESERVE 13000
-#define DRY_MODE_OFF        0
 #define DRY_MANUAL_MAX_DAYS 999
 #define DRY_MULT_MIN        1.0f
 #define DRY_MULT_MAX        10.0f
@@ -239,6 +240,74 @@ static String body() {
   return h;
 }
 
+// Mode, manual thresholds, the sealed multiplier and the climate switch,
+// each only when the body carries it.
+static void applyGeneral(JsonDocument &doc) {
+  if (!doc["mult_sealed"].isNull()) {
+    g_dry_mult_sealed = doc["mult_sealed"].as<float>();
+    g_dry_mult_sealed = constrain(g_dry_mult_sealed, DRY_MULT_MIN, DRY_MULT_MAX);
+    prefsPutFloat("dry_mult_s", g_dry_mult_sealed);
+  }
+  if (doc["mode"].is<int>()) {
+    const int m = doc["mode"].as<int>();
+    if (m >= DRY_MODE_OFF && m < DRY_MODE_COUNT) {
+      g_dry_mode = (uint8_t)m;
+      prefsPutUChar("dry_mode", g_dry_mode);
+    }
+  }
+  if (doc["man_yellow"].is<int>()) {
+    g_dry_man_yellow = constrain(doc["man_yellow"].as<int>(), 1, DRY_MANUAL_MAX_DAYS);
+    prefsPutInt("dry_man_y", g_dry_man_yellow);
+  }
+  if (doc["man_red"].is<int>()) {
+    g_dry_man_red = constrain(doc["man_red"].as<int>(), 1, DRY_MANUAL_MAX_DAYS);
+    prefsPutInt("dry_man_r", g_dry_man_red);
+  }
+  if (doc["climate"].is<bool>()) dryingSetClimate(doc["climate"].as<bool>());
+}
+
+// One material's thresholds and sealed flag, each only when given.
+static void applyMaterial(JsonObject obj, int i) {
+  char key[16];
+  if (!obj["yellow"].isNull()) {
+    g_dry_mat_yellow[i] = max(1, (int)obj["yellow"]);
+    snprintf(key, sizeof(key), "dry_y_%s", DRY_MAT_NAMES[i]);
+    prefsPutInt(key, g_dry_mat_yellow[i]);
+  }
+  if (!obj["red"].isNull()) {
+    g_dry_mat_red[i] = max(1, (int)obj["red"]);
+    snprintf(key, sizeof(key), "dry_r_%s", DRY_MAT_NAMES[i]);
+    prefsPutInt(key, g_dry_mat_red[i]);
+  }
+  if (obj["sealed"].is<bool>()) {
+    g_dry_mat_sealed[i] = obj["sealed"].as<bool>();
+    snprintf(key, sizeof(key), "dry_s_%s", DRY_MAT_NAMES[i]);
+    prefsPutBool(key, g_dry_mat_sealed[i]);
+  }
+}
+
+static int materialIndex(const char *name) {
+  for (int i = 0; i < DRY_MAT_COUNT; i++) {
+    if (strcasecmp(name, DRY_MAT_NAMES[i]) == 0) return i;
+  }
+  return -1;
+}
+
+static void applyMaterials(JsonArray arr) {
+  for (JsonObject obj : arr) {
+    const int i = materialIndex(obj["name"] | "");
+    if (i >= 0) applyMaterial(obj, i);
+  }
+}
+
+// The scale's drying screen, when it is the one on display, is rebuilt from
+// the loop so it does not show the old mode or switch.
+static void redrawOpenScreen() {
+  if (scr_drying_reminder && !lv_obj_has_flag(scr_drying_reminder, LV_OBJ_FLAG_HIDDEN)) {
+    show_drying_reminder_pending = true;
+  }
+}
+
 static void routes(WebServer &srv) {
   // The climate card's data and script; open like the status page, so the
   // values can be read without the settings switch.
@@ -279,59 +348,12 @@ static void routes(WebServer &srv) {
     if (err) {
       srv.send(400, "application/json", "{\"error\":\"json parse\"}"); return;
     }
-    if (!doc["mult_sealed"].isNull()) {
-      g_dry_mult_sealed = doc["mult_sealed"].as<float>();
-      g_dry_mult_sealed = constrain(g_dry_mult_sealed, DRY_MULT_MIN, DRY_MULT_MAX);
-      prefsPutFloat("dry_mult_s", g_dry_mult_sealed);
-    }
-    if (doc["mode"].is<int>()) {
-      const int m = doc["mode"].as<int>();
-      if (m >= DRY_MODE_OFF && m <= DRY_MODE_MANUAL) {
-        g_dry_mode = (uint8_t)m;
-        prefsPutUChar("dry_mode", g_dry_mode);
-      }
-    }
-    if (doc["man_yellow"].is<int>()) {
-      g_dry_man_yellow = constrain(doc["man_yellow"].as<int>(), 1, DRY_MANUAL_MAX_DAYS);
-      prefsPutInt("dry_man_y", g_dry_man_yellow);
-    }
-    if (doc["man_red"].is<int>()) {
-      g_dry_man_red = constrain(doc["man_red"].as<int>(), 1, DRY_MANUAL_MAX_DAYS);
-      prefsPutInt("dry_man_r", g_dry_man_red);
-    }
-    if (doc["climate"].is<bool>()) dryingSetClimate(doc["climate"].as<bool>());
-    if (!doc["materials"].isNull()) {
-      JsonArray arr = doc["materials"].as<JsonArray>();
-      for (JsonObject obj : arr) {
-        const char* nm = obj["name"] | "";
-        for (int i = 0; i < DRY_MAT_COUNT; i++) {
-          if (strcasecmp(nm, DRY_MAT_NAMES[i]) == 0) {
-            char key[16];
-            if (!obj["yellow"].isNull()) {
-              g_dry_mat_yellow[i] = max(1, (int)obj["yellow"]);
-              snprintf(key, sizeof(key), "dry_y_%s", DRY_MAT_NAMES[i]);
-              prefsPutInt(key, g_dry_mat_yellow[i]);
-            }
-            if (!obj["red"].isNull()) {
-              g_dry_mat_red[i] = max(1, (int)obj["red"]);
-              snprintf(key, sizeof(key), "dry_r_%s", DRY_MAT_NAMES[i]);
-              prefsPutInt(key, g_dry_mat_red[i]);
-            }
-            if (obj["sealed"].is<bool>()) {
-              g_dry_mat_sealed[i] = obj["sealed"].as<bool>();
-              snprintf(key, sizeof(key), "dry_s_%s", DRY_MAT_NAMES[i]);
-              prefsPutBool(key, g_dry_mat_sealed[i]);
-            }
-            break;
-          }
-        }
-      }
-    }
+    applyGeneral(doc);
+    if (!doc["materials"].isNull()) applyMaterials(doc["materials"].as<JsonArray>());
     logSDf("Webserver: drying settings updated (mode %u)", (unsigned)g_dry_mode);
+    redrawOpenScreen();
     srv.send(200, "application/json", "{\"ok\":true}");
   });
-
-  // ── Drying Reminder: Reset auf Defaults ───────────────────
   srv.on("/api/drying/reset", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_DRYING))) return;
     g_dry_mult_sealed = 2.0f;
@@ -354,6 +376,7 @@ static void routes(WebServer &srv) {
       prefsPutBool(key, false);
     }
     logSD("Webserver: drying thresholds reset to defaults");
+    redrawOpenScreen();
     srv.send(200, "application/json", "{\"ok\":true,\"reset\":true}");
   });
 }

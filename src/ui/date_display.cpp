@@ -158,7 +158,7 @@ uint32_t driedAlertColor(const char* de_date, const char* material) {
 //  HELPER: Ampel-Level fuer last_dried (0=gruen,1=gelb,2=rot,-1=kein Datum)
 // ============================================================
 static int dryingAlertLevel(const char* last_dried_local, const char* material) {
-  if (g_dry_mode == 0) return -1;
+  if (g_dry_mode == DRY_MODE_OFF) return -1;
   if (!material) material = "";
   if (!last_dried_local || strlen(last_dried_local) < 8 || strcmp(last_dried_local, "-") == 0)
     return -1;
@@ -168,7 +168,7 @@ static int dryingAlertLevel(const char* last_dried_local, const char* material) 
   int yellow_thresh = g_dry_man_yellow;
   int red_thresh    = g_dry_man_red;
   bool sealed = false;
-  if (g_dry_mode == 1) {
+  if (g_dry_mode == DRY_MODE_MATERIAL) {
     int mat_idx = -1;
     for (int i = 0; i < DRY_MAT_COUNT; i++) {
       if (strncasecmp(material, DRY_MAT_NAMES[i], strlen(DRY_MAT_NAMES[i])) == 0) {

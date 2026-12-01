@@ -9,24 +9,28 @@
 //
 //  One record per calendar day (climate_day_rules.h), the base for the
 //  drying evaluation. The days are kept in a ring of 16 kB in the data
-//  partition, behind the filament index: 1024 records, a year and more,
-//  written once a day and appended, so a sector is erased only every 256
-//  days. The day being collected lives in RTC memory and survives a restart,
-//  an update and the standby; a power cut loses only what it held so far.
+//  partition, behind the filament index (climate_ring.h): 1020 records, over
+//  two years, written once a day and appended, so a sector is erased only
+//  every 255 days. The day being collected lives in RTC memory and survives
+//  a restart, an update and the standby; against a power cut it is also
+//  saved to flash every hour (climate_checkpoint.h), so a cut loses at most
+//  that hour, and a day over while the scale was off is still stored.
 //  Everything runs on the loop task.
 // ============================================================
 
 // How many days the ring holds at most.
-constexpr uint16_t CLIMATE_DAYS_CAPACITY = 1024;
+constexpr uint16_t CLIMATE_DAYS_CAPACITY = 1020;
 
 // From the loop with every reading. Needs the clock: a day is a calendar
 // day in the scale's time zone, so nothing is counted before NTP.
 void climateDaysAdd(float temp_c, float rh_pct);
 
-// The stored days, oldest first, at most `max`. Returns how many.
-uint16_t climateDaysRead(ClimateDayRec *out, uint16_t max);
+// Every stored day into `out`, which holds CLIMATE_DAYS_CAPACITY, oldest
+// date first, each date once. Returns how many. Reads 16 kB of flash;
+// *complete is false when part of it could not be read.
+uint16_t climateDaysRead(ClimateDayRec *out, bool *complete);
 
-// The day being collected so far. False without one.
+// Today's day so far. False without one or without the clock.
 bool climateDayToday(ClimateDayRec *out);
 
 // Counts the days stored since boot, so a reader that copied the days can

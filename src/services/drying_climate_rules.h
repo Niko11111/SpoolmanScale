@@ -24,8 +24,11 @@ constexpr float    DRY_CLIMATE_FACTOR_MIN   = 0.5f;
 constexpr float    DRY_CLIMATE_FACTOR_MAX   = 2.0f;
 // A day with less than an hour of readings says little about the room.
 constexpr uint16_t DRY_CLIMATE_MIN_MINUTES  = 60;
+// The reminder's modes, as stored under "dry_mode".
+constexpr uint8_t  DRY_MODE_OFF             = 0;
 constexpr uint8_t  DRY_MODE_MATERIAL        = 1;
 constexpr uint8_t  DRY_MODE_MANUAL          = 2;
+constexpr uint8_t  DRY_MODE_COUNT           = 3;
 
 inline float dryClimateFactor(float rh_mean_pct) {
   const float f = rh_mean_pct / DRY_CLIMATE_RH_REF_PCT;

@@ -5,6 +5,7 @@
 
 #include <ArduinoJson.h>
 
+#include "../services/data_layout.h"
 #include "../services/spool_color.h"
 
 // ============================================================
@@ -29,8 +30,8 @@
 //  the update check off, nothing is fetched unless someone asks.
 // ============================================================
 
-// Where the catalog lives: straight after the log ring's 512 kB.
-#define BAMBU_CATALOG_BYTES   (64UL * 1024UL)
+// Its region in the data partition, services/data_layout.h.
+#define BAMBU_CATALOG_BYTES   DATA_BAMBU_CATALOG_BYTES
 
 // How the colours of a spool lie on it.
 enum BambuColorKind : uint8_t {

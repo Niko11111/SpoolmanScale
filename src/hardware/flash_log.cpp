@@ -41,6 +41,8 @@ struct Rec {
   char     text[REC_TEXT];
 };
 static_assert(sizeof(Rec) == REC_BYTES, "a record has to fill a 32nd of a sector");
+// Records and sectors are addressed from the partition's first byte.
+static_assert(DATA_LOG_OFFSET == 0, "the log ring starts the data partition");
 
 static const esp_partition_t *s_part = nullptr;
 static uint32_t s_next_rec  = 0;          // slot the next record goes into

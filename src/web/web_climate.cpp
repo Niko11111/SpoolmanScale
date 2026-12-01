@@ -227,8 +227,10 @@ String webClimateStatusRow() {
 
 // The kept days for checking them: [day, minutes, t mean, t min, t max,
 // rh mean, rh max] in 1/100 units and Celsius, day as days since 1970.
-#define CLIMATE_DAYS_API_MAX   400
 #define CLIMATE_DAY_JSON_BYTES 48
+// Up to 1020 days are about 45 kB of JSON: sent in pieces of this size
+// rather than built as one String on the internal heap.
+#define CLIMATE_DAYS_SEND_CHUNK 1024
 
 static void appendDay(String &j, const ClimateDayRec &r) {
   char b[CLIMATE_DAY_JSON_BYTES];
@@ -237,35 +239,64 @@ static void appendDay(String &j, const ClimateDayRec &r) {
   j += b;
 }
 
-static String climateDaysJson() {
-  ClimateDayRec *days = (ClimateDayRec *)heap_caps_malloc(CLIMATE_DAYS_API_MAX * sizeof(ClimateDayRec),
-                                                          MALLOC_CAP_SPIRAM);
-  if (!days) return F("{\"error\":\"no memory\"}");
-  const uint16_t n = climateDaysRead(days, CLIMATE_DAYS_API_MAX);
-  String j;
-  j.reserve(n * CLIMATE_DAY_JSON_BYTES + CLIMATE_DAY_JSON_BYTES * 2);
-  // The days stay in Celsius; the unit tells the page what to show.
-  j += F("{\"unit\":\"");
+// The head: the unit (the days stay in Celsius, the unit tells the page what
+// to show) and today so far.
+static String daysHead() {
+  String j = F("{\"unit\":\"");
   j += climateUnit();
   j += F("\",\"today\":");
   ClimateDayRec today;
   if (climateDayToday(&today)) appendDay(j, today);
   else                         j += F("null");
   j += F(",\"days\":[");
-  for (uint16_t i = 0; i < n; i++) {
-    if (i) j += ',';
-    appendDay(j, days[i]);
-  }
-  j += F("]}");
-  heap_caps_free(days);
   return j;
+}
+
+// A day dated today or later was stored under a clock that ran ahead; it
+// stays in the flash but not on the chart.
+static bool dayShown(const ClimateDayRec &r, bool have_today, uint16_t today) {
+  return !have_today || r.day < today;
+}
+
+static void sendDays(WebServer &srv) {
+  ClimateDayRec *days = (ClimateDayRec *)heap_caps_malloc(CLIMATE_DAYS_CAPACITY * sizeof(ClimateDayRec),
+                                                          MALLOC_CAP_SPIRAM);
+  if (!days) {
+    srv.send(503, "application/json", F("{\"error\":\"no memory\"}"));
+    return;
+  }
+  bool complete = false;
+  const uint16_t n = climateDaysRead(days, &complete);
+  if (!complete) {
+    heap_caps_free(days);
+    srv.send(503, "application/json", F("{\"error\":\"reading the kept days failed\"}"));
+    return;
+  }
+  uint16_t today = 0;
+  const bool have_today = climateDayIndexToday(&today);
+  srv.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  srv.send(200, "application/json", "");
+  String j = daysHead();
+  j.reserve(CLIMATE_DAYS_SEND_CHUNK + CLIMATE_DAY_JSON_BYTES * 2);
+  bool first = true;
+  for (uint16_t i = 0; i < n; i++) {
+    if (!dayShown(days[i], have_today, today)) continue;
+    if (!first) j += ',';
+    first = false;
+    appendDay(j, days[i]);
+    if (j.length() >= CLIMATE_DAYS_SEND_CHUNK) { srv.sendContent(j); j = ""; }
+  }
+  heap_caps_free(days);
+  j += F("]}");
+  srv.sendContent(j);
+  srv.sendContent("");
 }
 
 void webClimateRoutes(WebServer &srv) {
   webClimateScriptRoute(srv);
   srv.on("/api/climate/days", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_OPEN, T(STR_W_C_CLIMATE))) return;
-    srv.send(200, "application/json", climateDaysJson());
+    sendDays(srv);
   });
   srv.on("/api/climate", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_OPEN, T(STR_W_C_CLIMATE))) return;

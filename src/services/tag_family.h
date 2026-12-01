@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "services/data_layout.h"
+
 // ============================================================
 //  TAG FAMILY MEMORY
 //
@@ -53,7 +55,7 @@
 // Two halves of 8 kB that take turns, see tag_family.cpp. A host test may
 // set a smaller size to make the halves fill quickly.
 #ifndef TAG_FAMILY_BYTES
-#define TAG_FAMILY_BYTES  (16UL * 1024UL)
+#define TAG_FAMILY_BYTES  DATA_TAG_FAMILY_BYTES
 #endif
 
 enum TagFamily : char {

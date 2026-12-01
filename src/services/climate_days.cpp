@@ -6,41 +6,35 @@
 #include <esp_rom_crc.h>
 #include <time.h>
 
-#include "bambu/bambu_catalog.h"
-#include "hardware/flash_log.h"
 #include "hardware/sd_logger.h"
-#include "services/filament_db_store.h"
-#include "services/tag_family.h"
+#include "services/climate_checkpoint.h"
+#include "services/climate_ring.h"
+#include "services/data_layout.h"
 #include "services/time_service.h"
 
-// Behind the log ring, the Bambu catalog, the tag family memory and the
-// filament index. The label logos (PR #81) go to the end of the partition,
-// so the space behind this stays in one piece.
-#define DAYS_OFFSET        (FLASH_LOG_BYTES + BAMBU_CATALOG_BYTES + TAG_FAMILY_BYTES + FILAMENT_DB_STORE_BYTES)
-#define DAYS_BYTES         (16UL * 1024UL)
-#define DAYS_SECTOR        4096UL
-#define DAYS_SLOTS         (DAYS_BYTES / CLIMATE_DAY_REC_BYTES)     // 1024
-static_assert(DAYS_SLOTS == CLIMATE_DAYS_CAPACITY, "the header names the ring's size");
-#define DAYS_PER_SECTOR    (DAYS_SECTOR / CLIMATE_DAY_REC_BYTES)    // 256
-// Slots read per flash access while scanning: 512 bytes on the stack.
-#define DAYS_READ_CHUNK    32
-#define FLASH_ERASED_BYTE  0xFF
-static_assert(DAYS_OFFSET % DAYS_SECTOR == 0, "the ring starts on a sector");
-static_assert(DAYS_BYTES % DAYS_SECTOR == 0, "the ring is whole sectors");
+// Both regions have their fixed place in services/data_layout.h.
+static_assert(CLIMATE_RING_BYTES == DATA_CLIMATE_DAYS_BYTES, "the ring fills its region");
+static_assert(CLIMATE_RING_SECTOR_BYTES == DATA_CLIMATE_TODAY_BYTES, "the checkpoint is one sector");
+static_assert(CLIMATE_RING_CAPACITY == CLIMATE_DAYS_CAPACITY, "the header names the ring's size");
 
-// The day being collected, in RTC memory like the 24 hour history.
-#define DAYS_RTC_MAGIC     0x434C4401UL   // "CLD", layout 1
+// The day being collected, in RTC memory like the 24 hour history, with a
+// closed day still waiting for the ring and whether a checkpoint is owed:
+// both survive a restart, so a restart in between loses nothing.
+#define DAYS_RTC_MAGIC     0x434C4402UL   // "CLD", layout 2
 struct DaysRtc {
   uint32_t magic;
   ClimateDayAcc acc;
+  ClimateDayRec pending;
+  uint8_t pending_tries;   // > 0 while `pending` waits for the ring
+  uint8_t cp_owed;         // a checkpoint is due and not written yet
   uint32_t crc;
 };
 RTC_NOINIT_ATTR static DaysRtc s_rtc;
 
-static const esp_partition_t *s_part = nullptr;
-static bool s_scanned = false;
-static uint16_t s_next = 0;        // the slot the next day goes into
-static uint16_t s_last_day = 0;    // the newest stored day, 0 for none
+static ClimateRing s_ring;
+static bool s_ring_ready = false;
+static bool s_scan_logged = false;
+static bool s_ready_logged = false;
 static uint32_t s_generation = 0;
 
 static uint32_t rtcCrc() {
@@ -52,77 +46,154 @@ static void seal() {
   s_rtc.crc = rtcCrc();
 }
 
-static const esp_partition_t *part() {
-  if (s_part) return s_part;
+static bool rtcValid() {
+  return s_rtc.magic == DAYS_RTC_MAGIC && s_rtc.crc == rtcCrc();
+}
+
+// One region of the data partition; the ring and the checkpoint address
+// their bytes from its start.
+struct Region {
+  const esp_partition_t *part;
+  uint32_t base;
+};
+static Region s_days_region = { nullptr, DATA_CLIMATE_DAYS_OFFSET };
+static Region s_today_region = { nullptr, DATA_CLIMATE_TODAY_OFFSET };
+
+static bool flashRead(void *ctx, uint32_t off, uint8_t *buf, uint32_t len) {
+  const Region *r = (const Region *)ctx;
+  return esp_partition_read(r->part, r->base + off, buf, len) == ESP_OK;
+}
+
+static bool flashWrite(void *ctx, uint32_t off, const uint8_t *buf, uint32_t len) {
+  const Region *r = (const Region *)ctx;
+  return esp_partition_write(r->part, r->base + off, buf, len) == ESP_OK;
+}
+
+static bool flashErase(void *ctx, uint32_t off, uint32_t len) {
+  const Region *r = (const Region *)ctx;
+  return esp_partition_erase_range(r->part, r->base + off, len) == ESP_OK;
+}
+
+// The data partition, when it holds every fixed region.
+static const esp_partition_t *dataPartition() {
   const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
                                                       ESP_PARTITION_SUBTYPE_DATA_SPIFFS, NULL);
-  if (p && p->size >= DAYS_OFFSET + DAYS_BYTES) s_part = p;
-  return s_part;
+  return p && p->size >= DATA_FIXED_END ? p : nullptr;
 }
 
-static uint32_t slotAddr(uint16_t slot) {
-  return DAYS_OFFSET + (uint32_t)slot * CLIMATE_DAY_REC_BYTES;
-}
-
-// Reads slots [first, first + n) into buf. False on a flash error.
-static bool readSlots(uint16_t first, uint16_t n, uint8_t *buf) {
-  return esp_partition_read(part(), slotAddr(first), buf, (size_t)n * CLIMATE_DAY_REC_BYTES) == ESP_OK;
-}
-
-// The head is the slot after the newest day; days only grow, so the newest
-// is the largest.
-static void scan() {
-  if (s_scanned || !part()) return;
-  s_scanned = true;
-  uint8_t buf[DAYS_READ_CHUNK * CLIMATE_DAY_REC_BYTES];
-  int newest = -1;
-  for (uint16_t first = 0; first < DAYS_SLOTS; first += DAYS_READ_CHUNK) {
-    if (!readSlots(first, DAYS_READ_CHUNK, buf)) return;
-    for (uint16_t i = 0; i < DAYS_READ_CHUNK; i++) {
-      ClimateDayRec r;
-      if (!climateDayDecode(buf + i * CLIMATE_DAY_REC_BYTES, &r) || r.day <= s_last_day) continue;
-      s_last_day = r.day;
-      newest = first + i;
-    }
+// The ring over the data partition, scanned once. False without the
+// partition or while the flash cannot be read; the next call tries again.
+static bool ring() {
+  if (!s_ring_ready) {
+    s_days_region.part = dataPartition();
+    if (!s_days_region.part) return false;
+    climateRingInit(&s_ring, ClimateRingFlash{ &s_days_region, flashRead, flashWrite, flashErase });
+    s_ring_ready = true;
   }
-  s_next = (uint16_t)((newest + 1) % DAYS_SLOTS);
-  logSDf("Climate: %s days kept, next slot %u", newest < 0 ? "no" : "some", (unsigned)s_next);
-}
-
-static bool slotErased(uint16_t slot) {
-  uint8_t b[CLIMATE_DAY_REC_BYTES];
-  if (!readSlots(slot, 1, b)) return false;
-  for (uint8_t v : b) if (v != FLASH_ERASED_BYTE) return false;
+  if (!climateRingScan(&s_ring)) {
+    if (!s_scan_logged) logSD("Climate: reading the kept days failed, trying again later");
+    s_scan_logged = true;
+    return false;
+  }
+  if (!s_ready_logged) {
+    if (s_ring.head == CLIMATE_RING_NO_SECTOR) logSD("Climate: no days kept yet");
+    else logSDf("Climate: days kept, sector %u seq %u, next slot %u", (unsigned)s_ring.head,
+                (unsigned)s_ring.seq[s_ring.head], (unsigned)s_ring.next);
+    s_ready_logged = true;
+  }
   return true;
 }
 
-// Never writes over anything: a slot that is not erased - the oldest days
-// after a lap, or whatever the area held before - has its sector erased first.
-static void append(const ClimateDayRec &r) {
-  scan();
-  if (!part()) return;
-  if (s_last_day && r.day <= s_last_day) {
-    logSDf("Climate: day %u not after %u, not stored", (unsigned)r.day, (unsigned)s_last_day);
-    return;
-  }
-  if (!slotErased(s_next)) {
-    const uint32_t sector = slotAddr(s_next) - slotAddr(s_next) % DAYS_SECTOR;
-    if (esp_partition_erase_range(part(), sector, DAYS_SECTOR) != ESP_OK) {
-      logSD("Climate: erasing a day sector failed");
-      return;
-    }
-  }
-  uint8_t b[CLIMATE_DAY_REC_BYTES];
-  climateDayEncode(r, b);
-  if (esp_partition_write(part(), slotAddr(s_next), b, sizeof(b)) != ESP_OK) {
-    logSD("Climate: writing a day failed");
-    return;
+// A closed day that could not be stored yet is tried again with the next
+// readings, a minute apart. A failed write uses up a slot, so the tries are
+// counted: a flash that keeps failing must not eat the ring.
+#define DAYS_STORE_TRIES 5
+// Readings left out while the checkpoint cannot be read after a power cut,
+// before the day starts afresh without it.
+#define DAYS_RESTORE_TRIES 5
+static uint16_t s_session_minutes = 0;
+static uint8_t s_restore_tries = 0;
+
+static bool append(const ClimateDayRec &r) {
+  if (!ring() || !climateRingAppend(&s_ring, r)) {
+    logSDf("Climate: storing day %u failed", (unsigned)r.day);
+    return false;
   }
   logSDf("Climate: day %u stored, %u min, %.1f %%RH mean", (unsigned)r.day, (unsigned)r.minutes,
          r.rh_mean / CLIMATE_DAY_CENTI);
-  s_last_day = r.day;
-  s_next = (uint16_t)((s_next + 1) % DAYS_SLOTS);
   s_generation++;
+  return true;
+}
+
+static void storePending() {
+  if (!s_rtc.pending_tries) return;
+  if (append(s_rtc.pending)) {
+    s_rtc.pending_tries = 0;
+    return;
+  }
+  if (--s_rtc.pending_tries == 0) {
+    logSDf("Climate: day %u given up after %u tries", (unsigned)s_rtc.pending.day, (unsigned)DAYS_STORE_TRIES);
+  }
+}
+
+// The running day, saved against a power cut (climate_checkpoint.h).
+static ClimateCheckpoint s_cp;
+static bool s_cp_ready = false;
+
+static bool checkpoint() {
+  if (!s_cp_ready) {
+    s_today_region.part = dataPartition();
+    if (!s_today_region.part) return false;
+    climateCheckpointInit(&s_cp, ClimateRingFlash{ &s_today_region, flashRead, flashWrite, flashErase });
+    s_cp_ready = true;
+  }
+  return climateCheckpointScan(&s_cp);
+}
+
+// One try per due checkpoint: a flash that keeps failing is not hammered.
+static void saveCheckpoint() {
+  s_rtc.cp_owed = 0;
+  if (!checkpoint() || !climateCheckpointSave(&s_cp, s_rtc.acc)) {
+    logSDf("Climate: saving the running day failed (%u min)", (unsigned)s_rtc.acc.minutes);
+    return;
+  }
+  if (sd_verbose) logSDf("[verbose] Climate: running day %u saved, %u min, slot %u", (unsigned)s_rtc.acc.day,
+                         (unsigned)s_rtc.acc.minutes, (unsigned)(s_cp.next - 1));
+}
+
+// RTC memory lost, so the power was cut: the newest checkpoint takes the
+// place of the running day. One of an earlier day is closed and stored by the
+// day change in climateDaysAdd, as if the scale had been on at midnight.
+// False while the checkpoint cannot be read: this reading is left out and the
+// next one tries again, rather than losing the day the checkpoint holds.
+static bool restoreRunningDay(uint16_t today) {
+  if (!checkpoint() && ++s_restore_tries < DAYS_RESTORE_TRIES) return false;
+  memset(&s_rtc, 0, sizeof(s_rtc));
+  climateDayStart(&s_rtc.acc, today);
+  if (!s_cp.scanned) {
+    logSD("Climate: reading the saved running day failed, starting the day afresh");
+    return true;
+  }
+  const ClimateRestore what = climateCheckpointRestore(s_cp, today);
+  if (what == CLIMATE_RESTORE_NONE) return true;
+  s_rtc.acc = s_cp.last;
+  logSDf("Climate: day %u taken over from its checkpoint, %u min, %s", (unsigned)s_cp.last.day,
+         (unsigned)s_cp.last.minutes, what == CLIMATE_RESTORE_RESUME ? "going on" : "to be stored");
+  return true;
+}
+
+// The day is over: it waits for the ring, the new one starts. A day still
+// waiting from before (two day changes within minutes, a clock that jumped)
+// gets one more try first.
+static void closeDay(uint16_t today) {
+  // Only a day that is over is stored; a clock that went back starts over.
+  if (s_rtc.acc.minutes > 0 && s_rtc.acc.day < today) {
+    storePending();
+    if (s_rtc.pending_tries) logSDf("Climate: day %u dropped for a newer one", (unsigned)s_rtc.pending.day);
+    s_rtc.pending = climateDayClose(s_rtc.acc);
+    s_rtc.pending_tries = DAYS_STORE_TRIES;
+  }
+  climateDayStart(&s_rtc.acc, today);
 }
 
 bool climateDayIndexToday(uint16_t *day) {
@@ -137,37 +208,30 @@ bool climateDayIndexToday(uint16_t *day) {
 void climateDaysAdd(float temp_c, float rh_pct) {
   uint16_t day = 0;
   if (!climateDayIndexToday(&day)) return;
-  if (s_rtc.magic != DAYS_RTC_MAGIC || s_rtc.crc != rtcCrc()) climateDayStart(&s_rtc.acc, day);
-  if (s_rtc.acc.day != day) {
-    // Only a day that is over is stored; a clock that went back starts over.
-    if (s_rtc.acc.minutes > 0 && s_rtc.acc.day < day) append(climateDayClose(s_rtc.acc));
-    climateDayStart(&s_rtc.acc, day);
-  }
+  if (!rtcValid() && !restoreRunningDay(day)) return;
+  if (s_rtc.acc.day != day) closeDay(day);
   climateDayAdd(&s_rtc.acc, temp_c, rh_pct);
+  s_session_minutes++;
+  if (climateCheckpointDue(s_rtc.acc.minutes, s_session_minutes)) s_rtc.cp_owed = 1;
+  storePending();
+  // The new day's checkpoint waits for the closed day: until that one is in
+  // the ring, the checkpoint naming it is its only copy against a power cut.
+  if (s_rtc.cp_owed && !s_rtc.pending_tries) saveCheckpoint();
   seal();
 }
 
-uint16_t climateDaysRead(ClimateDayRec *out, uint16_t max) {
-  scan();
-  if (!part() || !out || !max) return 0;
-  // Oldest first is the ring from the head onwards. Two passes: count, then
-  // keep only the newest `max`.
-  uint16_t total = 0, kept = 0;
-  uint8_t b[CLIMATE_DAY_REC_BYTES];
-  for (int pass = 0; pass < 2; pass++) {
-    uint16_t seen = 0;
-    for (uint16_t k = 0; k < DAYS_SLOTS; k++) {
-      ClimateDayRec r;
-      if (!readSlots((uint16_t)((s_next + k) % DAYS_SLOTS), 1, b) || !climateDayDecode(b, &r)) continue;
-      if (pass == 0) { total++; continue; }
-      if (seen++ >= (total > max ? total - max : 0)) out[kept++] = r;
-    }
-  }
-  return kept;
+uint16_t climateDaysRead(ClimateDayRec *out, bool *complete) {
+  *complete = false;
+  if (!out || !ring()) return 0;
+  return climateRingRead(&s_ring, out, complete);
 }
 
 bool climateDayToday(ClimateDayRec *out) {
-  if (s_rtc.magic != DAYS_RTC_MAGIC || s_rtc.crc != rtcCrc() || s_rtc.acc.minutes == 0) return false;
+  uint16_t today = 0;
+  if (!rtcValid() || s_rtc.acc.minutes == 0) return false;
+  // After a standby over midnight the collected day is an old one until the
+  // next reading closes it.
+  if (!climateDayIndexToday(&today) || s_rtc.acc.day != today) return false;
   *out = climateDayClose(s_rtc.acc);
   return true;
 }

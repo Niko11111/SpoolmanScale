@@ -1,5 +1,6 @@
 #include "drying_climate.h"
 
+#include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <math.h>
 #include <stdio.h>
@@ -13,26 +14,42 @@
 
 // The span the reminder screens summarise.
 #define DRY_CLIMATE_RECENT_DAYS 30
+// After a short flash read, how long the partial copy serves before the
+// flash is read again: the traffic light asks for every spool drawn.
+#define DRY_CLIMATE_RETRY_MS    60000UL
 
 static ClimateDayRec *s_days = nullptr;
 static uint16_t s_count = 0;
 static bool s_loaded = false;
 static uint32_t s_generation = 0;
+static bool s_no_memory_logged = false;
+static bool s_short_logged = false;
+static uint32_t s_short_at_ms = 0;
 
 // The kept days, read again when one was added since the last read.
 static bool refresh() {
-  if (s_loaded && s_generation == climateDaysGeneration()) return true;
+  if (s_generation == climateDaysGeneration()) {
+    if (s_loaded) return true;
+    if (s_short_logged && millis() - s_short_at_ms < DRY_CLIMATE_RETRY_MS) return true;
+  }
   if (!s_days) {
     s_days = (ClimateDayRec *)heap_caps_malloc(CLIMATE_DAYS_CAPACITY * sizeof(ClimateDayRec), MALLOC_CAP_SPIRAM);
     if (!s_days) {
-      logSD("Drying: no memory for the climate days, counting calendar days");
+      if (!s_no_memory_logged) logSD("Drying: no memory for the climate days, counting calendar days");
+      s_no_memory_logged = true;
       return false;
     }
   }
-  s_count = climateDaysRead(s_days, CLIMATE_DAYS_CAPACITY);
+  bool complete = false;
+  s_count = climateDaysRead(s_days, &complete);
   s_generation = climateDaysGeneration();
-  s_loaded = true;
-  logSDf("Drying: %u climate days loaded", (unsigned)s_count);
+  // A short read is used this once but not kept: the next call reads again
+  // rather than counting on a partial list until the next day is stored.
+  s_loaded = complete;
+  if (complete) logSDf("Drying: %u climate days loaded", (unsigned)s_count);
+  else if (!s_short_logged) logSDf("Drying: %u climate days loaded, flash read incomplete", (unsigned)s_count);
+  s_short_logged = !complete;
+  s_short_at_ms = millis();
   return true;
 }
 

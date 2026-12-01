@@ -11,6 +11,7 @@
 #include "ota_browser.h"
 #include "scale_menu.h"
 #include "hardware/climate_sensor.h"
+#include "services/drying_climate_rules.h"
 #include "services/drying_config.h"
 #include "services/prefs_store.h"
 #include "navigation.h"
@@ -73,13 +74,24 @@ static void climateSwitch(lv_obj_t *parent) {
 
 // The same place in every mode: below the content, above the footnote.
 // Switched off, the reminder has nothing to count the climate into.
+// The switch stays while it is on, also with the sensor gone: it still
+// counts the kept days in, so it must stay where it can be turned off.
+static bool climateSwitchShown() {
+  return g_dry_mode != DRY_MODE_OFF && (climateSensorPresent() || g_dry_climate);
+}
+
+static bool climateRowShown() {
+  return climateSensorPresent() || climateSwitchShown();
+}
+
 static void climateRow() {
-  if (!climateSensorPresent()) return;
-  if (g_dry_mode == 0) {
+  if (!climateRowShown()) return;
+  if (g_dry_mode == DRY_MODE_OFF) {
     climateEntryRow(scr_drying_reminder, DRY_CLIMATE_ROW_Y);
     return;
   }
   climateSwitch(scr_drying_reminder);
+  if (!climateSensorPresent()) return;
   climateEntryBox(scr_drying_reminder, DRY_CLIMATE_X + DRY_CLIMATE_SW_W + DRY_CLIMATE_GAP,
                   DRY_CLIMATE_ROW_Y, DRY_CLIMATE_BOX_W);
 }
@@ -136,9 +148,9 @@ void showDryingReminderScreen() {
 
   // What the page means and how the climate counts, where there are
   // thresholds to explain.
-  if (g_dry_mode != 0) {
+  if (g_dry_mode != DRY_MODE_OFF) {
     addHeaderHelp(scr_drying_reminder, STR_DRYING_REMINDER_TITLE,
-                  climateSensorPresent() ? STR_DRY_HELP_CLIMATE : STR_DRY_HELP);
+                  climateSwitchShown() ? STR_DRY_HELP_CLIMATE : STR_DRY_HELP);
   }
 
   // ── Modi-Toggle-Buttons ──────────────────────────────────
@@ -151,7 +163,7 @@ void showDryingReminderScreen() {
   int btn_w = 144, btn_h = 36, btn_y = 64, btn_gap = 6;
   int total_w = 3*btn_w + 2*btn_gap;
   int btn_x0 = (480 - total_w) / 2;
-  for (int m = 0; m < 3; m++) {
+  for (int m = 0; m < DRY_MODE_COUNT; m++) {
     bool active = (g_dry_mode == m);
     lv_obj_t *mb = lv_btn_create(scr_drying_reminder);
     lv_obj_set_size(mb, btn_w, btn_h);
@@ -176,7 +188,7 @@ void showDryingReminderScreen() {
   // ── Inhaltsbereich je nach Modus ────────────────────────
   int content_y = 112;
 
-  if (g_dry_mode == 0) {
+  if (g_dry_mode == DRY_MODE_OFF) {
     // Aus: Erklaerungstext
     lv_obj_t *lbl = lv_label_create(scr_drying_reminder);
     { char dbuf[200]; copyT(dbuf, sizeof(dbuf), STR_DRY_OFF_DESC);
@@ -188,7 +200,7 @@ void showDryingReminderScreen() {
     lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
     lv_obj_align(lbl, LV_ALIGN_TOP_MID, 0, content_y);
 
-  } else if (g_dry_mode == 1) {
+  } else if (g_dry_mode == DRY_MODE_MATERIAL) {
     // Material: Tabelle der Schwellwerte (read-only)
     lv_obj_t *hint = lv_label_create(scr_drying_reminder);
     { char hbuf[64]; copyT(hbuf, sizeof(hbuf), STR_DRY_MAT_HINT); hbuf[sizeof(hbuf)-1]=0;
@@ -226,9 +238,9 @@ void showDryingReminderScreen() {
 
     // Scrollbare Tabelle
     lv_obj_t *tbl_cont = lv_obj_create(scr_drying_reminder);
-    // With a climate sensor the table scrolls in less height and leaves the
-    // bottom row to the way into the room climate.
-    lv_obj_set_size(tbl_cont, 456, climateSensorPresent() ? 150 - CLIMATE_ENTRY_ROW_SPACE : 150);
+    // With the climate row the table scrolls in less height and leaves the
+    // bottom row to it.
+    lv_obj_set_size(tbl_cont, 456, climateRowShown() ? 150 - CLIMATE_ENTRY_ROW_SPACE : 150);
     lv_obj_set_pos(tbl_cont, 12, content_y + 4);
     lv_obj_set_style_bg_color(tbl_cont, lv_color_hex(UI_COL_GROUND), 0);
     lv_obj_set_style_border_color(tbl_cont, lv_color_hex(UI_COL_ROW_PRESSED), 0);
