@@ -4701,9 +4701,9 @@ const char* const STRINGS[][3] = {
   { "Raumklima",                             "Room climate",                 "Climat ambiant" },  // STR_W_C_CLIMATE
   { "Luftfeuchte",                           "Humidity",                     "Humidité" },  // STR_W_R_HUMIDITY
   { "jetzt",                                 "now",                          "maintenant" },  // STR_W_CLIMATE_NOW
-  { "Gemessen an der Waage, geglättet über 5 Minuten. Der Verlauf beginnt mit dem letzten Start und reicht bis zu 24 Stunden zurück.",
-    "Measured at the scale, smoothed over 5 minutes. The history begins at the last start and reaches back up to 24 hours.",
-    "Mesuré sur la balance, lissé sur 5 minutes. L'historique commence au dernier démarrage et remonte jusqu'à 24 heures." },  // STR_W_CLIMATE_NOTE
+  { "Gemessen an der Waage einmal pro Minute, geglättet über 5 Minuten. Die letzten 24 Stunden überstehen Neustart und Standby. Jeder Tag wird um Mitternacht mit Mittel, Tief und Hoch gespeichert, bis zu 1024 Tage, auch über Updates hinweg.",
+    "Measured at the scale once a minute, smoothed over 5 minutes. The last 24 hours survive a restart and the standby. Every day is kept at midnight with its mean, low and high: up to 1024 days, also through updates.",
+    "Mesuré sur la balance une fois par minute, lissé sur 5 minutes. Les dernières 24 heures survivent à un redémarrage et à la veille. Chaque jour est enregistré à minuit avec sa moyenne, son minimum et son maximum : jusqu'à 1024 jours, même après une mise à jour." },  // STR_W_CLIMATE_NOTE
   { "Verlauf %s", "History %s",
     "Historique %s" },  // STR_CLIMATE_SPAN_FMT
   { "%d bis %d %%", "%d to %d %%",
@@ -4716,9 +4716,37 @@ const char* const STRINGS[][3] = {
   { "°F",                                   "°F",                                     "°F" },  // STR_UNIT_FAHRENHEIT
   { "Sprache, Datum, Zeitzone, Temperatur", "Language, date, time zone, temperature",
     "Langue, date, fuseau horaire, température" },  // STR_BTN_LANG_SUB_TEMP
-  { "Der Sensor misst einmal pro Minute Temperatur und Luftfeuchte. Angezeigt wird ein Mittel über etwa 5 Minuten, damit kurzer Luftzug den Wert nicht springen lässt.\n\nDer Verlauf reicht 24 Stunden zurück: die letzten 10 Minuten Messung für Messung, davor ein Mittelwert je 10 Minuten. Er übersteht Neustart und Standby, aber keinen Stromausfall. Dazu hält die Waage für jeden Tag Mittel- und Höchstwerte fest, ein Jahr lang, als Grundlage für die Trocknungserinnerung.\n\nWozu: Der Verlauf zeigt, wie trocken das Filament lagert. Je feuchter die Luft, desto schneller nimmt Filament Wasser auf und desto früher lohnt sich Trocknen. Gemessen wird an der Waage: Ihre Abwärme kann die Temperatur etwas höher und die Luftfeuchte etwas niedriger zeigen.\n\nDen Verlauf zeigt auch die Statusseite im Browser.",
-    "The sensor measures temperature and humidity once a minute. The value shown is an average over about 5 minutes, so a short draught does not make it jump.\n\nThe history reaches back 24 hours: the last 10 minutes reading by reading, before that one mean per 10 minutes. It survives a restart and the standby, but not a power cut. The scale also keeps the mean and highest values of every day for a year, as the basis for the drying reminder.\n\nWhat for: the history shows how dry the filament is stored. The more humid the air, the faster filament takes up water and the sooner drying pays off. It is measured at the scale: its own heat can make the temperature read a little high and the humidity a little low.\n\nThe status page in the browser shows the history too.",
-    "Le capteur mesure la température et l'humidité une fois par minute. La valeur affichée est une moyenne sur environ 5 minutes, pour qu'un courant d'air ne la fasse pas sauter.\n\nL'historique remonte sur 24 heures : les 10 dernières minutes mesure par mesure, avant cela une moyenne par tranche de 10 minutes. Il survit à un redémarrage et à la veille, mais pas à une coupure de courant. La balance garde aussi, pour chaque jour et pendant un an, les valeurs moyennes et maximales, base du rappel de séchage.\n\nÀ quoi bon : l'historique montre à quel point le filament est stocké au sec. Plus l'air est humide, plus le filament absorbe vite l'eau et plus tôt un séchage s'impose. La mesure se fait sur la balance : sa propre chaleur peut afficher une température un peu plus haute et une humidité un peu plus basse.\n\nLa page d'état du navigateur affiche aussi l'historique." },  // STR_CLIMATE_HELP
+  { "Der Sensor misst einmal pro Minute Temperatur und Luftfeuchte. Angezeigt wird ein Mittel über etwa 5 Minuten, damit kurzer Luftzug den Wert nicht springen lässt.\n\nDer Verlauf reicht 24 Stunden zurück: die letzten 10 Minuten Messung für Messung, davor ein Mittelwert je 10 Minuten. Er übersteht Neustart und Standby, aber keinen Stromausfall. Dazu hält die Waage für jeden Tag Mittel- und Höchstwerte fest, ein Jahr lang, als Grundlage für die Trocknungserinnerung.\n\nWozu: Der Verlauf zeigt, wie trocken das Filament lagert. Je feuchter die Luft, desto schneller nimmt Filament Wasser auf und desto früher lohnt sich Trocknen. Gemessen wird an der Waage: Ihre Abwärme kann die Temperatur etwas höher und die Luftfeuchte etwas niedriger zeigen.\n\nDen Verlauf und alle gespeicherten Tage zeigt die Seite Trocknung im Browser.",
+    "The sensor measures temperature and humidity once a minute. The value shown is an average over about 5 minutes, so a short draught does not make it jump.\n\nThe history reaches back 24 hours: the last 10 minutes reading by reading, before that one mean per 10 minutes. It survives a restart and the standby, but not a power cut. The scale also keeps the mean and highest values of every day for a year, as the basis for the drying reminder.\n\nWhat for: the history shows how dry the filament is stored. The more humid the air, the faster filament takes up water and the sooner drying pays off. It is measured at the scale: its own heat can make the temperature read a little high and the humidity a little low.\n\nThe Drying page in the browser shows the history and every kept day.",
+    "Le capteur mesure la température et l'humidité une fois par minute. La valeur affichée est une moyenne sur environ 5 minutes, pour qu'un courant d'air ne la fasse pas sauter.\n\nL'historique remonte sur 24 heures : les 10 dernières minutes mesure par mesure, avant cela une moyenne par tranche de 10 minutes. Il survit à un redémarrage et à la veille, mais pas à une coupure de courant. La balance garde aussi, pour chaque jour et pendant un an, les valeurs moyennes et maximales, base du rappel de séchage.\n\nÀ quoi bon : l'historique montre à quel point le filament est stocké au sec. Plus l'air est humide, plus le filament absorbe vite l'eau et plus tôt un séchage s'impose. La mesure se fait sur la balance : sa propre chaleur peut afficher une température un peu plus haute et une humidité un peu plus basse.\n\nLa page Séchage du navigateur affiche l'historique et tous les jours enregistrés." },  // STR_CLIMATE_HELP
+  { "Letzte 24 Stunden", "Last 24 hours", "Dernières 24 heures" },  // STR_W_CLIMATE_24H
+  { "Alle Tage",         "All days",      "Tous les jours" },  // STR_W_CLIMATE_ALL_DAYS
+  { "Tief {lo} um {lt} · Hoch {hi} um {ht} · Mittel {m}",
+    "low {lo} at {lt} · high {hi} at {ht} · mean {m}",
+    "min. {lo} à {lt} · max. {hi} à {ht} · moyenne {m}" },  // STR_W_CLIMATE_STATS_FMT
+  { "{n} Tage seit {d} · Mittel {m} % · feuchtester Tag {x} % ({w})",
+    "{n} days since {d} · mean {m} % · most humid {x} % ({w})",
+    "{n} jours depuis le {d} · moyenne {m} % · jour le plus humide {x} % ({w})" },  // STR_W_CLIMATE_SUM_FMT
+  { "1 Tag ({d}) · Mittel {m} % · Hoch {x} %",
+    "1 day ({d}) · mean {m} % · high {x} %",
+    "1 jour ({d}) · moyenne {m} % · max. {x} %" },  // STR_W_CLIMATE_SUM1_FMT
+  { "heute",        "today",        "aujourd'hui" },  // STR_W_CLIMATE_TODAY
+  { "Heute bisher", "Today so far", "Aujourd'hui jusqu'ici" },  // STR_W_CLIMATE_SO_FAR
+  { "{d}: Mittel {m} %, Hoch {x} % · gemessen {t}",
+    "{d}: mean {m} %, high {x} % · measured {t}",
+    "{d} : moyenne {m} %, max. {x} % · mesuré {t}" },  // STR_W_CLIMATE_TIP_RH_FMT
+  { "{d}: Mittel {m}, Tief {l}, Hoch {h} {u}",
+    "{d}: mean {m}, low {l}, high {h} {u}",
+    "{d} : moyenne {m}, min. {l}, max. {h} {u}" },  // STR_W_CLIMATE_TIP_T_FMT
+  { "Heute bisher: Mittel {m} %, Hoch {x} %, {t}.",
+    "Today so far: mean {m} %, high {x} %, {t}.",
+    "Aujourd'hui jusqu'ici : moyenne {m} %, max. {x} %, {t}." },  // STR_W_CLIMATE_TODAY_FMT
+  { "Der erste Tag wird um Mitternacht gespeichert, danach erscheint hier jeder Tag.",
+    "The first day is kept at midnight; from then on every day shows up here.",
+    "Le premier jour est enregistré à minuit ; ensuite, chaque jour apparaît ici." },  // STR_W_CLIMATE_DAYS_EMPTY
+  { "Tagesmittel",             "daily mean",           "moyenne du jour" },  // STR_W_CLIMATE_KEY_MEAN
+  { "bis zum Tageshöchstwert", "up to the daily high", "jusqu'au maximum du jour" },  // STR_W_CLIMATE_KEY_RH
+  { "Tagestief bis -hoch",     "daily low to high",    "du minimum au maximum du jour" },  // STR_W_CLIMATE_KEY_T
 };
 
 StringID tagWriteResultString(uint8_t code) {

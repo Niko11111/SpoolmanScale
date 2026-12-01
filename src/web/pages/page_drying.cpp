@@ -15,18 +15,26 @@
 #include "services/drying_config.h"
 #include "services/prefs_store.h"
 #include "web/web_access.h"
+#include "web/web_climate.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
 #include "lang.h"
 
+// The thresholds table and, with a climate sensor, the climate card.
+#define DRYING_PAGE_RESERVE 11500
+
 static const char* label() { return T(STR_W_NAV_DRYING); }
 
 static String body() {
   String h;
-  h.reserve(7000);
+  h.reserve(DRYING_PAGE_RESERVE);
 
-  h += F("<div class='grid'><div class='card wide'><h2>");
+  h += F("<div class='grid'>");
+  // The room the spools are kept in, above the thresholds it bears on.
+  // Nothing without a climate sensor.
+  h += webClimateCard();
+  h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_DRYING);
   h += F("</h2><div style='overflow-x:auto'><table><thead><tr><th>");
   h += T(STR_W_DRY_MATERIAL);
@@ -119,6 +127,10 @@ static String body() {
 }
 
 static void routes(WebServer &srv) {
+  // The climate card's data and script; open like the status page, so the
+  // values can be read without the settings switch.
+  webClimateRoutes(srv);
+
   // ── Drying Reminder: Material-Schwellwerte lesen ──────────
   srv.on("/api/drying", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_DRYING))) return;

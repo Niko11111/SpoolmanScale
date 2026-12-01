@@ -244,6 +244,8 @@ static String body() {
     h += w;
     h += F("</span></div>");
   }
+  // The room climate in one line; its curves live on the drying page.
+  h += webClimateStatusRow();
   h += row(T(STR_W_R_NFC),   pill(nfc_ok, STR_W_S_READY, STR_W_S_MISSING));
   // What answers on the external bus, in the words the boot log uses. Both
   // rows above say "missing" for a chip that is broken, unpowered or wired to
@@ -323,9 +325,6 @@ static String body() {
   h += row(T(STR_W_R_REACHABLE), pill(sm_reachable, STR_W_S_YES, STR_W_S_NO));
   h += row(T(STR_W_R_SCANS), String(scan_count));
   h += F("</div></div>");
-
-  // ---- room climate (only with a sensor) --------------------------------
-  h += webClimateCard();
 
   // ---- access -----------------------------------------------------------
   // Not a second navigation - the tabs already do that. This says which
@@ -427,7 +426,6 @@ static void routes(WebServer &srv) {
     srv.send(200, "application/json", statusJson());
   });
 
-  webClimateRoutes(srv);
 }
 
 extern const WebPage PAGE_STATUS;

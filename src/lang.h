@@ -2170,6 +2170,21 @@ enum StringID {
   STR_UNIT_FAHRENHEIT,
   STR_BTN_LANG_SUB_TEMP,      // the language tile's subtitle with a climate sensor
   STR_CLIMATE_HELP,           // the ? on the climate screen
+  // ---- Room climate on the web drying page ----
+  STR_W_CLIMATE_24H,
+  STR_W_CLIMATE_ALL_DAYS,
+  STR_W_CLIMATE_STATS_FMT,    // {lo} {lt} {hi} {ht} {m}, filled in by /climate.js
+  STR_W_CLIMATE_SUM_FMT,      // {n} {d} {m} {x} {w}
+  STR_W_CLIMATE_SUM1_FMT,     // {d} {m} {x}
+  STR_W_CLIMATE_TODAY,
+  STR_W_CLIMATE_SO_FAR,
+  STR_W_CLIMATE_TIP_RH_FMT,   // {d} {m} {x} {t}
+  STR_W_CLIMATE_TIP_T_FMT,    // {d} {m} {l} {h} {u}
+  STR_W_CLIMATE_TODAY_FMT,    // {m} {x} {t}
+  STR_W_CLIMATE_DAYS_EMPTY,
+  STR_W_CLIMATE_KEY_MEAN,
+  STR_W_CLIMATE_KEY_RH,
+  STR_W_CLIMATE_KEY_T,
   STR_COUNT
 };
 

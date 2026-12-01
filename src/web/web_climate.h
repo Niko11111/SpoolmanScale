@@ -3,10 +3,15 @@
 #include <Arduino.h>
 #include <WebServer.h>
 
-// The room climate card on the status page: the smoothed values and two
-// 24 hour curves. Empty when no climate sensor is fitted.
+// The room climate card on the drying page: the smoothed values, the last
+// 24 hours and every kept day, drawn by /climate.js. Empty when no climate
+// sensor is fitted.
 String webClimateCard();
 
-// /api/climate: the smoothed values and the history, one value per ten
-// minute slot, oldest first, null for a slot without a reading.
+// One row for the status page's hardware card: the values and, where the
+// drying page is open, a link to it. Empty without a sensor.
+String webClimateStatusRow();
+
+// /api/climate (the smoothed values and the 24 hour history),
+// /api/climate/days (every kept day) and /climate.js.
 void webClimateRoutes(WebServer &srv);
