@@ -181,6 +181,14 @@ static QueueHandle_t     s_queue = nullptr;
 static i2s_chan_handle_t s_tx    = nullptr;
 static bool              s_failed = false;   // I2S would not start; stop trying
 static bool              s_asleep = false;   // deep sleep has taken the pins
+// Times the DMA had played every buffer before the next one was written, so
+// the speaker got silence in the middle of a tone. Set from the I2S interrupt.
+static volatile uint32_t s_underruns = 0;
+
+static bool IRAM_ATTR onSendQueueOverflow(i2s_chan_handle_t, i2s_event_data_t *, void *) {
+  s_underruns++;
+  return false;   // no higher priority task was woken
+}
 
 static bool i2sStart() {
   if (s_tx) return i2s_channel_enable(s_tx) == ESP_OK;
@@ -210,6 +218,11 @@ static bool i2sStart() {
     s_tx = nullptr;
     return false;
   }
+  // Only a diagnosis: without it the tones still play.
+  i2s_event_callbacks_t cbs = {};
+  cbs.on_send_q_ovf = onSendQueueOverflow;
+  if (i2s_channel_register_event_callback(s_tx, &cbs, nullptr) != ESP_OK)
+    logSD("Sound: underrun counter not registered, tones play without it");
   return i2s_channel_enable(s_tx) == ESP_OK;
 }
 
@@ -269,6 +282,7 @@ static void soundTask(void *) {
       heap_after = true;
       logInternalHeap("after the first tone started I2S");
     }
+    s_underruns = 0;
     // Anything queued while this one plays follows straight on, without
     // stopping the clock in between.
     do {
@@ -276,6 +290,9 @@ static void soundTask(void *) {
       for (uint8_t i = 0; i < t.count; i++) writeNote(t.notes[i], amp, t.ring);
       writeNote({0, GAP_MS}, 0);
     } while (xQueueReceive(s_queue, &ev, 0) == pdTRUE);
+    const uint32_t underruns = s_underruns;
+    if (underruns) logSDf("Sound: the speaker ran out of samples %u times during this tone",
+                          (unsigned)underruns);
     writeNote({0, DRAIN_MS}, 0);
     i2s_channel_disable(s_tx);
   }
@@ -352,6 +369,14 @@ void soundPlay(SoundEvent e) {
   if (!ensureStarted()) return;
   const uint8_t ev = (uint8_t)e;
   xQueueSend(s_queue, &ev, 0);
+}
+
+void soundWarmUp() {
+  if (!g_sound_on) return;
+  if (!ensureStarted()) return;
+  const uint8_t pause = (uint8_t)SND_PAUSE;
+  xQueueSend(s_queue, &pause, 0);
+  logSD("Sound: silent pause queued at boot, so the first tone does not start I2S itself");
 }
 
 void soundPreview(const SoundEvent *events, uint8_t count) {

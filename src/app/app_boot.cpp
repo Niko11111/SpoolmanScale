@@ -239,6 +239,9 @@ void appSetup() {
   buildUI();
   lv_timer_handler();
   updateHeaderStatus();
+  // After buildUI() so the screens get their memory first, as before; the
+  // silent start runs in the sound task while the delay below waits.
+  soundWarmUp();
 
   delay(500);
 
