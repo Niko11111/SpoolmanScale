@@ -16,6 +16,7 @@
 #include "services/bambuddy_device.h"
 #include "services/bambuddy_filament_db.h"
 #include "services/filaman_api.h"
+#include "services/filaman_dried.h"
 #include "services/filaman_filament.h"
 #include "services/filaman_filament_db.h"
 #include "services/filaman_labels.h"
@@ -78,6 +79,8 @@ void backendRefreshMode() {
 }
 
 void backendAfterConnect() {
+  // FilaMan's drying date field (2.4+): the next spool read tells again.
+  filamanForgetDriedField();
   if (backendMode() != BACKEND_BAMBUDDY) return;
   // The server on the other end may be a different one than before, so the
   // device presence starts over rather than heartbeating at a stale id.
@@ -1372,8 +1375,14 @@ int backendPatchSpoolLastDried(const char* base_url, int spool_id, const char* i
   HttpStallTime stall(__func__);   // the loop stands still for this call
   switch (backendMode()) {
     case BACKEND_FILAMAN:
-      // The only write that needs a read first: a PATCH on custom_fields
+      // FilaMan 2.4+ records a drying itself, and counts its moisture status
+      // from it (filaman_dried.h). Before, the date goes into custom_fields,
+      // the only write that needs a read first: a PATCH on custom_fields
       // replaces the whole object rather than merging.
+      if (filamanProbeDriedField(backendBaseUrl(), filamanApiKey(), spool_id, timeout_ms)) {
+        return filamanRecordDried(backendBaseUrl(), filamanApiKey(), spool_id,
+                                  iso_datetime, timeout_ms);
+      }
       return filamanPatchCustomField(backendBaseUrl(), filamanApiKey(), spool_id,
                                      "last_dried", iso_datetime, timeout_ms);
     case BACKEND_BAMBUDDY:
@@ -1444,7 +1453,11 @@ int backendPatchFilamentDrying(int filament_id, int spool_id, const char* value,
 }
 
 bool backendHasNativeLastDried() {
-  return backendMode() == BACKEND_BAMBUDDY && bbHasDriedField();
+  switch (backendMode()) {
+    case BACKEND_BAMBUDDY: return bbHasDriedField();
+    case BACKEND_FILAMAN:  return filamanHasDriedField();
+    default:               return false;
+  }
 }
 
 bool backendLastDriedFromSpoolman(int spool_id) {
@@ -1453,8 +1466,14 @@ bool backendLastDriedFromSpoolman(int spool_id) {
 
 int backendMigrateLastDried(int spool_id, uint32_t timeout_ms) {
   HttpStallTime stall(__func__);   // the loop stands still for this call
-  if (backendMode() != BACKEND_BAMBUDDY) return notSupported("MigrateLastDried");
-  return bbMigrateDried(backendBaseUrl(), bambuddyApiKey(), spool_id, timeout_ms);
+  switch (backendMode()) {
+    case BACKEND_BAMBUDDY:
+      return bbMigrateDried(backendBaseUrl(), bambuddyApiKey(), spool_id, timeout_ms);
+    case BACKEND_FILAMAN:
+      return filamanMigrateDried(backendBaseUrl(), filamanApiKey(), spool_id, timeout_ms);
+    default:
+      return notSupported("MigrateLastDried");
+  }
 }
 
 // Mirrors the switch above, branch for branch, minus the request.

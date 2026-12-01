@@ -190,6 +190,9 @@ int filamanLinkRfidUid(const char* base_url, const char* api_key, int spool_id,
 // A filament's two native drying fields (FilaMan 2.0); a 0 in fill leaves one alone.
 int filamanPatchFilamentDrying(const char* base_url, const char* api_key, int filament_id,
                                const DryingFill& fill, uint32_t timeout_ms);
+// A spool PATCH with a body the caller has built (filaman_dried.cpp).
+int filamanPatchSpoolJson(const char* base_url, const char* api_key, int spool_id,
+                          const String& payload, uint32_t timeout_ms);
 // A filament PATCH with a body the caller has built.
 int filamanPatchFilament(const char* base_url, const char* api_key, int filament_id,
                          const String& payload, uint32_t timeout_ms);

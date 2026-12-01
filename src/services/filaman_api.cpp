@@ -9,10 +9,12 @@
 #include <math.h>
 #include <string.h>
 
+#include "app_config.h"
 #include "hardware/sd_logger.h"
 #include "services/user_options.h"
 #include "services/backend.h"
 #include "services/filament_field_rules.h"
+#include "services/filaman_dried.h"
 #include "services/http_progress.h"
 #include "services/json_util.h"
 #include "services/loop_task.h"
@@ -412,16 +414,9 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
   if (b1 && b1[0]) extra["bambu_tag1"] = b1;
   if (b2 && b2[0]) extra["bambu_tag2"] = b2;
 
-  // Same two places as the tag above, and for the same reason: a spool the
-  // importer brought over from Spoolman keeps its whole extra block nested
-  // under spoolman_extra, so the date sits one level deeper than the one this
-  // scale writes. Reading only the top level meant every imported spool
-  // looked as if it had never been dried - on this card and on the main
-  // screen alike. Top level first, because that is where a drying recorded
-  // here lands and it is then the newer of the two.
-  const char* dried = cf["last_dried"] | (const char*)nullptr;
-  if (!dried) dried = cf["spoolman_extra"]["last_dried"] | (const char*)nullptr;
-  if (dried && dried[0]) extra["last_dried"] = dried;
+  // FilaMan's own drying date (2.4+) and the one this scale kept in
+  // custom_fields before, the later of the two (filaman_dried.h).
+  filamanDriedMap(src, extra);
 
   JsonObjectConst fil = src["filament"];
   if (!fil.isNull()) {
@@ -535,6 +530,9 @@ int filamanHeartbeat(const char* base_url, const char* device_token,
 
   JsonDocument body;
   body["ip_address"] = ip_address ? ip_address : "";
+  // Shown in FilaMan's device list (2.6+, at most 32 characters). Not
+  // firmware_project: that asks FilaMan to offer its own firmware images.
+  body["firmware_version"] = FW_VERSION;
   String payload;
   serializeJson(body, payload);
 
@@ -1234,6 +1232,13 @@ int filamanPatchCustomField(const char* base_url, const char* api_key, int spool
                     payload, timeout_ms);
 }
 
+int filamanPatchSpoolJson(const char* base_url, const char* api_key, int spool_id,
+                          const String& payload, uint32_t timeout_ms) {
+  if (spool_id <= 0) return -1;
+  return patchSpool(base_url, api_key, (String("/api/v1/spools/") + spool_id).c_str(),
+                    payload, timeout_ms);
+}
+
 int filamanPatchFilament(const char* base_url, const char* api_key, int filament_id,
                          const String& payload, uint32_t timeout_ms) {
   if (filament_id <= 0) return -1;
@@ -1612,7 +1617,7 @@ static void spoolListFilter(JsonDocument& filter) {
   JsonObject s = filter["items"].to<JsonArray>().add<JsonObject>();
   for (const char* key : { "id", "remaining_weight_g", "empty_spool_weight_g", "initial_total_weight_g",
                            "status_id", "last_used_at", "created_at", "location_id", "rfid_uid",
-                           "rfid_uid_2", "external_id" })
+                           "rfid_uid_2", "external_id", "last_dried_at" })
     s[key] = true;
   JsonObject cf = s["custom_fields"].to<JsonObject>();
   for (const char* key : { "spoolmanscale_tag", "bambu_rfid_tag_1", "bambu_rfid_tag_2", "last_dried" })

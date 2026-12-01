@@ -10,6 +10,7 @@
 #include "services/drying_climate.h"
 #include "services/drying_climate_rules.h"
 #include "services/drying_config.h"
+#include "services/drying_material_rules.h"
 #include "theme.h"
 
 static int dryingAlertLevel(const char* last_dried_local, const char* material);
@@ -169,12 +170,7 @@ static int dryingAlertLevel(const char* last_dried_local, const char* material) 
   int red_thresh    = g_dry_man_red;
   bool sealed = false;
   if (g_dry_mode == DRY_MODE_MATERIAL) {
-    int mat_idx = -1;
-    for (int i = 0; i < DRY_MAT_COUNT; i++) {
-      if (strncasecmp(material, DRY_MAT_NAMES[i], strlen(DRY_MAT_NAMES[i])) == 0) {
-        mat_idx = i; break;
-      }
-    }
+    const int mat_idx = dryMaterialIndex(material, DRY_MAT_NAMES, DRY_MAT_COUNT);
     if (mat_idx >= 0) {
       sealed = g_dry_mat_sealed[mat_idx];
       float mult = sealed ? g_dry_mult_sealed : 1.0f;
