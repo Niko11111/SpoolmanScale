@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "app_config.h"
 #include "hardware/sd_logger.h"
 #include "services/user_options.h"
 #include "services/backend.h"
@@ -535,6 +536,9 @@ int filamanHeartbeat(const char* base_url, const char* device_token,
 
   JsonDocument body;
   body["ip_address"] = ip_address ? ip_address : "";
+  // Shown in FilaMan's device list (2.6+, at most 32 characters). Not
+  // firmware_project: that asks FilaMan to offer its own firmware images.
+  body["firmware_version"] = FW_VERSION;
   String payload;
   serializeJson(body, payload);
 
