@@ -72,6 +72,15 @@ void soundPrepareDeepSleep();
 // at most once in ten minutes, so a link that keeps dropping does not nag.
 void soundPlay(SoundEvent e);
 
+// The amplifier cracks the first time it gets a clock after a boot, as loud
+// at the lowest volume as at the highest; every later start is clean. Tested
+// on two WT32 with different speakers (01.12.2026): neither 50 ms of silence
+// before the note nor a first I2S run with the pins detached took it away, so
+// it sits in the amplifier. When sound is on, boot plays one silent pause, and
+// the crack lands there instead of on top of the first tone. Call once at
+// boot, after loadPrefs().
+void soundWarmUp();
+
 // Plays the count tones in order with a pause between them, so a settings
 // row can let you hear what it switches on. Ignores the event switches,
 // only the Sound switch counts. count is capped at SND_PREVIEW_MAX.
