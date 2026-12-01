@@ -453,16 +453,17 @@ int  backendPatchSpoolLastDried(const char* base_url, int spool_id, const char* 
 bool backendCanPatchLastDried();
 
 // Whether the backend keeps a drying date of its own that a date kept
-// elsewhere could be moved into: a BamBuddy that sends last_dried_at (#2863).
+// elsewhere could be moved into: a BamBuddy that sends last_dried_at (#2863),
+// a FilaMan 2.4+ that does (filaman_dried.h).
 bool backendHasNativeLastDried();
 // Whether the last read of this spool took its drying date from Spoolman's
 // extra behind BamBuddy, which is what the migration moves. False elsewhere.
 bool backendLastDriedFromSpoolman(int spool_id);
 
 // Moves the drying date the scale kept in a BamBuddy note, or in Spoolman's
-// extra.last_dried behind it, into BamBuddy's own field. 0 when there was
-// nothing to move, otherwise the HTTP status. BACKEND_NOT_SUPPORTED off
-// BamBuddy.
+// extra.last_dried behind it, into BamBuddy's own field; on FilaMan the date
+// in custom_fields.last_dried into FilaMan's own. 0 when there was nothing to
+// move, otherwise the HTTP status. BACKEND_NOT_SUPPORTED on other backends.
 int  backendMigrateLastDried(int spool_id, uint32_t timeout_ms);
 
 // --- ams slots -----------------------------------------------

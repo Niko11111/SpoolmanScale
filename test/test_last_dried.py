@@ -56,6 +56,21 @@ int main() {
   assert(!lastDriedLater("2026-09-17", "2026-09-17T08:00:00Z"));
   assert(!lastDriedLater("2026-09-17T08:00:00Z", "2026-09-17"));
   assert(lastDriedLater("2026-09-18", "2026-09-17T08:00:00Z"));
+
+  // A zone with an offset is the same instant as its UTC form, also across
+  // midnight, so a moved date is not moved again.
+  assert(!lastDriedLater("2026-10-06T23:30:00+02:00", "2026-10-06T21:30:00Z"));
+  assert(!lastDriedLater("2026-10-07T00:30:00+02:00", "2026-10-06T22:30:00Z"));
+  assert(lastDriedLater("2026-10-07T00:30:01+02:00", "2026-10-06T22:30:00Z"));
+  assert(lastDriedLater("2026-10-06T20:00:00-03:00", "2026-10-06T22:30:00Z"));
+  // Across a month and a year.
+  assert(lastDriedLater("2027-01-01T00:00:00Z", "2026-12-31T23:59:59Z"));
+  assert(lastDriedLater("2026-03-01T00:00:00Z", "2026-02-28T23:59:59Z"));
+  // A word typed into the field is no date: never later, and any date beats it.
+  assert(!lastDriedLater("yesterday", "2026-10-06T10:00:00Z"));
+  assert(!lastDriedLater("2026-13-01T00:00:00Z", "2026-10-06T10:00:00Z"));
+  assert(!lastDriedLater("2026-10-06T10:00:00+0200", "2026-10-05T10:00:00Z"));
+  assert(lastDriedLater("2026-10-06T10:00:00Z", "junk"));
   return 0;
 }
 """

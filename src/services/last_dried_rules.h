@@ -42,23 +42,87 @@ inline void lastDriedUtc(const char* raw, char* out, size_t out_size) {
   }
 }
 
-// Length of "YYYY-MM-DD" and of "YYYY-MM-DDTHH:MM:SS".
-#define LAST_DRIED_DAY_LEN     10
-#define LAST_DRIED_SECOND_LEN  19
+// Comparing two drying dates as instants. The same instant comes back in
+// different shapes: the scale writes "...:49.000Z", FilaMan answers "...:49Z",
+// an imported value may carry "+02:00". As plain text those sort wrongly, and
+// a move that thinks the older date is the later one is made again on every
+// scan, each time leaving an entry in the spool's history.
 
-// Whether a names a later moment than b, to the second. Both as lastDriedUtc()
-// leaves them and both in UTC, which is how the scale, Spoolman, BamBuddy and
-// FilaMan store the date. Compared to the second because the same instant
-// comes back in different shapes: the scale writes "...:49.000Z", FilaMan
-// answers "...:49Z", and as plain text the first sorts before the second. A
-// date-only value counts as no later than any moment on the same day. Empty a
-// is never later; any a is later than an empty b.
+#define LAST_DRIED_SECONDS_PER_DAY  86400LL
+
+// The digits s[0..n) as a number, false when one is not a digit.
+inline bool lastDriedDigits(const char* s, int n, int* out) {
+  int v = 0;
+  for (int i = 0; i < n; i++) {
+    if (s[i] < '0' || s[i] > '9') return false;
+    v = v * 10 + (s[i] - '0');
+  }
+  *out = v;
+  return true;
+}
+
+// Days since 1970-01-01 of a calendar date (Howard Hinnant's days_from_civil).
+inline long long lastDriedDays(int y, int m, int d) {
+  y -= (m <= 2);
+  const int era = (y >= 0 ? y : y - 399) / 400;
+  const int yoe = y - era * 400;
+  const int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return (long long)era * 146097 + doe - 719468;
+}
+
+// Seconds the zone after the time is ahead of UTC: Z or nothing is UTC, else
+// +hh:mm or -hh:mm. False for anything else.
+inline bool lastDriedZone(const char* z, long long* out) {
+  *out = 0;
+  if (z[0] == '\0' || (z[0] == 'Z' && z[1] == '\0')) return true;
+  if (z[0] != '+' && z[0] != '-') return false;
+  int h = 0, m = 0;
+  if (!lastDriedDigits(z + 1, 2, &h) || z[3] != ':' || !lastDriedDigits(z + 4, 2, &m)) return false;
+  *out = (z[0] == '-' ? -1 : 1) * (h * 3600LL + m * 60LL);
+  return true;
+}
+
+// "YYYY-MM-DD", or that plus "THH:MM:SS", an optional fraction and a zone, as
+// seconds since 1970 in UTC. date_only tells a bare date. False for any other
+// shape, so a word typed into the field is never taken for a date.
+inline bool lastDriedParse(const char* s, long long* secs, bool* date_only) {
+  int y = 0, mo = 0, d = 0;
+  if (!s || !lastDriedDigits(s, 4, &y) || s[4] != '-' || !lastDriedDigits(s + 5, 2, &mo) ||
+      s[7] != '-' || !lastDriedDigits(s + 8, 2, &d) || mo < 1 || mo > 12 || d < 1 || d > 31) {
+    return false;
+  }
+  *date_only = (s[10] == '\0');
+  *secs = lastDriedDays(y, mo, d) * LAST_DRIED_SECONDS_PER_DAY;
+  if (*date_only) return true;
+
+  int h = 0, mi = 0, se = 0;
+  if (s[10] != 'T' || !lastDriedDigits(s + 11, 2, &h) || s[13] != ':' ||
+      !lastDriedDigits(s + 14, 2, &mi) || s[16] != ':' || !lastDriedDigits(s + 17, 2, &se)) {
+    return false;
+  }
+  const char* z = s + 19;
+  if (*z == '.') {
+    z++;
+    while (*z >= '0' && *z <= '9') z++;
+  }
+  long long ahead = 0;
+  if (!lastDriedZone(z, &ahead)) return false;
+  *secs += h * 3600LL + mi * 60LL + se - ahead;
+  return true;
+}
+
+// Whether a names a later moment than b, both as lastDriedUtc() leaves them.
+// A value that is no date is never later, and any date is later than one
+// that is missing or no date. A bare date against a moment compares the
+// (UTC) day only, so the same day is not later either way.
 inline bool lastDriedLater(const char* a, const char* b) {
-  if (!a || !a[0]) return false;
-  if (!b || !b[0]) return true;
-  const int day = strncmp(a, b, LAST_DRIED_DAY_LEN);
-  if (day != 0) return day > 0;
-  if (strlen(a) < LAST_DRIED_SECOND_LEN || strlen(b) < LAST_DRIED_SECOND_LEN) return false;
-  return strncmp(a + LAST_DRIED_DAY_LEN, b + LAST_DRIED_DAY_LEN,
-                 LAST_DRIED_SECOND_LEN - LAST_DRIED_DAY_LEN) > 0;
+  long long sa = 0, sb = 0;
+  bool da = false, db = false;
+  if (!lastDriedParse(a, &sa, &da)) return false;
+  if (!lastDriedParse(b, &sb, &db)) return true;
+  if (da || db) {
+    return sa / LAST_DRIED_SECONDS_PER_DAY > sb / LAST_DRIED_SECONDS_PER_DAY;
+  }
+  return sa > sb;
 }
