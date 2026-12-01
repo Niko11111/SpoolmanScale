@@ -4,6 +4,7 @@
 
 #include "hardware/climate_sensor.h"
 #include "services/climate_store.h"
+#include "services/climate_units.h"
 #include "web/web_access.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
@@ -33,7 +34,7 @@ static void appendSeries(String &j, const char *key, bool humidity) {
     // and at 0.1 C the curve over that span is drawn as a staircase.
     char b[12];
     if (humidity) snprintf(b, sizeof(b), "%.1f", rh);
-    else          snprintf(b, sizeof(b), "%.2f", t);
+    else          snprintf(b, sizeof(b), "%.2f", climateShowTemp(t));
     j += b;
   }
   j += ']';
@@ -52,7 +53,7 @@ static void appendRecent(String &j) {
   uint32_t at = 0;
   for (uint8_t i = 0; climateHistoryRecentAt(&h, i, &t, &rh, &at); i++) {
     snprintf(b, sizeof(b), "%s[%lu,%.1f,%.2f]", i ? "," : "",
-             (unsigned long)((now - at) / MS_PER_S), rh, t);
+             (unsigned long)((now - at) / MS_PER_S), rh, climateShowTemp(t));
     j += b;
   }
   j += ']';
@@ -64,12 +65,16 @@ static String climateApiJson() {
   float t = 0, rh = 0;
   char b[64];
   if (climateStoreSmoothed(&t, &rh)) {
-    snprintf(b, sizeof(b), "{\"t\":%.1f,\"rh\":%.1f", t, rh);
+    snprintf(b, sizeof(b), "{\"t\":%.1f,\"rh\":%.1f", climateShowTemp(t), rh);
   } else {
     snprintf(b, sizeof(b), "{\"t\":null,\"rh\":null");
   }
   j += b;
   j += climateSensorPresent() ? ",\"present\":true" : ",\"present\":false";
+  // Every temperature in this answer is in the unit the scale is set to.
+  j += ",\"unit\":\"";
+  j += climateUnit();
+  j += '"';
   appendSeries(j, "rhs", true);
   appendSeries(j, "ts", false);
   appendRecent(j);
@@ -155,9 +160,9 @@ static String cardScript() {
          "document.getElementById(id+'Tip').innerHTML='&nbsp;';};}"
          "function clShow(d){clData=d;"
          "const t=document.getElementById('clT'),h=document.getElementById('clRh');"
-         "if(t)t.textContent=d.t===null?'-':d.t.toFixed(1)+' \\u00B0C';"
+         "if(t)t.textContent=d.t===null?'-':d.t.toFixed(1)+' '+d.unit;"
          "if(h)h.textContent=d.rh===null?'-':Math.round(d.rh)+' %';"
-         "clDraw('clRhC',clPts(d,'rhs',1),'%',10,0);clDraw('clTC',clPts(d,'ts',2),'\\u00B0C',2,1);}"
+         "clDraw('clRhC',clPts(d,'rhs',1),'%',10,0);clDraw('clTC',clPts(d,'ts',2),d.unit,d.unit==='\\u00B0F'?3.6:2,1);}"
          "function clTick(){if(document.hidden)return;"
          "fetch('/api/climate',{cache:'no-store'}).then(r=>r.json()).then(clShow).catch(()=>{});}"
          "clTick();setInterval(clTick,60000);"

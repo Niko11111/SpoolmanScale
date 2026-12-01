@@ -6,6 +6,10 @@
 // temperature, in a chip frame like NFC and AMS. Built the first time a
 // climate sensor has a reading, so a scale without one carries no object.
 
+// The droplet, filling `box` (a circle at the bottom, a point at the top):
+// no font on the device has one. Shared by the chip and the climate screen.
+void climateDrawDroplet(lv_draw_ctx_t *ctx, const lv_area_t *box, uint32_t col);
+
 // nullptr until built.
 lv_obj_t *headerClimateChip();
 

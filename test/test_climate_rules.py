@@ -92,6 +92,42 @@ int main() {
   assert(h.count == 1 && climateHistorySize(&h) == 2);
   assert(climateHistoryAt(&h, 1, &t, &rh) && near(t, 21.0f));
 
+  // Points for drawing: closed slots at their middle, then the open slot's
+  // readings at their own age. 25 minutes after the start, 5 minutes into slot 3.
+  climateHistoryReset(&h);
+  for (uint32_t m = 0; m <= 25; m++) climateHistoryAdd(&h, 20.0f, 50.0f + m, m * MIN_MS);
+  assert(h.count == 2 && h.recent_n == 6);
+  assert(climatePointCount(&h) == 8);
+  const uint32_t now = 25 * MIN_MS + 30000;   // half a minute after the last reading
+  ClimatePoint p = climatePointAt(&h, 0, now);
+  assert(p.ok && near(p.age_min, 5.5f + 10 + 5) && near(p.rh_pct, 54.5f));
+  p = climatePointAt(&h, 1, now);
+  assert(p.ok && near(p.age_min, 5.5f + 5));
+  p = climatePointAt(&h, 7, now);
+  assert(p.ok && near(p.age_min, 0.5f) && near(p.rh_pct, 75.0f));
+
+  // The axis grows in steps and stops at a day.
+  assert(climateAxisSpanMin(0) == 60);
+  assert(climateAxisSpanMin(23) == 60);
+  assert(climateAxisSpanMin(61) == 180);
+  assert(climateAxisSpanMin(700) == 720);
+  assert(climateAxisSpanMin(1435) == 1440);
+  assert(climateAxisSpanMin(5000) == 1440);
+
+  // A flat room still gets an axis of min_span, a lively one its own range,
+  // both with 8 % air.
+  ClimateRange r = climateChartRange(52.0f, 52.0f, 10.0f);
+  assert(near(r.lo, 47.0f - 0.8f) && near(r.hi, 57.0f + 0.8f));
+  r = climateChartRange(40.0f, 60.0f, 10.0f);
+  assert(near(r.lo, 38.4f) && near(r.hi, 61.6f));
+
+  // Fahrenheit: the fixed points and a room, and a span without the offset.
+  assert(near(climateCtoF(0.0f), 32.0f));
+  assert(near(climateCtoF(100.0f), 212.0f));
+  assert(near(climateCtoF(21.4f), 70.52f));
+  assert(near(climateCtoF(-40.0f), -40.0f));
+  assert(near(climateSpanCtoF(2.0f), 3.6f));
+
   // Below zero rounds the right way.
   climateHistoryReset(&h);
   climateHistoryAdd(&h, -5.555f, 50.0f, 0);

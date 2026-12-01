@@ -2162,6 +2162,13 @@ enum StringID {
   STR_W_R_HUMIDITY,
   STR_W_CLIMATE_NOW,          // right end of the 24 h axis
   STR_W_CLIMATE_NOTE,
+  STR_CLIMATE_SPAN_FMT,       // climate screen: "Last 24 h", %s is the span
+  STR_CLIMATE_RH_RANGE_FMT,   // "46 to 58 %", two whole percent
+  STR_CLIMATE_T_RANGE_FMT,    // "20.6 to 22.3 °C", two temperatures and the unit
+  STR_CLIMATE_UNIT_LABEL,     // language screen: caption of the °C / °F choice
+  STR_UNIT_CELSIUS,
+  STR_UNIT_FAHRENHEIT,
+  STR_BTN_LANG_SUB_TEMP,      // the language tile's subtitle with a climate sensor
   STR_COUNT
 };
 

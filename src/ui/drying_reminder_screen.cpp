@@ -10,10 +10,12 @@
 #include "lang.h"
 #include "ota_browser.h"
 #include "scale_menu.h"
+#include "hardware/climate_sensor.h"
 #include "services/drying_config.h"
 #include "services/prefs_store.h"
 #include "navigation.h"
 #include "num_pad.h"
+#include "climate_screen.h"
 #include "ui_common.h"
 #include "theme.h"
 
@@ -26,6 +28,8 @@
 
 // The manual thresholds, typed on the house keypad. target: 0 yellow, 1 red.
 #define DRY_INPUT_MAX_CHARS 3   // 999 days, as before
+// The room climate row (climate_screen.h), clear of every mode's content.
+#define DRY_CLIMATE_ROW_Y   242
 
 static bool onDryDone(const char *text) {
   int days = atoi(text);
@@ -162,7 +166,9 @@ void showDryingReminderScreen() {
 
     // Scrollbare Tabelle
     lv_obj_t *tbl_cont = lv_obj_create(scr_drying_reminder);
-    lv_obj_set_size(tbl_cont, 456, 150);
+    // With a climate sensor the table scrolls in less height and leaves the
+    // bottom row to the way into the room climate.
+    lv_obj_set_size(tbl_cont, 456, climateSensorPresent() ? 150 - CLIMATE_ENTRY_ROW_SPACE : 150);
     lv_obj_set_pos(tbl_cont, 12, content_y + 4);
     lv_obj_set_style_bg_color(tbl_cont, lv_color_hex(UI_COL_GROUND), 0);
     lv_obj_set_style_border_color(tbl_cont, lv_color_hex(UI_COL_ROW_PRESSED), 0);
@@ -294,4 +300,7 @@ void showDryingReminderScreen() {
     lv_obj_set_width(info, 440);
     lv_obj_align(info, LV_ALIGN_BOTTOM_MID, 0, -4);
   }
+
+  // The same place in every mode: below the content, above the footnote.
+  climateEntryRow(scr_drying_reminder, DRY_CLIMATE_ROW_Y);
 }

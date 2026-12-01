@@ -140,8 +140,8 @@ const char* const STRINGS[][3] = {
   // System
   { "System", "System",
     "Système" },  // STR_SYSTEM_TITLE
-  { "Deutsch / English / Français", "Deutsch / English / Français",
-    "Deutsch / English / Français" },  // STR_BTN_LANG_SUB
+  { "Sprache, Datum, Zeitzone", "Language, date, time zone",
+    "Langue, date, fuseau horaire" },  // STR_BTN_LANG_SUB
   { "Firmware Update", "Firmware Update",
     "Mise à jour firmware" },  // STR_BTN_FW_UPDATE
   { "Browser oder GitHub", "Browser or GitHub",
@@ -153,8 +153,8 @@ const char* const STRINGS[][3] = {
 
   // Language screen
   { "Sprache / Language", "Sprache / Language", "Langue / Language" },  // STR_LANG_TITLE
-  { "Gerät startet nach Auswahl neu.",
-    "Device will reboot after selection.",
+  { "Sprache und Datumsformat starten das Gerät neu.",
+    "Language and date format restart the device.",
     "Choisir une langue ou un format de date redémarre l'appareil." },  // STR_LANG_HINT
   { "Datum / Date format:", "Datum / Date format:", "Format de date :" },  // STR_DATE_FMT_LABEL
 
@@ -4704,6 +4704,18 @@ const char* const STRINGS[][3] = {
   { "Gemessen an der Waage, geglättet über 5 Minuten. Der Verlauf beginnt mit dem letzten Start und reicht bis zu 24 Stunden zurück.",
     "Measured at the scale, smoothed over 5 minutes. The history begins at the last start and reaches back up to 24 hours.",
     "Mesuré sur la balance, lissé sur 5 minutes. L'historique commence au dernier démarrage et remonte jusqu'à 24 heures." },  // STR_W_CLIMATE_NOTE
+  { "Letzte %s", "Last %s",
+    "Dernières %s" },  // STR_CLIMATE_SPAN_FMT
+  { "%d bis %d %%", "%d to %d %%",
+    "%d à %d %%" },  // STR_CLIMATE_RH_RANGE_FMT
+  { "%.1f bis %.1f %s", "%.1f to %.1f %s",
+    "%.1f à %.1f %s" },  // STR_CLIMATE_T_RANGE_FMT
+  { "Raumtemperatur", "Room temperature",
+    "Température ambiante" },  // STR_CLIMATE_UNIT_LABEL
+  { "°C",                                   "°C",                                     "°C" },  // STR_UNIT_CELSIUS
+  { "°F",                                   "°F",                                     "°F" },  // STR_UNIT_FAHRENHEIT
+  { "Sprache, Datum, Zeitzone, Temperatur", "Language, date, time zone, temperature",
+    "Langue, date, fuseau horaire, température" },  // STR_BTN_LANG_SUB_TEMP
 };
 
 StringID tagWriteResultString(uint8_t code) {

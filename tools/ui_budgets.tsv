@@ -555,3 +555,7 @@ STR_SPICK_MAKERS_HINT	12	294	WRAP:2	src/ui/spool_pick_pages.cpp hint beside Back
 STR_SPICK_MAKER_HINT	12	294	WRAP:2	src/ui/spool_pick_pages.cpp hint beside Back
 STR_SPICK_SPOOLS	14	198	NEVER	src/ui/spool_pick_pages.cpp tile weight line
 STR_SPOOL_KIND_ANY	16	198	NEVER	src/ui/spool_pick_pages.cpp tile name, the net weight after it
+STR_CLIMATE_SPAN_FMT	12	150	NEVER	src/ui/climate_screen.cpp span caption above the ranges, drawn from x 318 to the right edge
+STR_CLIMATE_UNIT_LABEL	14	456	NEVER	src/ui/language_screen.cpp caption of the room temperature unit, full width
+STR_BTN_LANG_SUB	12	320	NEVER	src/ui/system_screen.cpp language row subtitle, makeListBtn text_w
+STR_BTN_LANG_SUB_TEMP	12	320	NEVER	src/ui/system_screen.cpp language row subtitle with a climate sensor, makeListBtn text_w

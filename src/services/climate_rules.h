@@ -163,3 +163,84 @@ inline bool climateHistoryAt(const ClimateHistory *h, uint16_t idx, float *temp_
   *rh_pct = s.rh_centi / CLIMATE_CENTI;
   return true;
 }
+
+// ============================================================
+//  DRAWING THE HISTORY: TIME OF EACH POINT, AXIS SPAN, VALUE RANGE
+// ============================================================
+
+constexpr float CLIMATE_MS_PER_MIN = 60000.0f;
+constexpr float CLIMATE_SLOT_MIN = 10.0f;
+// The time axis grows with the history in these steps, so a scale that
+// started minutes ago does not show them as a sliver at the right edge.
+constexpr uint16_t CLIMATE_AXIS_STEPS_MIN[] = { 60, 180, 360, 720, 1440 };
+constexpr uint8_t CLIMATE_AXIS_STEP_COUNT = sizeof(CLIMATE_AXIS_STEPS_MIN) / sizeof(CLIMATE_AXIS_STEPS_MIN[0]);
+// Air above and below the curve, as a share of the value range.
+constexpr float CLIMATE_RANGE_PAD = 0.08f;
+
+struct ClimatePoint {
+  float age_min;   // minutes before now
+  bool ok;         // false: a slot without a reading, the line breaks here
+  float temp_c;
+  float rh_pct;
+};
+
+// Every point the curve has, oldest first: the closed slots at their middle,
+// then the open slot's single readings at their own time.
+inline uint16_t climatePointCount(const ClimateHistory *h) {
+  return (uint16_t)(h->count + h->recent_n);
+}
+
+inline ClimatePoint climatePointAt(const ClimateHistory *h, uint16_t idx, uint32_t now_ms) {
+  ClimatePoint p = { 0, false, 0, 0 };
+  const float edge_min = h->open ? (uint32_t)(now_ms - h->open_ms) / CLIMATE_MS_PER_MIN : 0;
+  if (idx < h->count) {
+    p.age_min = edge_min + (h->count - 1 - idx) * CLIMATE_SLOT_MIN + CLIMATE_SLOT_MIN / 2;
+    p.ok = climateHistoryAt(h, idx, &p.temp_c, &p.rh_pct);
+    return p;
+  }
+  uint32_t at = 0;
+  p.ok = climateHistoryRecentAt(h, (uint8_t)(idx - h->count), &p.temp_c, &p.rh_pct, &at);
+  if (p.ok) p.age_min = (uint32_t)(now_ms - at) / CLIMATE_MS_PER_MIN;
+  return p;
+}
+
+// The smallest step that holds the oldest point.
+inline uint16_t climateAxisSpanMin(float oldest_min) {
+  for (uint8_t i = 0; i < CLIMATE_AXIS_STEP_COUNT; i++) {
+    if (oldest_min <= CLIMATE_AXIS_STEPS_MIN[i]) return CLIMATE_AXIS_STEPS_MIN[i];
+  }
+  return CLIMATE_AXIS_STEPS_MIN[CLIMATE_AXIS_STEP_COUNT - 1];
+}
+
+struct ClimateRange {
+  float lo;
+  float hi;
+};
+
+// The value axis for readings between vmin and vmax: at least min_span wide,
+// centred on them, with a little air so the line never sits on the frame.
+inline ClimateRange climateChartRange(float vmin, float vmax, float min_span) {
+  ClimateRange r = { vmin, vmax };
+  if (r.hi - r.lo < min_span) {
+    const float mid = (r.hi + r.lo) / 2;
+    r.lo = mid - min_span / 2;
+    r.hi = mid + min_span / 2;
+  }
+  const float pad = (r.hi - r.lo) * CLIMATE_RANGE_PAD;
+  r.lo -= pad;
+  r.hi += pad;
+  return r;
+}
+
+// ============================================================
+//  FAHRENHEIT FOR THE ROOM TEMPERATURE
+//  Only the room: print and drying temperatures stay in Celsius, as every
+//  slicer, spool box and backend gives them, in the US too.
+// ============================================================
+
+constexpr float CLIMATE_F_PER_C = 1.8f;
+constexpr float CLIMATE_F_AT_ZERO_C = 32.0f;
+
+inline float climateCtoF(float c) { return c * CLIMATE_F_PER_C + CLIMATE_F_AT_ZERO_C; }
+// A span of degrees (a range, an axis) has no offset.
+inline float climateSpanCtoF(float dc) { return dc * CLIMATE_F_PER_C; }

@@ -2,11 +2,14 @@
 
 #include <stdio.h>
 
+#include "app/deferred_actions.h"
 #include "app_config.h"
 #include "hardware/climate_sensor.h"
 #include "hardware/lvgl_mem.h"
 #include "hardware/sd_logger.h"
 #include "services/climate_store.h"
+#include "services/climate_units.h"
+#include "ui/climate_screen.h"
 #include "ui/theme.h"
 
 // The droplet: a circle with a triangle on top, drawn rather than a glyph
@@ -28,20 +31,21 @@ static bool s_short = false;
 
 lv_obj_t *headerClimateChip() { return s_chip; }
 
-static void drawDrop(lv_draw_ctx_t *ctx, lv_coord_t x, lv_coord_t top) {
+void climateDrawDroplet(lv_draw_ctx_t *ctx, const lv_area_t *box, uint32_t col) {
+  const lv_coord_t w = lv_area_get_width(box);
+  const lv_coord_t h = lv_area_get_height(box);
   lv_draw_rect_dsc_t dsc;
   lv_draw_rect_dsc_init(&dsc);
-  dsc.bg_color = lv_color_hex(UI_COL_CAPTION);
+  dsc.bg_color = lv_color_hex(col);
   dsc.radius = LV_RADIUS_CIRCLE;
-  const lv_area_t ball = { x, (lv_coord_t)(top + DROP_H - DROP_W),
-                           (lv_coord_t)(x + DROP_W - 1), (lv_coord_t)(top + DROP_H - 1) };
+  const lv_area_t ball = { box->x1, (lv_coord_t)(box->y2 - w + 1), box->x2, box->y2 };
   lv_draw_rect(ctx, &dsc, &ball);
   dsc.radius = 0;
-  const lv_coord_t shoulder = top + DROP_H - DROP_W / 2 - 1;
+  const lv_coord_t shoulder = box->y1 + h - w / 2 - 1;
   const lv_point_t tip[3] = {
-    { (lv_coord_t)(x + DROP_W / 2), top },
-    { x, shoulder },
-    { (lv_coord_t)(x + DROP_W - 1), shoulder },
+    { (lv_coord_t)(box->x1 + w / 2), box->y1 },
+    { box->x1, shoulder },
+    { box->x2, shoulder },
   };
   lv_draw_polygon(ctx, &dsc, tip, 3);
 }
@@ -49,7 +53,7 @@ static void drawDrop(lv_draw_ctx_t *ctx, lv_coord_t x, lv_coord_t top) {
 static void drawFrame(lv_draw_ctx_t *ctx, const lv_area_t *box) {
   lv_draw_rect_dsc_t dsc;
   lv_draw_rect_dsc_init(&dsc);
-  dsc.bg_color = lv_color_hex(UI_COL_CHIP);
+  dsc.bg_color = lv_color_hex(lv_obj_has_state(s_chip, LV_STATE_PRESSED) ? UI_COL_PRESS_FILL : UI_COL_CHIP);
   dsc.border_width = CHIP_BORDER_W;
   dsc.border_color = lv_color_hex(UI_COL_RULE);
   dsc.radius = CHIP_RADIUS;
@@ -63,7 +67,9 @@ static void chipDrawCb(lv_event_t *e) {
   drawFrame(ctx, &box);
   const lv_coord_t h = lv_area_get_height(&box);
   const lv_coord_t x = box.x1 + HDR_AMS_PAD_X;
-  drawDrop(ctx, x, box.y1 + (h - DROP_H) / 2);
+  const lv_coord_t top = box.y1 + (h - DROP_H) / 2;
+  const lv_area_t drop = { x, top, (lv_coord_t)(x + DROP_W - 1), (lv_coord_t)(top + DROP_H - 1) };
+  climateDrawDroplet(ctx, &drop, UI_COL_CAPTION);
 
   lv_draw_label_dsc_t ld;
   lv_draw_label_dsc_init(&ld);
@@ -82,8 +88,20 @@ static void buildChip(lv_obj_t *hdr) {
   s_chip = lv_obj_create(hdr);
   lv_obj_remove_style_all(s_chip);
   lv_obj_clear_flag(s_chip, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_clear_flag(s_chip, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(s_chip, chipDrawCb, LV_EVENT_DRAW_MAIN, nullptr);
+  // A chip cannot reach 44x44 in a 26 px header; the touch pad of NFC and AMS.
+  lv_obj_set_ext_click_area(s_chip, HDR_AMS_TOUCH_PAD);
+  // No style changes with the state, so the pressed fill needs a redraw.
+  lv_obj_add_event_cb(s_chip, [](lv_event_t *e) { lv_obj_invalidate(lv_event_get_target(e)); },
+                      LV_EVENT_PRESSED, nullptr);
+  lv_obj_add_event_cb(s_chip, [](lv_event_t *e) { lv_obj_invalidate(lv_event_get_target(e)); },
+                      LV_EVENT_RELEASED, nullptr);
+  lv_obj_add_event_cb(s_chip, [](lv_event_t *e) { lv_obj_invalidate(lv_event_get_target(e)); },
+                      LV_EVENT_PRESS_LOST, nullptr);
+  lv_obj_add_event_cb(s_chip, [](lv_event_t *e) {
+    logSD("UI: Header chip -> climate");
+    show_climate_pending = CLIMATE_FROM_MAIN;
+  }, LV_EVENT_CLICKED, nullptr);
   const LvMemStats after = lvMemStats();
   logSDf("Climate: header chip built, LVGL +%d bytes, +%d blocks",
          (int)(after.int_used - before.int_used), (int)(after.blocks - before.blocks));
@@ -102,7 +120,8 @@ static bool roundedReading(int *rh, int *temp) {
   float t = 0, h = 0;
   if (!climateSensorPresent() || !climateStoreSmoothed(&t, &h)) return false;
   *rh = (int)(h + 0.5f);
-  *temp = (int)(t >= 0 ? t + 0.5f : t - 0.5f);
+  const float shown = climateShowTemp(t);
+  *temp = (int)(shown >= 0 ? shown + 0.5f : shown - 0.5f);
   return true;
 }
 
