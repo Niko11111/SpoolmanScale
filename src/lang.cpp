@@ -4704,8 +4704,8 @@ const char* const STRINGS[][3] = {
   { "Gemessen an der Waage, geglättet über 5 Minuten. Der Verlauf beginnt mit dem letzten Start und reicht bis zu 24 Stunden zurück.",
     "Measured at the scale, smoothed over 5 minutes. The history begins at the last start and reaches back up to 24 hours.",
     "Mesuré sur la balance, lissé sur 5 minutes. L'historique commence au dernier démarrage et remonte jusqu'à 24 heures." },  // STR_W_CLIMATE_NOTE
-  { "Letzte %s", "Last %s",
-    "Dernières %s" },  // STR_CLIMATE_SPAN_FMT
+  { "Verlauf %s", "History %s",
+    "Historique %s" },  // STR_CLIMATE_SPAN_FMT
   { "%d bis %d %%", "%d to %d %%",
     "%d à %d %%" },  // STR_CLIMATE_RH_RANGE_FMT
   { "%.1f bis %.1f %s", "%.1f to %.1f %s",

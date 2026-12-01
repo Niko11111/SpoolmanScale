@@ -6,6 +6,7 @@
 #include <Arduino.h>
 
 #include "app/app_state.h"
+#include "app/deferred_actions.h"
 #include "app_config.h"
 #include "hardware/climate_sensor.h"
 #include "hardware/i2c_scan.h"
@@ -413,7 +414,8 @@ static void routes(WebServer &srv) {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_STATUS))) return;
     i2cScanRefresh(I2C_EXT);
     logSDf("I2C_EXT rescan: %s", i2cScanLast());
-    climateSensorPoll(true);
+    // The chip in the header follows a sensor that came or went.
+    if (climateSensorPoll(true)) header_redraw_pending = true;
     srv.send(200, "application/json",
              String("{\"i2c\":\"") + jsonEsc(i2cScanLast()) + "\"}");
   });

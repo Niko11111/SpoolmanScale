@@ -234,8 +234,6 @@ void appSetup() {
   // Before the header is built, so the first paint already has the percent
   // when a gauge is on the bus.
   fuelGaugePoll(true);
-  // Sends the serial number command; the loop collects the answer.
-  climateSensorPoll(true);
 
   // Build UI immediately after display init so the user sees a screen right away.
   // lbl_status shows STR_BOOTING until wifiConnect() completes
@@ -252,6 +250,10 @@ void appSetup() {
   } else {
     nfc_ok = beginPn532Reader();
   }
+  // After the reader: the PN7160 start scans the bus again, and an address
+  // probe between the serial number command and its answer would lose it.
+  // Sends that command; the loop collects the answer.
+  climateSensorPoll(true);
 
   // A device built without a load cell is not a device with a broken one. The
   // probe is skipped entirely rather than allowed to fail: scaleHardwareBegin()

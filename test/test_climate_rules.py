@@ -11,6 +11,7 @@ source = r"""
 #include "services/climate_rules.h"
 #include <cassert>
 #include <cmath>
+#include <string>
 
 static bool near(float a, float b) { return std::fabs(a - b) < 0.011f; }
 static const uint32_t MIN_MS = 60UL * 1000UL;
@@ -127,6 +128,51 @@ int main() {
   assert(near(climateCtoF(21.4f), 70.52f));
   assert(near(climateCtoF(-40.0f), -40.0f));
   assert(near(climateSpanCtoF(2.0f), 3.6f));
+
+  // Time marks fall on round times for every span, and read as hours or minutes.
+  const uint16_t spans[] = { 60, 180, 360, 720, 1440 };
+  for (uint16_t sp : spans) {
+    const uint8_t d = climateAxisDivisions(sp);
+    assert(sp % d == 0);
+    for (uint8_t k = 0; k < d; k++) {
+      const uint16_t ago = climateAxisMarkAgo(sp, k);
+      assert(sp < 180 || ago % 60 == 0);
+    }
+  }
+  assert(climateAxisMarkAgo(180, 1) == 120 && climateAxisMarkAgo(360, 2) == 120);
+  assert(climateAxisMarkAgo(1440, 3) == 360 && climateAxisMarkAgo(60, 1) == 45);
+  char lbl[16];
+  climateAgoLabel(lbl, sizeof(lbl), 360);
+  assert(std::string(lbl) == "-6 h");
+  climateAgoLabel(lbl, sizeof(lbl), 45);
+  assert(std::string(lbl) == "-45 min");
+
+  // The humidity axis stays inside 0..100 %.
+  ClimateRange c = climateClampRange(climateChartRange(2.0f, 3.0f, 10.0f), 0.0f, 100.0f);
+  assert(c.lo == 0.0f && c.hi > 3.0f);
+  c = climateClampRange(climateChartRange(97.0f, 99.0f, 10.0f), 0.0f, 100.0f);
+  assert(c.hi == 100.0f && c.lo < 97.0f);
+
+  // A gap inside the points: the slot reports no reading, the line breaks.
+  climateHistoryReset(&h);
+  climateHistoryAdd(&h, 20.0f, 50.0f, 0);
+  climateHistoryAdd(&h, 21.0f, 51.0f, 25 * MIN_MS);   // slot 1 empty
+  assert(h.count == 2);
+  p = climatePointAt(&h, 1, 25 * MIN_MS);
+  assert(!p.ok);
+
+  // More readings in one slot than are kept singly: the mean counts them all.
+  climateHistoryReset(&h);
+  for (int i = 0; i < 20; i++) climateHistoryAdd(&h, 20.0f, (float)i, i * 1000);
+  assert(h.recent_n == CLIMATE_RECENT_MAX && h.n == 20);
+  assert(climateHistoryAt(&h, 0, &t, &rh) && near(rh, 9.5f));
+
+  // Point ages across the millis() overflow.
+  climateHistoryReset(&h);
+  const uint32_t wrap0 = 0xFFFFFFFFu - 30000;
+  climateHistoryAdd(&h, 20.0f, 50.0f, wrap0);
+  p = climatePointAt(&h, 0, wrap0 + 2 * MIN_MS);
+  assert(p.ok && near(p.age_min, 2.0f));
 
   // Below zero rounds the right way.
   climateHistoryReset(&h);

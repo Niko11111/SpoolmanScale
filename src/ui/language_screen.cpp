@@ -149,7 +149,8 @@ void showLanguageScreen() {
   // replacement before the old one is destroyed - and an unconditional clear
   // would then null the pointer to the screen that is now up.
   lv_obj_add_event_cb(scr, [](lv_event_t *e){
-    if (scr_language == lv_event_get_target(e)) scr_language = nullptr;
+    if (scr_language != lv_event_get_target(e)) return;
+    scr_language = nullptr;
     s_unit_c = s_unit_f = nullptr;
   }, LV_EVENT_DELETE, NULL);
   lv_obj_set_size(scr, 480, 320);

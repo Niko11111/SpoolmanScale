@@ -17,9 +17,12 @@
 // The datasheet gives 8.3 ms for a high-repeatability measurement and about
 // 1 ms for the serial number; the answer is fetched after this much.
 #define CLIMATE_ANSWER_WAIT_MS   10UL
-// Failed steps in a row before the sensor counts as gone. A rescan finds it
-// again.
+// Failed measurements in a row before the sensor counts as gone.
 #define CLIMATE_MISS_LIMIT       3
+// A sensor seen since boot and then gone (a loose plug, a bus the NFC
+// recovery had to reset) is looked for again this often. One address probe
+// per address, the same as the fuel gauge does for a cell that went flat.
+#define CLIMATE_REPROBE_MS       (5UL * 60UL * 1000UL)
 
 enum ClimatePhase : uint8_t {
   CLIMATE_IDLE,
@@ -35,6 +38,8 @@ static uint32_t s_last_ms = 0;
 static uint8_t s_misses = 0;
 static bool s_have_reading = false;
 static ClimateReading s_reading = {};
+static bool s_seen = false;
+static uint32_t s_gone_ms = 0;
 
 bool climateSensorPresent() { return s_addr != 0; }
 uint8_t climateSensorAddress() { return s_addr; }
@@ -65,6 +70,7 @@ static void markGone() {
   s_phase = CLIMATE_IDLE;
   s_misses = 0;
   s_have_reading = false;
+  s_gone_ms = millis();
   climateStoreRestartSmoothing();
 }
 
@@ -84,45 +90,72 @@ static void startPhase(uint8_t cmd, ClimatePhase phase, const char *what) {
   s_phase_ms = millis();
 }
 
-// The first of the three addresses that answered the last scan.
-static uint8_t foundAddress() {
+// The first of the three addresses that answers: from the last bus scan, or
+// probed now.
+static uint8_t findAddress(bool from_scan) {
   for (uint8_t a = I2C_ADDR_SHT4X_FIRST; a <= I2C_ADDR_SHT4X_LAST; a++) {
-    if (i2cScanSaw(a)) return a;
+    if (from_scan ? i2cScanSaw(a) : i2cPresent(I2C_EXT, a)) return a;
   }
   return 0;
 }
 
-// Boot and rescan: take what the scan saw and start with the serial number.
-static void detect() {
-  const uint8_t addr = foundAddress();
-  if (addr == s_addr) return;
-  if (s_addr) markGone();
-  if (!addr) return;
+static void startMeasurement() {
+  startPhase(SHT4X_CMD_MEASURE_HIGH, CLIMATE_MEASURE_SENT, "measure command");
+}
+
+// The serial number is asked once per attach and never counts as a miss: a
+// chip that measures but will not tell it is still a sensor.
+static void attach(uint8_t addr) {
   s_addr = addr;
   s_misses = 0;
+  s_seen = true;
   logSDf("Climate: SHT4x answers at 0x%02X", addr);
-  startPhase(SHT4X_CMD_READ_SERIAL, CLIMATE_SERIAL_SENT, "serial command");
+  if (!sendCommand(SHT4X_CMD_READ_SERIAL)) {
+    logSD("Climate: serial command not taken, measuring without it");
+    startMeasurement();
+    return;
+  }
+  s_phase = CLIMATE_SERIAL_SENT;
+  s_phase_ms = millis();
+}
+
+// Boot and rescan: take what the scan saw. Not while a command is out: the
+// chip does not acknowledge its address while it measures, and a scan in
+// those 10 ms would read as the sensor gone.
+static void detect() {
+  if (s_phase != CLIMATE_IDLE) return;
+  const uint8_t addr = findAddress(true);
+  if (addr == s_addr) return;
+  if (s_addr) markGone();
+  if (addr) attach(addr);
+}
+
+static void reprobe(uint32_t now) {
+  if (!s_seen || (uint32_t)(now - s_gone_ms) < CLIMATE_REPROBE_MS) return;
+  s_gone_ms = now;
+  const uint8_t addr = findAddress(false);
+  if (addr) attach(addr);
 }
 
 static void finishSerial() {
   uint8_t frame[SHT4X_FRAME_LEN];
-  if (!readFrame(frame) || !sht4xDecodeSerial(frame, &s_serial)) {
-    countMiss("serial read");
-    return;
+  if (readFrame(frame) && sht4xDecodeSerial(frame, &s_serial)) {
+    logSDf("Climate: SHT4x serial 0x%08lX", (unsigned long)s_serial);
+  } else {
+    s_serial = 0;
+    logSD("Climate: serial read failed, measuring without it");
   }
-  s_misses = 0;
-  logSDf("Climate: SHT4x serial 0x%08lX", (unsigned long)s_serial);
   // Straight on to the first reading rather than a minute later.
-  startPhase(SHT4X_CMD_MEASURE_HIGH, CLIMATE_MEASURE_SENT, "measure command");
+  startMeasurement();
 }
 
-// True for a new reading, and for a miss that took the sensor away.
+// True for a new reading.
 static bool finishMeasurement() {
   uint8_t frame[SHT4X_FRAME_LEN];
   Sht4xSample sample;
   if (!readFrame(frame) || !sht4xDecodeMeasurement(frame, &sample)) {
     countMiss("measurement");
-    return s_addr == 0;
+    return false;
   }
   const bool first = !s_have_reading;
   s_misses = 0;
@@ -140,25 +173,25 @@ static bool finishMeasurement() {
   return true;
 }
 
-bool climateSensorPoll(bool force) {
-  if (force) detect();
-  if (!s_addr) return false;
-
-  const uint32_t now = millis();
+static bool step(uint32_t now) {
   switch (s_phase) {
     case CLIMATE_SERIAL_SENT:
       if ((uint32_t)(now - s_phase_ms) >= CLIMATE_ANSWER_WAIT_MS) finishSerial();
-      break;
+      return false;
     case CLIMATE_MEASURE_SENT:
-      if ((uint32_t)(now - s_phase_ms) >= CLIMATE_ANSWER_WAIT_MS) return finishMeasurement();
-      break;
+      return (uint32_t)(now - s_phase_ms) >= CLIMATE_ANSWER_WAIT_MS && finishMeasurement();
     case CLIMATE_IDLE:
-      if ((uint32_t)(now - s_last_ms) >= CLIMATE_POLL_MS) {
-        // A serial number that did not come through at boot is asked again.
-        if (!s_serial) startPhase(SHT4X_CMD_READ_SERIAL, CLIMATE_SERIAL_SENT, "serial command");
-        else           startPhase(SHT4X_CMD_MEASURE_HIGH, CLIMATE_MEASURE_SENT, "measure command");
-      }
-      break;
+      if ((uint32_t)(now - s_last_ms) >= CLIMATE_POLL_MS) startMeasurement();
+      return false;
   }
   return false;
+}
+
+bool climateSensorPoll(bool force) {
+  const bool was_present = s_addr != 0;
+  const uint32_t now = millis();
+  if (force)        detect();
+  else if (!s_addr) reprobe(now);
+  const bool reading = s_addr && step(now);
+  return reading || was_present != (s_addr != 0);
 }

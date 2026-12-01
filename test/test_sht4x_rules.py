@@ -58,6 +58,27 @@ int main() {
   };
   assert(!sht4xDecodeMeasurement(hot_frame, &s));
 
+  // Only the second word's CRC broken: still refused.
+  frame[4] ^= 0x01;                       // undo the flip above
+  assert(sht4xDecodeMeasurement(frame, &s));
+  frame[5] ^= 0x01;
+  assert(!sht4xDecodeMeasurement(frame, &s));
+  frame[5] ^= 0x01;
+
+  // The plausibility band at both ends: -20 C and 70 C are raw 9362.1 and
+  // 43065.9, so the nearest codes inside pass and the next ones outside fail.
+  auto with_t = [&](uint16_t raw, Sht4xSample *out) {
+    const uint8_t f[SHT4X_FRAME_LEN] = {
+      (uint8_t)(raw >> 8), (uint8_t)raw, sht4xCrc(raw >> 8, raw & 0xFF),
+      (uint8_t)(rh_raw >> 8), (uint8_t)rh_raw, sht4xCrc(rh_raw >> 8, rh_raw & 0xFF),
+    };
+    return sht4xDecodeMeasurement(f, out);
+  };
+  assert(with_t(9363, &s) && s.temp_c >= -20.0f);
+  assert(!with_t(9362, &s));
+  assert(with_t(43065, &s) && s.temp_c <= 70.0f);
+  assert(!with_t(43066, &s));
+
   // The serial number: upper word first.
   const uint8_t serial_frame[SHT4X_FRAME_LEN] = {
     0x12, 0x34, sht4xCrc(0x12, 0x34), 0xAB, 0xCD, sht4xCrc(0xAB, 0xCD),

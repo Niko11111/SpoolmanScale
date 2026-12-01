@@ -65,7 +65,8 @@ static String climateApiJson() {
   float t = 0, rh = 0;
   char b[64];
   if (climateStoreSmoothed(&t, &rh)) {
-    snprintf(b, sizeof(b), "{\"t\":%.1f,\"rh\":%.1f", climateShowTemp(t), rh);
+    // Two decimals, so the page rounds the same number the device does.
+    snprintf(b, sizeof(b), "{\"t\":%.2f,\"rh\":%.2f", climateShowTemp(t), rh);
   } else {
     snprintf(b, sizeof(b), "{\"t\":null,\"rh\":null");
   }
@@ -134,6 +135,7 @@ static String cardScript() {
          "if(!got.length){s.innerHTML='';return;}"
          "let lo=Math.min(...got),hi=Math.max(...got);"
          "if(hi-lo<span){const m=(hi+lo)/2;lo=m-span/2;hi=m+span/2;}"
+         "if(unit==='%'){lo=Math.max(0,lo);hi=Math.min(100,hi);}"
          "const oldest=Math.max(...pts.map(q=>q.a));"
          "const SP=CLSTEP.find(v=>v>=oldest)||CLM;"
          "const x=a=>W-R-a*(W-L-R)/SP;"

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 // ============================================================
 //  ROOM CLIMATE: SMOOTHING AND THE 24 HOUR HISTORY
@@ -244,3 +246,36 @@ constexpr float CLIMATE_F_AT_ZERO_C = 32.0f;
 inline float climateCtoF(float c) { return c * CLIMATE_F_PER_C + CLIMATE_F_AT_ZERO_C; }
 // A span of degrees (a range, an axis) has no offset.
 inline float climateSpanCtoF(float dc) { return dc * CLIMATE_F_PER_C; }
+
+// ============================================================
+//  TIME AXIS MARKS
+//  Every mark falls on a round time: 1 h in quarters (15 min), 3 h and 6 h
+//  in thirds (1 h, 2 h), 12 h and 24 h in quarters (3 h, 6 h).
+// ============================================================
+
+constexpr uint16_t CLIMATE_MIN_PER_HOUR = 60;
+
+inline uint8_t climateAxisDivisions(uint16_t span_min) {
+  return (span_min == 180 || span_min == 360) ? 3 : 4;
+}
+
+// Minutes before now of mark k (0 = left edge) on an axis of span_min.
+inline uint16_t climateAxisMarkAgo(uint16_t span_min, uint8_t k) {
+  return (uint16_t)(span_min - k * (span_min / climateAxisDivisions(span_min)));
+}
+
+// "-6 h" on the hour, "-45 min" otherwise.
+inline void climateAgoLabel(char *buf, size_t len, uint16_t ago_min) {
+  if (ago_min % CLIMATE_MIN_PER_HOUR == 0) snprintf(buf, len, "-%u h", (unsigned)(ago_min / CLIMATE_MIN_PER_HOUR));
+  else                                     snprintf(buf, len, "-%u min", (unsigned)ago_min);
+}
+
+// Humidity has a physical range; an axis padded past it would read "104 %".
+constexpr float CLIMATE_RH_AXIS_MIN = 0.0f;
+constexpr float CLIMATE_RH_AXIS_MAX = 100.0f;
+
+inline ClimateRange climateClampRange(ClimateRange r, float lo, float hi) {
+  if (r.lo < lo) r.lo = lo;
+  if (r.hi > hi) r.hi = hi;
+  return r;
+}

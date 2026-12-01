@@ -54,12 +54,11 @@
 #define CL_CHART_CAP_DY   20     // chart caption above its plot
 #define CL_CHART_CAP_DX    4
 #define CL_AXIS_Y        298
-#define CL_TIME_MARKS      4     // quarters: left edge, three between, now
 #define CL_LINE_W          2
+#define CL_DOT_D           4     // a reading with no neighbour on either side
 
 #define CL_RH_MIN_SPAN    10.0f  // percent: a flat room still gets an axis
 #define CL_T_MIN_SPAN      2.0f  // degrees Celsius, converted for Fahrenheit
-#define CL_MIN_PER_HOUR   60
 
 static lv_obj_t *s_scr = nullptr;
 static lv_obj_t *s_body = nullptr;
@@ -129,7 +128,7 @@ static ClimateView viewOf(const ClimateHistory &h, uint32_t now) {
 }
 
 static void spanText(char *buf, size_t len, uint16_t span_min) {
-  snprintf(buf, len, "%u h", (unsigned)(span_min / CL_MIN_PER_HOUR));
+  snprintf(buf, len, "%u h", (unsigned)(span_min / CLIMATE_MIN_PER_HOUR));
 }
 
 static void drawValues(lv_draw_ctx_t *ctx, const ClimateView &v) {
@@ -188,19 +187,35 @@ static void drawGrid(lv_draw_ctx_t *ctx, const ChartSpec &c) {
   }
 }
 
-static void drawCurve(lv_draw_ctx_t *ctx, const ChartSpec &c, uint16_t span_min) {
+// LVGL draws nothing for a line of zero length, so a reading without a
+// neighbour (the first minute after boot, one between two gaps) is a dot.
+static void dot(lv_draw_ctx_t *ctx, lv_coord_t x, lv_coord_t y) {
+  lv_draw_rect_dsc_t d;
+  lv_draw_rect_dsc_init(&d);
+  d.bg_color = lv_color_hex(UI_COL_ACCENT);
+  d.radius = LV_RADIUS_CIRCLE;
+  const lv_area_t a = { (lv_coord_t)(x - CL_DOT_D / 2), (lv_coord_t)(y - CL_DOT_D / 2),
+                        (lv_coord_t)(x + CL_DOT_D / 2 - 1), (lv_coord_t)(y + CL_DOT_D / 2 - 1) };
+  lv_draw_rect(ctx, &d, &a);
+}
+
+static bool drawable(const ClimatePoint &p, uint16_t span_min) {
+  return p.ok && p.age_min <= span_min;
+}
+
+static void drawCurve(lv_draw_ctx_t *ctx, const ChartSpec &c, uint16_t span_min, uint32_t now) {
   const ClimateHistory &h = climateStoreHistory();
-  const uint32_t now = millis();
   const uint16_t n = climatePointCount(&h);
   bool pen = false;
   lv_coord_t px = 0, py = 0;
   for (uint16_t i = 0; i < n; i++) {
     const ClimatePoint p = climatePointAt(&h, i, now);
-    if (!p.ok || p.age_min > span_min) { pen = false; continue; }
+    if (!drawable(p, span_min)) { pen = false; continue; }
     const lv_coord_t x = xAt(p.age_min, span_min);
     const lv_coord_t y = yAt(c, c.humidity ? p.rh_pct : climateShowTemp(p.temp_c));
-    // A lone point still shows: a segment of zero length draws a round dot.
-    line(ctx, UI_COL_ACCENT, CL_LINE_W, {pen ? px : x, pen ? py : y}, {x, y});
+    const bool next = i + 1 < n && drawable(climatePointAt(&h, i + 1, now), span_min);
+    if (pen)        line(ctx, UI_COL_ACCENT, CL_LINE_W, {px, py}, {x, y});
+    else if (!next) dot(ctx, x, y);
     px = x;
     py = y;
     pen = true;
@@ -208,14 +223,13 @@ static void drawCurve(lv_draw_ctx_t *ctx, const ChartSpec &c, uint16_t span_min)
 }
 
 static void drawTimeAxis(lv_draw_ctx_t *ctx, uint16_t span_min) {
-  const lv_coord_t step = (CL_PLOT_X1 - CL_PLOT_X0) / CL_TIME_MARKS;
+  const uint8_t divisions = climateAxisDivisions(span_min);
   char b[16];
-  for (int k = 0; k < CL_TIME_MARKS; k++) {
-    const lv_coord_t x = CL_PLOT_X0 + k * step;
-    const uint16_t ago = span_min - k * span_min / CL_TIME_MARKS;
+  for (uint8_t k = 0; k < divisions; k++) {
+    const uint16_t ago = climateAxisMarkAgo(span_min, k);
+    const lv_coord_t x = xAt(ago, span_min);
     if (k) line(ctx, UI_COL_LINE_SOFT, 1, {x, CL_RH_TOP}, {x, CL_T_TOP + CL_CHART_H});
-    if (ago >= CL_MIN_PER_HOUR) snprintf(b, sizeof(b), "-%u h", (unsigned)(ago / CL_MIN_PER_HOUR));
-    else                        snprintf(b, sizeof(b), "-%u min", (unsigned)ago);
+    climateAgoLabel(b, sizeof(b), ago);
     text(ctx, Ink{UI_FONT_CAPTION, UI_COL_CAPTION, (lv_text_align_t)(k ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT)}, x, CL_AXIS_Y, b);
   }
   text(ctx, Ink{UI_FONT_CAPTION, UI_COL_CAPTION, LV_TEXT_ALIGN_RIGHT}, CL_PLOT_X1, CL_AXIS_Y, T(STR_W_CLIMATE_NOW));
@@ -227,15 +241,19 @@ static void drawCharts(lv_draw_ctx_t *ctx, const ClimateView &v) {
   text(ctx, Ink{UI_FONT_CAPTION, UI_COL_CAPTION, LV_TEXT_ALIGN_LEFT}, CL_PLOT_X0 + CL_CHART_CAP_DX, CL_T_TOP - CL_CHART_CAP_DY, T(STR_LBL_TEMP));
   drawTimeAxis(ctx, v.span_min);
   if (!v.any) return;
-  const ChartSpec rh = { CL_RH_TOP, true, climateChartRange(v.rh_min, v.rh_max, CL_RH_MIN_SPAN), 0, "%" };
+  const ChartSpec rh = { CL_RH_TOP, true,
+                         climateClampRange(climateChartRange(v.rh_min, v.rh_max, CL_RH_MIN_SPAN),
+                                           CLIMATE_RH_AXIS_MIN, CLIMATE_RH_AXIS_MAX),
+                         0, "%" };
   const ChartSpec t = { CL_T_TOP, false,
                         climateChartRange(climateShowTemp(v.t_min), climateShowTemp(v.t_max),
                                           climateShowSpan(CL_T_MIN_SPAN)),
                         1, climateUnit() };
   drawGrid(ctx, rh);
   drawGrid(ctx, t);
-  drawCurve(ctx, rh, v.span_min);
-  drawCurve(ctx, t, v.span_min);
+  const uint32_t now = millis();
+  drawCurve(ctx, rh, v.span_min, now);
+  drawCurve(ctx, t, v.span_min, now);
 }
 
 // The body covers the screen from CL_TOP down, but draws in screen
@@ -292,7 +310,7 @@ void climateScreenRefresh() {
 #define CL_VAL_DROP_W      9
 #define CL_VAL_DROP_H     13
 #define CL_VAL_DROP_GAP    6
-#define CL_VAL_W         110
+#define CL_VAL_W         124     // "100 %   100.4 °F" and the droplet: 120 px
 #define CL_VAL_H          20
 
 static void valuesText(char *buf, size_t len) {
@@ -340,8 +358,8 @@ lv_obj_t *climateValuesObj(lv_obj_t *parent, lv_coord_t right) {
 #define CL_ROW_ARROW_GAP  36     // values end here, left of the arrow
 
 void climateEntryRow(lv_obj_t *parent, lv_coord_t y) {
-  float t = 0, rh = 0;
-  if (!climateSensorPresent() || !climateStoreSmoothed(&t, &rh)) return;
+  // With a sensor, reading or not: the drying reminder made room for it.
+  if (!climateSensorPresent()) return;
   lv_obj_t *row = lv_btn_create(parent);
   lv_obj_set_size(row, CL_ROW_W, CL_ROW_H);
   lv_obj_set_pos(row, CL_ROW_X, y);

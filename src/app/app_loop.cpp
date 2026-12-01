@@ -830,7 +830,7 @@ void appLoop() {
     i2cScanRefresh(I2C_EXT);
     logSDf("I2C_EXT rescan (diagnosis): %s", i2cScanLast());
     fuelGaugePoll(true);
-    climateSensorPoll(true);
+    if (climateSensorPoll(true)) header_redraw_pending = true;
     // The second writer of scl_ok, and it has to ask the same question as the
     // 5 s probe: a chip that is wired but switched off in the settings must
     // not come back as present, or the header lights up again.

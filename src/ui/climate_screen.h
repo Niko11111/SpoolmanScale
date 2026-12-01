@@ -24,7 +24,8 @@ void closeClimateScreen();
 void climateScreenRefresh();
 
 // The row in the drying reminder that opens this screen, at `y` in `parent`.
-// Builds nothing without a climate reading.
+// Builds nothing without a climate sensor; before the first reading it
+// shows a dash.
 void climateEntryRow(lv_obj_t *parent, lv_coord_t y);
 // The live values on a menu tile (the drying reminder's), right of its
 // title and before its arrow, as they are when the menu is built. Nothing

@@ -24,7 +24,8 @@ bool climateSensorReading(ClimateReading *out);
 
 // Call from the loop task, which owns I2C_EXT. force looks for the sensor
 // again in the last bus scan (boot and rescan); without it the call paces
-// itself and returns at once unless a step is due. Never blocks: a command
-// is sent on one pass and its answer read on a later one. Returns true when
-// a new reading arrived or the sensor went away.
+// itself and returns at once unless a step is due, and a sensor that was
+// seen and went away is probed again every few minutes. Never blocks: a
+// command is sent on one pass and its answer read on a later one. Returns
+// true when a new reading arrived or the sensor came or went.
 bool climateSensorPoll(bool force = false);
