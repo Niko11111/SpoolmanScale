@@ -274,6 +274,8 @@ void showClimateScreen(ClimateScreenFrom from) {
     logSD("BTN: Back <- ClimateScreen");
     climate_back_pending = true;
   });
+  // What is measured, how often, what is kept for how long, and what for.
+  addHeaderHelp(s_scr, STR_W_C_CLIMATE, STR_CLIMATE_HELP);
   s_body = lv_obj_create(s_scr);
   lv_obj_remove_style_all(s_body);
   lv_obj_set_pos(s_body, 0, CL_TOP);

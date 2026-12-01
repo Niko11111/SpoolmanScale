@@ -279,3 +279,26 @@ inline ClimateRange climateClampRange(ClimateRange r, float lo, float hi) {
   if (r.hi > hi) r.hi = hi;
   return r;
 }
+
+// ============================================================
+//  CARRYING THE HISTORY ACROSS A RESTART OR A STANDBY
+//  The history is kept in RTC memory, which survives everything but a power
+//  cut, but its times are millis() of the boot that wrote them. After the
+//  next boot every stored time is moved so that its age is what it was then
+//  plus the time the scale was away; the slots that passed meanwhile are
+//  filled as empty by the next reading, like any other gap.
+// ============================================================
+
+// old_now_ms: millis() when the history was last written. new_now_ms: now.
+// away_ms: wall clock time between the two, from the NTP clock.
+inline uint32_t climateShiftTime(uint32_t t_ms, uint32_t old_now_ms, uint32_t new_now_ms, uint32_t away_ms) {
+  const uint32_t age = (uint32_t)(old_now_ms - t_ms) + away_ms;
+  return (uint32_t)(new_now_ms - age);
+}
+
+inline void climateHistoryShift(ClimateHistory *h, uint32_t old_now_ms, uint32_t new_now_ms, uint32_t away_ms) {
+  if (h->open) h->open_ms = climateShiftTime(h->open_ms, old_now_ms, new_now_ms, away_ms);
+  for (uint8_t i = 0; i < h->recent_n; i++) {
+    h->recent_ms[i] = climateShiftTime(h->recent_ms[i], old_now_ms, new_now_ms, away_ms);
+  }
+}

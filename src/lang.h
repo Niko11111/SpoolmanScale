@@ -2169,6 +2169,7 @@ enum StringID {
   STR_UNIT_CELSIUS,
   STR_UNIT_FAHRENHEIT,
   STR_BTN_LANG_SUB_TEMP,      // the language tile's subtitle with a climate sensor
+  STR_CLIMATE_HELP,           // the ? on the climate screen
   STR_COUNT
 };
 

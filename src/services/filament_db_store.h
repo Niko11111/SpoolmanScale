@@ -18,6 +18,9 @@
 //  Both calls run on the filament database's task, never on the loop.
 // ============================================================
 
+// The size of its region in the data partition, for whoever comes behind it.
+#define FILAMENT_DB_STORE_BYTES (32UL * 1024UL)
+
 // Puts the stored index in place, when there is one younger than a week
 // from this server and the clock is set. Makers come back unmarked: whose
 // spools the inventory has is asked again. False when there is none.

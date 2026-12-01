@@ -174,6 +174,24 @@ int main() {
   p = climatePointAt(&h, 0, wrap0 + 2 * MIN_MS);
   assert(p.ok && near(p.age_min, 2.0f));
 
+  // Across a restart: 25 minutes of readings, the scale away for 2 hours,
+  // the new boot at millis() 7000. Every point keeps its age plus 2 hours.
+  climateHistoryReset(&h);
+  for (uint32_t m = 0; m <= 25; m++) climateHistoryAdd(&h, 20.0f, 50.0f + m, 100000 + m * MIN_MS);
+  const uint32_t old_now = 100000 + 25 * MIN_MS + 30000;
+  const ClimatePoint before_last = climatePointAt(&h, 7, old_now);
+  const ClimatePoint before_first = climatePointAt(&h, 0, old_now);
+  climateHistoryShift(&h, old_now, 7000, 120 * MIN_MS);
+  const ClimatePoint after_last = climatePointAt(&h, 7, 7000);
+  const ClimatePoint after_first = climatePointAt(&h, 0, 7000);
+  assert(near(after_last.age_min, before_last.age_min + 120));
+  assert(near(after_first.age_min, before_first.age_min + 120));
+  // The next reading closes the open slot and fills the 2 hours as empty.
+  climateHistoryAdd(&h, 21.0f, 60.0f, 7000);
+  assert(h.count == 2 + 1 + 11 && h.recent_n == 1);
+  assert(climateHistoryAt(&h, 2, &t, &rh) && near(rh, 72.5f));   // minutes 20..25
+  assert(!climateHistoryAt(&h, 3, &t, &rh));
+
   // Below zero rounds the right way.
   climateHistoryReset(&h);
   climateHistoryAdd(&h, -5.555f, 50.0f, 0);

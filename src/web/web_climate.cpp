@@ -1,8 +1,10 @@
 #include "web/web_climate.h"
 
+#include <esp_heap_caps.h>
 #include <stdio.h>
 
 #include "hardware/climate_sensor.h"
+#include "services/climate_days.h"
 #include "services/climate_store.h"
 #include "services/climate_units.h"
 #include "web/web_access.h"
@@ -196,7 +198,44 @@ String webClimateCard() {
   return h;
 }
 
+// The kept days for checking them: [day, minutes, t mean, t min, t max,
+// rh mean, rh max] in 1/100 units and Celsius, day as days since 1970.
+#define CLIMATE_DAYS_API_MAX   400
+#define CLIMATE_DAY_JSON_BYTES 48
+
+static void appendDay(String &j, const ClimateDayRec &r) {
+  char b[CLIMATE_DAY_JSON_BYTES];
+  snprintf(b, sizeof(b), "[%u,%u,%d,%d,%d,%u,%u]", (unsigned)r.day, (unsigned)r.minutes,
+           r.t_mean_c, r.t_min_c, r.t_max_c, (unsigned)r.rh_mean, (unsigned)r.rh_max);
+  j += b;
+}
+
+static String climateDaysJson() {
+  ClimateDayRec *days = (ClimateDayRec *)heap_caps_malloc(CLIMATE_DAYS_API_MAX * sizeof(ClimateDayRec),
+                                                          MALLOC_CAP_SPIRAM);
+  if (!days) return F("{\"error\":\"no memory\"}");
+  const uint16_t n = climateDaysRead(days, CLIMATE_DAYS_API_MAX);
+  String j;
+  j.reserve(n * CLIMATE_DAY_JSON_BYTES + CLIMATE_DAY_JSON_BYTES * 2);
+  j += F("{\"today\":");
+  ClimateDayRec today;
+  if (climateDayToday(&today)) appendDay(j, today);
+  else                         j += F("null");
+  j += F(",\"days\":[");
+  for (uint16_t i = 0; i < n; i++) {
+    if (i) j += ',';
+    appendDay(j, days[i]);
+  }
+  j += F("]}");
+  heap_caps_free(days);
+  return j;
+}
+
 void webClimateRoutes(WebServer &srv) {
+  srv.on("/api/climate/days", HTTP_GET, [&srv]() {
+    if (!webRequire(srv, GATE_OPEN, T(STR_W_NAV_STATUS))) return;
+    srv.send(200, "application/json", climateDaysJson());
+  });
   srv.on("/api/climate", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_OPEN, T(STR_W_NAV_STATUS))) return;
     srv.send(200, "application/json", climateApiJson());
