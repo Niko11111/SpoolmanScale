@@ -1,5 +1,7 @@
 #pragma once
 
+#include "services/data_layout.h"
+
 // ============================================================
 //  THE FILAMENT DATABASE INDEX, KEPT IN FLASH
 //
@@ -17,6 +19,9 @@
 //
 //  Both calls run on the filament database's task, never on the loop.
 // ============================================================
+
+// The size of its region in the data partition, services/data_layout.h.
+#define FILAMENT_DB_STORE_BYTES DATA_FILAMENT_INDEX_BYTES
 
 // Puts the stored index in place, when there is one younger than a week
 // from this server and the clock is set. Makers come back unmarked: whose

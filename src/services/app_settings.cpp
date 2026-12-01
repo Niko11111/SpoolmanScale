@@ -176,6 +176,7 @@ void loadPrefs() {
   g_dry_man_yellow = (int)prefsGetInt("dry_man_y", 30);
   g_dry_man_red = (int)prefsGetInt("dry_man_r", 90);
   g_dry_mult_sealed = prefsGetFloat("dry_mult_s", 2.0f);
+  g_dry_climate = prefsGetBool(DRY_CLIMATE_KEY, false);
   char key[16];
   for (int i = 0; i < DRY_MAT_COUNT; i++) {
     snprintf(key, sizeof(key), "dry_y_%s", DRY_MAT_NAMES[i]);

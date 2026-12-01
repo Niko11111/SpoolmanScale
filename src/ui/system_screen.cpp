@@ -9,6 +9,7 @@
 #include <lvgl.h>
 #include <nvs_flash.h>
 
+#include "hardware/climate_sensor.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/nfc_reset.h"
@@ -166,7 +167,10 @@ void buildSystemScreen() {
   addRow(list, LV_SYMBOL_DOWNLOAD, T(STR_BTN_FW_UPDATE), T(STR_BTN_FW_SUB),
     [](lv_event_t *e){ logSD("BTN: -> OTA"); show_ota_pending = true; });
 
-  addRow(list, LV_SYMBOL_LIST, T(STR_LANG_TITLE), T(STR_BTN_LANG_SUB),
+  // What the screen holds, not the three languages: the room temperature's
+  // unit only shows there with a climate sensor, so only then here.
+  addRow(list, LV_SYMBOL_LIST, T(STR_LANG_TITLE),
+         T(climateSensorPresent() ? STR_BTN_LANG_SUB_TEMP : STR_BTN_LANG_SUB),
     [](lv_event_t *e){ logSD("BTN: System -> Language"); showLanguageScreen(); });
 
   addRow(list, LV_SYMBOL_BELL, T(STR_BTN_INFO), T(STR_BTN_INFO_SUB),

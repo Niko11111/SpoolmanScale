@@ -21,8 +21,8 @@
 // read from the whole database is kept here, SpoolmanDB's 299 pairs; a light
 // form answers in a fraction of a second and may hold more than fits.
 #define STORE_PAIRS_MAX     640
-#define STORE_OFFSET        (FLASH_LOG_BYTES + BAMBU_CATALOG_BYTES + TAG_FAMILY_BYTES)
-#define STORE_BYTES         (32UL * 1024UL)
+#define STORE_OFFSET        DATA_FILAMENT_INDEX_OFFSET
+#define STORE_BYTES         FILAMENT_DB_STORE_BYTES
 #define STORE_SECTOR        4096UL
 #define STORE_MAGIC         0x49424446UL   // "FDBI"
 // The records are stored as they lie in memory: a change to FdbMaker or

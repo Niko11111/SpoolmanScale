@@ -27,6 +27,9 @@
 #include "ui/partition_popup.h"
 #include "bambu/bambu_tag.h"
 #include "hardware/display_power.h"
+#include "hardware/climate_sensor.h"
+#include "ui/climate_screen.h"
+#include "ui/header_climate.h"
 #include "hardware/fuel_gauge.h"
 #include "hardware/nfc.h"
 #include "hardware/scale.h"
@@ -827,6 +830,7 @@ void appLoop() {
     i2cScanRefresh(I2C_EXT);
     logSDf("I2C_EXT rescan (diagnosis): %s", i2cScanLast());
     fuelGaugePoll(true);
+    if (climateSensorPoll(true)) header_redraw_pending = true;
     // The second writer of scl_ok, and it has to ask the same question as the
     // 5 s probe: a chip that is wired but switched off in the settings must
     // not come back as present, or the header lights up again.
@@ -887,6 +891,20 @@ void appLoop() {
   if (show_bb_cap_pending) {
     show_bb_cap_pending = false;
     showBamBuddyCapPopup(bb_cap_measured_g, bb_cap_label_g);
+  }
+  // Before the drying reminder: Back to it is built in the same pass.
+  if (show_climate_pending) {
+    const ClimateScreenFrom from = (ClimateScreenFrom)show_climate_pending;
+    show_climate_pending = CLIMATE_FROM_NONE;
+    if (from == CLIMATE_FROM_DRYING && scr_drying_reminder) {
+      lv_obj_del(scr_drying_reminder);
+      scr_drying_reminder = nullptr;
+    }
+    showClimateScreen(from);
+  }
+  if (climate_back_pending) {
+    climate_back_pending = false;
+    climateScreenBack();
   }
   if (show_drying_reminder_pending) {
     show_drying_reminder_pending = false;
@@ -1918,6 +1936,12 @@ void appLoop() {
   // The fuel gauge shares the external bus and paces itself. A change in
   // percent or direction is the only reason the header is redrawn here.
   if (fuelGaugePoll()) updateHeaderStatus();
+  // Same bus, paces itself to a reading a minute, never waits on the chip.
+  // The header is re-laid only when the chip would show other numbers.
+  if (climateSensorPoll()) {
+    climateScreenRefresh();
+    if (headerClimateStale()) updateHeaderStatus();
+  }
 
   // What the device would tell its owner if it could talk. Paces itself, so it
   // is called unconditionally; the banner call below is a compare on every

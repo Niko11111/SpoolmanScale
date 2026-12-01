@@ -38,6 +38,7 @@
 #include "ui/main_screen_helpers.h"
 #include "ui/header_status.h"
 #include "ui/settings_screen.h"
+#include "ui/climate_screen.h"
 #include "ui/spool_flow.h"
 #include "ui/spool_id_pad.h"
 #include "ui/tag_view.h"
@@ -54,6 +55,9 @@ void hideAllOverlays() {
     logSDf("[verbose] hideAllOverlays: %d visible, more_info=%s",
       visible_count, scr_more_info ? "yes(will delete)" : "no");
   }
+
+  // Built on demand and never only hidden, like the more-info screen.
+  closeClimateScreen();
 
   if (scr_more_info) {
     if (sd_verbose) logSD("[verbose] hideAllOverlays: deleting scr_more_info");
@@ -147,6 +151,7 @@ void deleteOtaScreens() {
 // carries a pointer the loop can still write goes through a close helper that
 // drops the pointer with the screen.
 static void deleteSecondaryScreens() {
+  closeClimateScreen();
   closeWifiInfoScreen();
   closeConnectionScreen();
   closeWifiMenuScreen();

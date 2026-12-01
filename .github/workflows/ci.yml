@@ -37,6 +37,18 @@ jobs:
         run: python3 test/test_second_tag_rules.py
       - name: Test recheck pace
         run: python3 test/test_recheck_pace.py
+      - name: Test SHT4x rules
+        run: python3 test/test_sht4x_rules.py
+      - name: Test climate rules
+        run: python3 test/test_climate_rules.py
+      - name: Test climate day rules
+        run: python3 test/test_climate_day_rules.py
+      - name: Test climate day ring
+        run: python3 test/test_climate_ring.py
+      - name: Test climate day checkpoint
+        run: python3 test/test_climate_checkpoint.py
+      - name: Test drying climate rules
+        run: python3 test/test_drying_climate_rules.py
       - name: Test host lookup rules
         run: python3 test/test_host_lookup_rules.py
       - name: Test wifi known rules

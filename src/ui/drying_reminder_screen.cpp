@@ -10,10 +10,13 @@
 #include "lang.h"
 #include "ota_browser.h"
 #include "scale_menu.h"
+#include "hardware/climate_sensor.h"
+#include "services/drying_climate_rules.h"
 #include "services/drying_config.h"
 #include "services/prefs_store.h"
 #include "navigation.h"
 #include "num_pad.h"
+#include "climate_screen.h"
 #include "ui_common.h"
 #include "theme.h"
 
@@ -26,6 +29,72 @@
 
 // The manual thresholds, typed on the house keypad. target: 0 yellow, 1 red.
 #define DRY_INPUT_MAX_CHARS 3   // 999 days, as before
+// The room climate row (climate_screen.h), clear of every mode's content.
+#define DRY_CLIMATE_ROW_Y   242
+// With the reminder on, the row is shared: the switch that counts the climate
+// in on the left, the way into the climate screen on the right. The right
+// part holds the values (124 px) and the arrow (36 px).
+#define DRY_CLIMATE_X       12
+#define DRY_CLIMATE_SW_W    278
+#define DRY_CLIMATE_GAP     8
+#define DRY_CLIMATE_BOX_W   (456 - DRY_CLIMATE_SW_W - DRY_CLIMATE_GAP)
+#define DRY_CLIMATE_PAD_X   14
+#define DRY_CLIMATE_RADIUS  10
+
+// Count the room climate in: the house switch, whole button, state on the
+// right, green frame while on.
+static void climateSwitch(lv_obj_t *parent) {
+  lv_obj_t *sw = lv_btn_create(parent);
+  lv_obj_set_size(sw, DRY_CLIMATE_SW_W, CLIMATE_ENTRY_ROW_H);
+  lv_obj_set_pos(sw, DRY_CLIMATE_X, DRY_CLIMATE_ROW_Y);
+  lv_obj_set_style_bg_color(sw, lv_color_hex(UI_COL_ROW), 0);
+  lv_obj_set_style_bg_color(sw, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
+  lv_obj_set_style_radius(sw, DRY_CLIMATE_RADIUS, 0);
+  lv_obj_set_style_shadow_width(sw, 0, 0);
+  lv_obj_set_style_border_width(sw, 1, 0);
+  lv_obj_set_style_border_color(sw, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_LINE), 0);
+  lv_obj_set_style_pad_all(sw, 0, 0);
+  lv_obj_add_event_cb(sw, [](lv_event_t *e) {
+    dryingSetClimate(!g_dry_climate);
+    show_drying_reminder_pending = true;
+  }, LV_EVENT_CLICKED, nullptr);
+
+  lv_obj_t *title = lv_label_create(sw);
+  lv_label_set_text(title, T(STR_DRY_CLIMATE_SWITCH));
+  lv_obj_set_style_text_font(title, UI_FONT_BODY, 0);
+  lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_INK), 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, DRY_CLIMATE_PAD_X, 0);
+
+  lv_obj_t *state = lv_label_create(sw);
+  lv_label_set_text(state, T(g_dry_climate ? STR_ON : STR_OFF));
+  lv_obj_set_style_text_font(state, UI_FONT_SMALL, 0);
+  lv_obj_set_style_text_color(state, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
+  lv_obj_align(state, LV_ALIGN_RIGHT_MID, -DRY_CLIMATE_PAD_X, 0);
+}
+
+// The same place in every mode: below the content, above the footnote.
+// Switched off, the reminder has nothing to count the climate into.
+// The switch stays while it is on, also with the sensor gone: it still
+// counts the kept days in, so it must stay where it can be turned off.
+static bool climateSwitchShown() {
+  return g_dry_mode != DRY_MODE_OFF && (climateSensorPresent() || g_dry_climate);
+}
+
+static bool climateRowShown() {
+  return climateSensorPresent() || climateSwitchShown();
+}
+
+static void climateRow() {
+  if (!climateRowShown()) return;
+  if (g_dry_mode == DRY_MODE_OFF) {
+    climateEntryRow(scr_drying_reminder, DRY_CLIMATE_ROW_Y);
+    return;
+  }
+  climateSwitch(scr_drying_reminder);
+  if (!climateSensorPresent()) return;
+  climateEntryBox(scr_drying_reminder, DRY_CLIMATE_X + DRY_CLIMATE_SW_W + DRY_CLIMATE_GAP,
+                  DRY_CLIMATE_ROW_Y, DRY_CLIMATE_BOX_W);
+}
 
 static bool onDryDone(const char *text) {
   int days = atoi(text);
@@ -77,6 +146,13 @@ void showDryingReminderScreen() {
       lv_obj_clear_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN);
     });
 
+  // What the page means and how the climate counts, where there are
+  // thresholds to explain.
+  if (g_dry_mode != DRY_MODE_OFF) {
+    addHeaderHelp(scr_drying_reminder, STR_DRYING_REMINDER_TITLE,
+                  climateSwitchShown() ? STR_DRY_HELP_CLIMATE : STR_DRY_HELP);
+  }
+
   // ── Modi-Toggle-Buttons ──────────────────────────────────
   // Drei Buttons nebeneinander: Aus / Material / Manuell
   char ml0[16],ml1[16],ml2[16];
@@ -87,7 +163,7 @@ void showDryingReminderScreen() {
   int btn_w = 144, btn_h = 36, btn_y = 64, btn_gap = 6;
   int total_w = 3*btn_w + 2*btn_gap;
   int btn_x0 = (480 - total_w) / 2;
-  for (int m = 0; m < 3; m++) {
+  for (int m = 0; m < DRY_MODE_COUNT; m++) {
     bool active = (g_dry_mode == m);
     lv_obj_t *mb = lv_btn_create(scr_drying_reminder);
     lv_obj_set_size(mb, btn_w, btn_h);
@@ -112,7 +188,7 @@ void showDryingReminderScreen() {
   // ── Inhaltsbereich je nach Modus ────────────────────────
   int content_y = 112;
 
-  if (g_dry_mode == 0) {
+  if (g_dry_mode == DRY_MODE_OFF) {
     // Aus: Erklaerungstext
     lv_obj_t *lbl = lv_label_create(scr_drying_reminder);
     { char dbuf[200]; copyT(dbuf, sizeof(dbuf), STR_DRY_OFF_DESC);
@@ -124,7 +200,7 @@ void showDryingReminderScreen() {
     lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
     lv_obj_align(lbl, LV_ALIGN_TOP_MID, 0, content_y);
 
-  } else if (g_dry_mode == 1) {
+  } else if (g_dry_mode == DRY_MODE_MATERIAL) {
     // Material: Tabelle der Schwellwerte (read-only)
     lv_obj_t *hint = lv_label_create(scr_drying_reminder);
     { char hbuf[64]; copyT(hbuf, sizeof(hbuf), STR_DRY_MAT_HINT); hbuf[sizeof(hbuf)-1]=0;
@@ -162,7 +238,9 @@ void showDryingReminderScreen() {
 
     // Scrollbare Tabelle
     lv_obj_t *tbl_cont = lv_obj_create(scr_drying_reminder);
-    lv_obj_set_size(tbl_cont, 456, 150);
+    // With the climate row the table scrolls in less height and leaves the
+    // bottom row to it.
+    lv_obj_set_size(tbl_cont, 456, climateRowShown() ? 150 - CLIMATE_ENTRY_ROW_SPACE : 150);
     lv_obj_set_pos(tbl_cont, 12, content_y + 4);
     lv_obj_set_style_bg_color(tbl_cont, lv_color_hex(UI_COL_GROUND), 0);
     lv_obj_set_style_border_color(tbl_cont, lv_color_hex(UI_COL_ROW_PRESSED), 0);
@@ -294,4 +372,6 @@ void showDryingReminderScreen() {
     lv_obj_set_width(info, 440);
     lv_obj_align(info, LV_ALIGN_BOTTOM_MID, 0, -4);
   }
+
+  climateRow();
 }

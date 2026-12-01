@@ -10,6 +10,7 @@
 
 #include "services/device_name.h"
 #include "ui/header_battery.h"
+#include "ui/header_climate.h"
 #include "services/mdns_service.h"
 #include "services/user_options.h"
 #include "ui/main_screen_helpers.h"
@@ -69,7 +70,9 @@ static lv_obj_t *packHeaderChips(lv_coord_t gap) {
   lv_obj_t *prev = lbl_hdr_sm;
   // AMS first, so it lands directly left of the backend badge: it belongs to
   // the backend, and the two read as a pair.
-  lv_obj_t *chain[] = { btn_hdr_ams, lbl_hdr_scl, btn_hdr_nfc, lbl_hdr_wifi, lbl_hdr_bt, lbl_hdr_sd };
+  // The climate chip last, so it sits leftmost and is the first to give way.
+  lv_obj_t *chain[] = { btn_hdr_ams, lbl_hdr_scl, btn_hdr_nfc, lbl_hdr_wifi, lbl_hdr_bt, lbl_hdr_sd,
+                        headerClimateChip() };
   for (unsigned i = 0; i < sizeof(chain) / sizeof(chain[0]); i++) {
     // Hidden counts as absent. lv_obj_align_to() reads nothing but the
     // reference object's geometry - the hidden flag never reaches it - so a
@@ -97,7 +100,15 @@ void layoutHeaderChips() {
   // and lv_obj_align_to() reads that width. Without this the chips would be
   // placed from the previous text.
   lv_obj_update_layout(lv_obj_get_parent(lbl_hdr_sm));
-  if (reachesTitle(packHeaderChips(HDR_CHIP_GAP))) packHeaderChips(HDR_CHIP_GAP_TIGHT);
+  if (reachesTitle(packHeaderChips(HDR_CHIP_GAP))) {
+    lv_obj_t *leftmost = packHeaderChips(HDR_CHIP_GAP_TIGHT);
+    // Still on the title: the climate chip gives way, temperature first,
+    // then the whole chip. Nothing else in the row is optional.
+    while (reachesTitle(leftmost) && headerClimateShrink()) {
+      lv_obj_update_layout(lv_obj_get_parent(lbl_hdr_sm));
+      leftmost = packHeaderChips(HDR_CHIP_GAP_TIGHT);
+    }
+  }
 
   // The address ends where the row ends; the status text left of it takes the
   // rest (HDR_STATUS_W_BESIDE).
@@ -110,6 +121,7 @@ void updateHeaderStatus() {
   lv_obj_set_style_text_color(lbl_hdr_wifi, wifiColor(), 0);
 
   if (lbl_hdr_sm) headerBatteryUpdate(lv_obj_get_parent(lbl_hdr_sm));
+  if (lbl_hdr_sm) headerClimateUpdate(lv_obj_get_parent(lbl_hdr_sm));
 
   // Bluetooth follows the master switch: shown while BLE may be used, gone
   // otherwise. The chip chain leaves no hole for a hidden one.

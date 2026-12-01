@@ -7,6 +7,7 @@
 #include <lvgl.h>
 #include <cstring>
 
+#include "climate_screen.h"
 #include "confirm_popup.h"
 #include "hardware/nfc.h"
 #include "hardware/scale_state.h"
@@ -95,6 +96,7 @@ void buildScaleSubScreen() {
     strncpy(buf_s, mode_lbl[g_dry_mode < 3 ? g_dry_mode : 0], sizeof(buf_s)-1);
     buf_s[sizeof(buf_s)-1] = '\0';
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_WARNING, buf_t, buf_s);
+    climateTileValues(btn);
     lv_obj_add_event_cb(btn, [](lv_event_t *e){
       logSD("BTN: Scale-Sub -> Drying Reminder");
       show_drying_reminder_pending = true;
