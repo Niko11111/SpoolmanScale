@@ -71,6 +71,14 @@ int main() {
   assert(!lastDriedLater("2026-13-01T00:00:00Z", "2026-10-06T10:00:00Z"));
   assert(!lastDriedLater("2026-10-06T10:00:00+0200", "2026-10-05T10:00:00Z"));
   assert(lastDriedLater("2026-10-06T10:00:00Z", "junk"));
+
+  // Only a date is cleaned out of custom_fields after a move.
+  assert(lastDriedValid("2026-09-17T21:18:49.000Z"));
+  assert(lastDriedValid("2026-09-17"));
+  assert(lastDriedValid("2026-10-06T23:30:00+02:00"));
+  assert(!lastDriedValid("yesterday"));
+  assert(!lastDriedValid(""));
+  assert(!lastDriedValid(nullptr));
   return 0;
 }
 """

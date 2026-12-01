@@ -1232,6 +1232,13 @@ int filamanPatchCustomField(const char* base_url, const char* api_key, int spool
                     payload, timeout_ms);
 }
 
+int filamanPatchSpoolJson(const char* base_url, const char* api_key, int spool_id,
+                          const String& payload, uint32_t timeout_ms) {
+  if (spool_id <= 0) return -1;
+  return patchSpool(base_url, api_key, (String("/api/v1/spools/") + spool_id).c_str(),
+                    payload, timeout_ms);
+}
+
 int filamanPatchFilament(const char* base_url, const char* api_key, int filament_id,
                          const String& payload, uint32_t timeout_ms) {
   if (filament_id <= 0) return -1;

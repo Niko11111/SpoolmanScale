@@ -17,12 +17,13 @@
 //  - write: FilaMan's own field where the server has it, custom_fields
 //    before 2.4,
 //  - move: a scan of a spool whose custom date is the later one carries it
-//    over, one spool at a time. custom_fields.last_dried stays as it is.
+//    over, one spool at a time, and then removes the date from
+//    custom_fields, so a date reset in FilaMan later cannot bring it back.
 // ============================================================
 
 // From mapSpool(): the later date into extra.last_dried, and
-// extra.last_dried_move when that is the custom one on a server with its
-// own field. Notes whether the server has the field.
+// extra.last_dried_move when custom_fields still holds a date on a server
+// with its own field. Notes whether the server has the field.
 void filamanDriedMap(JsonObjectConst src, JsonObject extra);
 
 // Whether the last spool read from FilaMan carried last_dried_at.
@@ -40,7 +41,8 @@ void filamanForgetDriedField();
 int filamanRecordDried(const char* base_url, const char* api_key, int spool_id,
                        const char* iso, uint32_t timeout_ms);
 
-// Carries the custom date into FilaMan's field when it is the later one.
-// 0 when there is nothing to move, otherwise the HTTP code.
+// Carries the custom date into FilaMan's field when it is the later one, then
+// removes it from custom_fields. 0 when there is nothing to do, otherwise the
+// HTTP code of the last request.
 int filamanMigrateDried(const char* base_url, const char* api_key, int spool_id,
                         uint32_t timeout_ms);

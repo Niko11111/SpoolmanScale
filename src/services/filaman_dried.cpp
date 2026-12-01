@@ -1,6 +1,7 @@
 #include "filaman_dried.h"
 
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include <stdio.h>
 
 #include "hardware/sd_logger.h"
@@ -16,17 +17,45 @@
 #define FM_DRIED_NOTE_MOVED "SpoolmanScale (moved from custom field last_dried)"
 #define FM_DRIED_PATH_MAX   48
 
+namespace {
+
+// ArduinoJson has to be told to use PSRAM, and the allocator must be defined
+// in every translation unit that needs it. A spool's custom_fields can carry a
+// whole Spoolman import, and the cleanup writes them back whole.
+struct SpiRamAllocator : ArduinoJson::Allocator {
+  void* allocate(size_t size) override {
+    void* ptr = heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
+    if (!ptr) ptr = malloc(size);
+    return ptr;
+  }
+  void deallocate(void* pointer) override { heap_caps_free(pointer); }
+  void* reallocate(void* ptr, size_t new_size) override {
+    void* p = heap_caps_realloc(ptr, new_size, MALLOC_CAP_SPIRAM);
+    if (!p) p = realloc(ptr, new_size);
+    return p;
+  }
+};
+
+}  // namespace
+
 static bool s_has_field   = false;
 static bool s_field_known = false;
 
-// The date the scale kept in custom_fields. A spool the importer brought over
-// from Spoolman keeps its whole extra block nested under spoolman_extra, so
-// the date may sit one level deeper. Top level first: a drying recorded here
-// lands there and is then the newer of the two.
+// One of the two places the scale kept the date, normalised, and empty when
+// the value there is no date.
+static void customAt(JsonVariantConst v, char* out, size_t n) {
+  lastDriedUtc(v | (const char*)nullptr, out, n);
+  if (!lastDriedValid(out)) out[0] = '\0';
+}
+
+// The date the scale kept in custom_fields, the later where there are two: a
+// spool the importer brought over from Spoolman keeps its whole extra block
+// nested under spoolman_extra, so the date may also sit one level deeper.
 static void customDate(JsonObjectConst cf, char* out, size_t n) {
-  const char* raw = cf[FM_DRIED_CUSTOM] | (const char*)nullptr;
-  if (!raw) raw = cf["spoolman_extra"][FM_DRIED_CUSTOM] | (const char*)nullptr;
-  lastDriedUtc(raw, out, n);
+  char nested[LAST_DRIED_ISO_MAX];
+  customAt(cf[FM_DRIED_CUSTOM], out, n);
+  customAt(cf["spoolman_extra"][FM_DRIED_CUSTOM], nested, sizeof(nested));
+  if (lastDriedLater(nested, out)) snprintf(out, n, "%s", nested);
 }
 
 void filamanDriedMap(JsonObjectConst src, JsonObject extra) {
@@ -42,7 +71,9 @@ void filamanDriedMap(JsonObjectConst src, JsonObject extra) {
   // A char array, so ArduinoJson keeps a copy rather than the pointer.
   if (custom_later)  extra["last_dried"] = custom;
   else if (own[0])   extra["last_dried"] = own;
-  if (custom_later && s_has_field) extra["last_dried_move"] = true;
+  // Any date left in custom_fields on a server with its own field is moved
+  // (when later) and then removed, on the next scan of the spool.
+  if (custom[0] && s_has_field) extra["last_dried_move"] = true;
 }
 
 bool filamanHasDriedField() { return s_has_field; }
@@ -97,6 +128,31 @@ int filamanRecordDried(const char* base_url, const char* api_key, int spool_id,
   return code;
 }
 
+// custom_fields without the date the scale kept there, both places, written
+// back whole: a PATCH replaces the object rather than merging. Only a value
+// that is a date goes; anything else someone typed there stays.
+static int removeCustomDate(const char* base_url, const char* api_key, int spool_id,
+                            JsonObjectConst cf, uint32_t timeout_ms) {
+  SpiRamAllocator alloc;
+  JsonDocument body(&alloc);
+  body["custom_fields"] = cf;
+  JsonObject out = body["custom_fields"];
+  char probe[LAST_DRIED_ISO_MAX];
+  customAt(cf[FM_DRIED_CUSTOM], probe, sizeof(probe));
+  if (probe[0]) out.remove(FM_DRIED_CUSTOM);
+  customAt(cf["spoolman_extra"][FM_DRIED_CUSTOM], probe, sizeof(probe));
+  if (probe[0]) out["spoolman_extra"].as<JsonObject>().remove(FM_DRIED_CUSTOM);
+  // A copy that ran out of memory would send a truncated object, and the
+  // user's other fields would be gone with HTTP 200.
+  if (body.overflowed()) {
+    logSD("FilaMan: custom_fields copy overflowed, drying date cleanup aborted");
+    return -2;
+  }
+  String payload;
+  serializeJson(body, payload);
+  return filamanPatchSpoolJson(base_url, api_key, spool_id, payload, timeout_ms);
+}
+
 int filamanMigrateDried(const char* base_url, const char* api_key, int spool_id,
                         uint32_t timeout_ms) {
   if (spool_id <= 0) return -1;
@@ -107,10 +163,10 @@ int filamanMigrateDried(const char* base_url, const char* api_key, int spool_id,
   char path[FM_DRIED_PATH_MAX];
   snprintf(path, sizeof(path), "/api/v1/spools/%d", spool_id);
   JsonDocument filter;
-  filter[FM_DRIED_FIELD] = true;
-  filter["custom_fields"][FM_DRIED_CUSTOM] = true;
-  filter["custom_fields"]["spoolman_extra"][FM_DRIED_CUSTOM] = true;
-  JsonDocument doc;
+  filter[FM_DRIED_FIELD]  = true;
+  filter["custom_fields"] = true;
+  SpiRamAllocator alloc;
+  JsonDocument doc(&alloc);
   const int code = filamanGetJson(base_url, api_key, path, doc, filter, timeout_ms);
   if (code != 200) return code;
   JsonObjectConst sp = doc.as<JsonObjectConst>();
@@ -120,11 +176,18 @@ int filamanMigrateDried(const char* base_url, const char* api_key, int spool_id,
   char custom[LAST_DRIED_ISO_MAX];
   lastDriedUtc(sp[FM_DRIED_FIELD] | (const char*)nullptr, own, sizeof(own));
   customDate(sp["custom_fields"], custom, sizeof(custom));
-  if (!lastDriedLater(custom, own)) return 0;
+  if (!custom[0]) return 0;
 
-  const int moved = postDried(base_url, api_key, spool_id, DryEntry{custom, FM_DRIED_NOTE_MOVED},
-                              timeout_ms);
-  logSDf("FilaMan: drying date of spool %d moved from custom_fields (%s, was %s), HTTP %d",
-         spool_id, custom, own[0] ? own : "none", moved);
-  return moved;
+  if (lastDriedLater(custom, own)) {
+    const int moved = postDried(base_url, api_key, spool_id,
+                                DryEntry{custom, FM_DRIED_NOTE_MOVED}, timeout_ms);
+    logSDf("FilaMan: drying date of spool %d moved from custom_fields (%s, was %s), HTTP %d",
+           spool_id, custom, own[0] ? own : "none", moved);
+    if (moved != 200) return moved;   // the date stays where it is until the move worked
+  }
+  // From here FilaMan's own date is at least as late: the custom one goes, so
+  // a date reset in FilaMan later on cannot bring it back.
+  const int removed = removeCustomDate(base_url, api_key, spool_id, sp["custom_fields"], timeout_ms);
+  logSDf("FilaMan: drying date removed from custom_fields of spool %d, HTTP %d", spool_id, removed);
+  return removed;
 }

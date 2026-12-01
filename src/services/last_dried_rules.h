@@ -126,3 +126,11 @@ inline bool lastDriedLater(const char* a, const char* b) {
   }
   return sa > sb;
 }
+
+// Whether s is a drying date at all, in one of the shapes lastDriedParse()
+// reads. A word someone typed into the field is not, and is left alone.
+inline bool lastDriedValid(const char* s) {
+  long long secs = 0;
+  bool date_only = false;
+  return lastDriedParse(s, &secs, &date_only);
+}
