@@ -237,6 +237,14 @@ if [ -n "$hits" ]; then bad "app_loop_shared.h included outside the loop and the
 hits=$(grep -rln 'tag_scan_internal\.h' src | grep -vE '^src/app/(tag_scan|tag_scan_mifare|tag_scan_ntag)\.cpp$|^src/app/tag_scan_internal\.h$' || true)
 if [ -n "$hits" ]; then bad "tag_scan_internal.h included outside the scan files:"; echo "$hits" | sed 's/^/        /'; else ok "tag_scan_internal.h only in the scan files"; fi
 
+# 15. Raw flash in the data partition is written only by the owners of the
+#     regions in services/data_layout.h. A new writer that sums its offset
+#     from the sizes before it lands on a region nobody rebuilds (the climate
+#     days); its region gets a line in data_layout.h first, then its file a
+#     place in this list.
+hits=$(grep -rlE 'esp_partition_(write|write_raw|erase_range)\b' src | grep -vE '^src/(hardware/flash_log|bambu/bambu_catalog|services/tag_family|services/filament_db_store|services/climate_days)\.cpp$' || true)
+if [ -n "$hits" ]; then bad "raw flash written outside the regions of services/data_layout.h:"; echo "$hits" | sed 's/^/        /'; else ok "raw flash written only by the owners in services/data_layout.h"; fi
+
 echo
 if [ "$fail" -ne 0 ]; then echo "check.sh: FAILED"; exit 1; fi
 if [ "$warn" -ne 0 ]; then echo "check.sh: passed with warnings"; else echo "check.sh: all checks passed"; fi

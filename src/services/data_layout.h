@@ -15,8 +15,10 @@
 //  first key per tag), filament index. Not rebuilt: the climate days and the
 //  day being collected - their offsets stay where they are for good.
 //
-//  The label logos (PR #81) are planned at the END of the partition, counted
-//  back from its size, and must stay above DATA_FIXED_END.
+//  The label logos (PR #81, not merged yet) have their region reserved at the
+//  end of the smallest partition, so the gap between the fixed regions and
+//  them stays free in one piece. A file that writes raw flash outside the
+//  regions listed here fails scripts/check.sh (rule 15).
 // ============================================================
 
 #define DATA_SECTOR_BYTES            4096UL
@@ -37,6 +39,8 @@
 #define DATA_CLIMATE_TODAY_BYTES     (4UL * 1024UL)
 // Everything above is free up to the logos at the end.
 #define DATA_FIXED_END               (DATA_CLIMATE_TODAY_OFFSET + DATA_CLIMATE_TODAY_BYTES)
+#define DATA_LABEL_LOGO_BYTES        (256UL * 1024UL)
+#define DATA_LABEL_LOGO_OFFSET       (DATA_PARTITION_MIN_BYTES - DATA_LABEL_LOGO_BYTES)
 
 #define DATA_ON_SECTOR(v)            ((v) % DATA_SECTOR_BYTES == 0)
 #define DATA_REGION_OK(off, bytes)   (DATA_ON_SECTOR(off) && DATA_ON_SECTOR(bytes) && (bytes) > 0)
@@ -58,4 +62,7 @@ static_assert(DATA_FILAMENT_INDEX_OFFSET + DATA_FILAMENT_INDEX_BYTES <= DATA_CLI
               "filament index runs into the climate days");
 static_assert(DATA_CLIMATE_DAYS_OFFSET + DATA_CLIMATE_DAYS_BYTES <= DATA_CLIMATE_TODAY_OFFSET,
               "climate days run into the day being collected");
-static_assert(DATA_FIXED_END <= DATA_PARTITION_MIN_BYTES, "the fixed regions outgrow the data partition");
+static_assert(DATA_REGION_OK(DATA_LABEL_LOGO_OFFSET, DATA_LABEL_LOGO_BYTES), "label logos on sectors");
+static_assert(DATA_FIXED_END <= DATA_LABEL_LOGO_OFFSET, "the fixed regions run into the label logos");
+static_assert(DATA_LABEL_LOGO_OFFSET + DATA_LABEL_LOGO_BYTES <= DATA_PARTITION_MIN_BYTES,
+              "the label logos outgrow the data partition");
