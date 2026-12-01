@@ -41,3 +41,24 @@ inline void lastDriedUtc(const char* raw, char* out, size_t out_size) {
     out[len + 1] = '\0';
   }
 }
+
+// Length of "YYYY-MM-DD" and of "YYYY-MM-DDTHH:MM:SS".
+#define LAST_DRIED_DAY_LEN     10
+#define LAST_DRIED_SECOND_LEN  19
+
+// Whether a names a later moment than b, to the second. Both as lastDriedUtc()
+// leaves them and both in UTC, which is how the scale, Spoolman, BamBuddy and
+// FilaMan store the date. Compared to the second because the same instant
+// comes back in different shapes: the scale writes "...:49.000Z", FilaMan
+// answers "...:49Z", and as plain text the first sorts before the second. A
+// date-only value counts as no later than any moment on the same day. Empty a
+// is never later; any a is later than an empty b.
+inline bool lastDriedLater(const char* a, const char* b) {
+  if (!a || !a[0]) return false;
+  if (!b || !b[0]) return true;
+  const int day = strncmp(a, b, LAST_DRIED_DAY_LEN);
+  if (day != 0) return day > 0;
+  if (strlen(a) < LAST_DRIED_SECOND_LEN || strlen(b) < LAST_DRIED_SECOND_LEN) return false;
+  return strncmp(a + LAST_DRIED_DAY_LEN, b + LAST_DRIED_DAY_LEN,
+                 LAST_DRIED_SECOND_LEN - LAST_DRIED_DAY_LEN) > 0;
+}

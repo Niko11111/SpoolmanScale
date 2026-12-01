@@ -38,7 +38,10 @@ void driedMigrateNote(JsonObjectConst spool) {
   const bool marker = driedMarkerParse(spool["comment"] | "", day, sizeof(day));
   const bool side   = g_bb_dried_target == BB_DRIED_SPOOLMAN &&
                       backendLastDriedFromSpoolman(spool_id);
-  if (!marker && !side) return;
+  // FilaMan: the read found the scale's custom_fields date later than
+  // FilaMan's own (filaman_dried.h).
+  const bool custom = spool["extra"]["last_dried_move"] | false;
+  if (!marker && !side && !custom) return;
 
   s_pending  = true;
   s_spool_id = spool_id;

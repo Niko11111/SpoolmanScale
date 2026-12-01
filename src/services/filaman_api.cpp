@@ -14,6 +14,7 @@
 #include "services/user_options.h"
 #include "services/backend.h"
 #include "services/filament_field_rules.h"
+#include "services/filaman_dried.h"
 #include "services/http_progress.h"
 #include "services/json_util.h"
 #include "services/loop_task.h"
@@ -413,16 +414,9 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
   if (b1 && b1[0]) extra["bambu_tag1"] = b1;
   if (b2 && b2[0]) extra["bambu_tag2"] = b2;
 
-  // Same two places as the tag above, and for the same reason: a spool the
-  // importer brought over from Spoolman keeps its whole extra block nested
-  // under spoolman_extra, so the date sits one level deeper than the one this
-  // scale writes. Reading only the top level meant every imported spool
-  // looked as if it had never been dried - on this card and on the main
-  // screen alike. Top level first, because that is where a drying recorded
-  // here lands and it is then the newer of the two.
-  const char* dried = cf["last_dried"] | (const char*)nullptr;
-  if (!dried) dried = cf["spoolman_extra"]["last_dried"] | (const char*)nullptr;
-  if (dried && dried[0]) extra["last_dried"] = dried;
+  // FilaMan's own drying date (2.4+) and the one this scale kept in
+  // custom_fields before, the later of the two (filaman_dried.h).
+  filamanDriedMap(src, extra);
 
   JsonObjectConst fil = src["filament"];
   if (!fil.isNull()) {
@@ -1616,7 +1610,7 @@ static void spoolListFilter(JsonDocument& filter) {
   JsonObject s = filter["items"].to<JsonArray>().add<JsonObject>();
   for (const char* key : { "id", "remaining_weight_g", "empty_spool_weight_g", "initial_total_weight_g",
                            "status_id", "last_used_at", "created_at", "location_id", "rfid_uid",
-                           "rfid_uid_2", "external_id" })
+                           "rfid_uid_2", "external_id", "last_dried_at" })
     s[key] = true;
   JsonObject cf = s["custom_fields"].to<JsonObject>();
   for (const char* key : { "spoolmanscale_tag", "bambu_rfid_tag_1", "bambu_rfid_tag_2", "last_dried" })

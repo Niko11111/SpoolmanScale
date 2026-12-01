@@ -38,6 +38,24 @@ int main() {
 
   // A word that only starts like null is no empty value.
   assert(utc("nullx") == "nullx");
+
+  // Later, to the second. The same instant as the scale writes it and as
+  // FilaMan answers it is not later either way (as text, ".000Z" sorts
+  // before "Z"), so a moved date is not moved again on the next scan.
+  assert(!lastDriedLater("2026-09-17T21:18:49.000Z", "2026-09-17T21:18:49Z"));
+  assert(!lastDriedLater("2026-09-17T21:18:49Z", "2026-09-17T21:18:49.000Z"));
+  assert(lastDriedLater("2026-09-17T21:18:50.000Z", "2026-09-17T21:18:49Z"));
+  assert(lastDriedLater("2026-09-18T00:00:00Z", "2026-09-17T23:59:59Z"));
+  assert(!lastDriedLater("2026-09-16T23:59:59Z", "2026-09-17T00:00:00Z"));
+  // Nothing is later than something, anything is later than nothing.
+  assert(!lastDriedLater("", "2026-09-17T21:18:49Z"));
+  assert(!lastDriedLater(nullptr, ""));
+  assert(lastDriedLater("2026-09-17T21:18:49Z", ""));
+  assert(lastDriedLater("2026-09-17T21:18:49Z", nullptr));
+  // A bare date against a moment: only another day decides.
+  assert(!lastDriedLater("2026-09-17", "2026-09-17T08:00:00Z"));
+  assert(!lastDriedLater("2026-09-17T08:00:00Z", "2026-09-17"));
+  assert(lastDriedLater("2026-09-18", "2026-09-17T08:00:00Z"));
   return 0;
 }
 """
