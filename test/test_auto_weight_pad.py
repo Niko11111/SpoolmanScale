@@ -9,6 +9,7 @@ root = Path(__file__).parents[1]
 source = r"""
 #include "services/auto_weight_state.h"
 #include <cassert>
+#include <cmath>
 
 int main() {
   // A tag alone over an empty pad: too light, with or without a spool weight.
@@ -30,6 +31,16 @@ int main() {
   assert(autoWeightPadTooLight(81.0f, 164.0f));
   assert(!autoWeightPadTooLight(82.0f, 164.0f));
   assert(!autoWeightPadTooLight(220.0f, 207.0f));
+  // Where half the spool weight meets the floor (40 g) and the cap (200 g),
+  // and a negative or missing weight falls back to the floor.
+  assert(autoWeightPadTooLight(19.0f, 40.0f));
+  assert(!autoWeightPadTooLight(20.0f, 40.0f));
+  assert(autoWeightPadTooLight(99.0f, 200.0f));
+  assert(!autoWeightPadTooLight(100.0f, 200.0f));
+  assert(!autoWeightPadTooLight(20.0f, -50.0f));
+  assert(autoWeightPadTooLight(19.0f, -50.0f));
+  assert(autoWeightPadTooLight(19.0f, std::nanf("")));
+  assert(!autoWeightPadTooLight(20.0f, std::nanf("")));
   return 0;
 }
 """

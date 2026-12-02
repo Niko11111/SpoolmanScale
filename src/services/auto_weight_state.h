@@ -38,10 +38,12 @@ extern bool auto_weight_done;
 // Above this a stored empty spool weight no longer raises the bar: the
 // lightest real spools are cardboard ones of a little over 100 g.
 #define AUTO_WEIGHT_SPOOL_BAR_MAX_G 100.0f
+// The share of the stored empty spool weight the pad must reach.
+#define AUTO_WEIGHT_SPOOL_BAR_SHARE 0.5f
 
-// True while the pad holds too little for this spool to be on it. Always
-// below AUTO_WEIGHT_EMPTY_PAD_G; with a stored empty spool weight also below
-// half of it, capped at AUTO_WEIGHT_SPOOL_BAR_MAX_G. Nothing is written while
+// True while the pad holds too little for this spool to be on it: always
+// below AUTO_WEIGHT_EMPTY_PAD_G, and with a stored empty spool weight also
+// below half of it, the bar capped at AUTO_WEIGHT_SPOOL_BAR_MAX_G. Nothing is written while
 // this holds. Half and capped, because the stored weight is often a default
 // rather than measured (BamBuddy keeps 250 g for every spool without its own)
 // and a lighter cardboard spool with little filament left must still count.

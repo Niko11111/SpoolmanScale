@@ -8,9 +8,10 @@ unsigned long auto_weight_stable_ms = 0;
 bool auto_weight_done = false;
 
 float autoWeightPadBar(float spool_weight_g) {
-  float bar = spool_weight_g * 0.5f;
+  float bar = spool_weight_g * AUTO_WEIGHT_SPOOL_BAR_SHARE;
   if (bar > AUTO_WEIGHT_SPOOL_BAR_MAX_G) bar = AUTO_WEIGHT_SPOOL_BAR_MAX_G;
-  if (bar < AUTO_WEIGHT_EMPTY_PAD_G) bar = AUTO_WEIGHT_EMPTY_PAD_G;
+  // Written so that a NaN spool weight falls back to the floor too.
+  if (!(bar >= AUTO_WEIGHT_EMPTY_PAD_G)) bar = AUTO_WEIGHT_EMPTY_PAD_G;
   return bar;
 }
 
