@@ -35,9 +35,17 @@ extern bool auto_weight_done;
 // the reader alone reads a few grams of drift at most.
 #define AUTO_WEIGHT_EMPTY_PAD_G 20.0f
 
-// True while the pad holds too little for any spool to be on it: less than
-// AUTO_WEIGHT_EMPTY_PAD_G. Nothing is written while this holds. The spool's
-// stored empty weight is not used: it is often a default rather than measured
-// (BamBuddy keeps 250 g for every spool without its own), and a lighter
-// cardboard spool with little filament left would read as missing.
-bool autoWeightPadTooLight(float grams);
+// Above this a stored empty spool weight no longer raises the bar: the
+// lightest real spools are cardboard ones of a little over 100 g.
+#define AUTO_WEIGHT_SPOOL_BAR_MAX_G 100.0f
+
+// True while the pad holds too little for this spool to be on it. Always
+// below AUTO_WEIGHT_EMPTY_PAD_G; with a stored empty spool weight also below
+// half of it, capped at AUTO_WEIGHT_SPOOL_BAR_MAX_G. Nothing is written while
+// this holds. Half and capped, because the stored weight is often a default
+// rather than measured (BamBuddy keeps 250 g for every spool without its own)
+// and a lighter cardboard spool with little filament left must still count.
+// The 20 g floor alone let a spool tilted off the pad file as 0 g: 32 g gross
+// against a 207 g spool weight (29.11.2026, spool 68).
+float autoWeightPadBar(float spool_weight_g);
+bool autoWeightPadTooLight(float grams, float spool_weight_g);

@@ -232,7 +232,7 @@ static void autoWeightNoSpool(float gross) {
   static int logged_id = 0;
   if (logged_id != sm_id) {
     logSDf("Auto-Weight: %.0f g is too light for spool %d (under %.0f g) - not on the pad, nothing written",
-           gross, sm_id, AUTO_WEIGHT_EMPTY_PAD_G);
+           gross, sm_id, autoWeightPadBar((float)sm_spool_weight));
     logged_id = sm_id;
   }
   weightButtonShow(WL_NO_SPOOL);
@@ -1704,7 +1704,7 @@ void appLoop() {
         auto_weight_last_val = cur;
         auto_weight_stable_ms = now;
         weightButtonIdleIfWaiting();
-      } else if (autoWeightPadTooLight(cur)) {
+      } else if (autoWeightPadTooLight(cur, (float)sm_spool_weight)) {
         // A tag held to the reader without its spool - a loose sticker, a
         // spool tilted off the pad - reads as present over an empty pad, and
         // used to file the spool as 0 g (16.10.2026, spool 27). No countdown,
