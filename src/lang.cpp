@@ -2018,17 +2018,21 @@ const char* const STRINGS[][3] = {
     "Non étalonnée : poids inexact" },  // STR_DIAG_UNCAL_BANNER
   { "Waage nicht kalibriert", "Scale not calibrated",
     "Balance non étalonnée" },  // STR_DIAG_UNCAL_TITLE
-  { "Das Gewicht ist nur ein grober Näherungswert. Speichere es noch nicht "
-    "im Inventar.\n\n"
-    "Das ist kein Defekt und kein Verkabelungsfehler. Die Waage weiß nur noch "
-    "nicht, wie viele Messschritte ein Gramm sind.\n\n"
-    "Lege ein bekanntes Gewicht auf und kalibriere sie.",
-    "The weight on screen is only a rough estimate and can be far off. Better "
-    "not save it to your inventory yet.\n\n"
-    "This is neither a defect nor a wiring mistake. The scale simply does not "
-    "know yet how many counts make a gram.\n\n"
-    "Place a known weight on it and calibrate.",
-    "Le poids affiché n'est qu'une estimation grossière. Mieux vaut ne pas encore l'enregistrer dans l'inventaire.\n\nCe n'est ni une panne ni une erreur de câblage : la balance ne sait pas encore combien d'unités brutes font un gramme.\n\nPosez un poids connu et étalonnez la balance." },  // STR_DIAG_UNCAL_TEXT
+  { "Ohne Kalibrierung stimmt das Gewicht nicht: Es kann viel zu klein oder "
+    "zu groß sein und schwanken. Das ist normal, kein Defekt und kein "
+    "Verkabelungsfehler.\n\n"
+    "Lege ein bekanntes Gewicht auf und kalibriere die Waage. Speichere bis "
+    "dahin kein Gewicht im Inventar.\n\n"
+    "Erst wenn das Gewicht nach der Kalibrierung noch falsch ist oder stark "
+    "schwankt, lohnt sich die Fehlersuche.",
+    "Without calibration the weight is wrong: it can be far too small or too "
+    "large, and it may jump around. That is normal, not a defect and not a "
+    "wiring mistake.\n\n"
+    "Place a known weight on it and calibrate the scale. Until then, do not "
+    "save a weight to your inventory.\n\n"
+    "Only if the weight is still wrong or jumps a lot after calibrating is it "
+    "worth looking for a fault.",
+    "Sans étalonnage, le poids est faux : il peut être beaucoup trop petit ou trop grand, et varier. C'est normal, ce n'est ni une panne ni une erreur de câblage.\n\nPosez un poids connu et étalonnez la balance. D'ici là, n'enregistrez aucun poids dans l'inventaire.\n\nCe n'est que si le poids reste faux ou varie beaucoup après l'étalonnage qu'il faut chercher une panne." },  // STR_DIAG_UNCAL_TEXT
 
   { "Wägezelle verpolt (A+/A-)", "Load cell reversed (A+/A-)",
     "Capteur de pesée inversé (A+/A-)" },  // STR_DIAG_INVERTED_BANNER
