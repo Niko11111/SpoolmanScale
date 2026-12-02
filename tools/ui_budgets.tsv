@@ -560,3 +560,16 @@ STR_CLIMATE_UNIT_LABEL	14	456	NEVER	src/ui/language_screen.cpp caption of the ro
 STR_BTN_LANG_SUB	12	320	NEVER	src/ui/system_screen.cpp language row subtitle, makeListBtn text_w
 STR_BTN_LANG_SUB_TEMP	12	320	NEVER	src/ui/system_screen.cpp language row subtitle with a climate sensor, makeListBtn text_w
 STR_DRY_CLIMATE_SWITCH	16	210	NEVER	src/ui/drying_reminder_screen.cpp climateSwitch: 278 px button, 14 px pads, 30 px ON/OFF, 8 px gap
+
+# --- tag settings: write, read and their pickers (ui/tag_settings_screen.cpp, 02.12.2026) ---
+# Row subtitles 320 px at f12, row titles 290 px at f16 with the help circle,
+# the header title between back, help and close about 300 px at f18. The help
+# texts open in the info popup, whose body scrolls: they carry "wover" in lang_fr.jsonl.
+STR_TWM_ASK_SUB	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TWF_TIGERTAG_SUB	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TRM_AUTO_UNSEEN	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TRM_AUTO_SEEN	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TRM_ON_SUB	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TR_SUMMARY_SAME	12	320	NEVER	src/ui/scale_menu.cpp makeListBtn sub, text_w 320
+STR_TAGS_READ_TITLE	16	290	NEVER	src/ui/scale_menu.cpp row title
+STR_TAGS_READ_TITLE	18	300	NEVER	src/ui/tag_settings_screen.cpp header title with help

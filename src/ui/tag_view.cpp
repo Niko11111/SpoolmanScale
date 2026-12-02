@@ -12,6 +12,7 @@
 #include "services/tag_family.h"
 #include "services/tag_write.h"
 #include "services/user_options.h"
+#include "tigertag/tigertag_tag.h"
 #include "tag_write_popup.h"
 #include "theme.h"
 #include "ui_common.h"
@@ -198,6 +199,8 @@ static const char* formatText(const TagInfo& i) {
   if (!strcmp(i.fmt, "unsupported")) return T(STR_TV_FMT_NONE);
   if (!strcmp(i.fmt, "ACE"))         return "Anycubic ACE";
   if (!strcmp(i.fmt, "Bambu"))       return "Bambu Lab";
+  // A TigerTag that names a catalogue product is a "TigerTag+" by the spec.
+  if (!strcmp(i.fmt, "TigerTag") && i.code[0]) return "TigerTag+";
   return i.fmt;
 }
 
@@ -410,12 +413,20 @@ static void placeTagWords(Grid& g, const TagInfo& i) {
   buf[0] = '\0';
   if (i.has_color2) snprintf(buf, sizeof(buf), "#%02X%02X%02X", i.r2, i.g2, i.b2);
   place(g, T(STR_W_TAG_COLOR2), buf);
+  buf[0] = '\0';
+  if (i.has_color3) snprintf(buf, sizeof(buf), "#%02X%02X%02X", i.r3, i.g3, i.b3);
+  place(g, T(STR_W_TAG_COLOR3), buf);
   place(g, T(STR_LBL_PRODUCTION_DATE), i.prod_date);
   place(g, T(STR_W_TAG_SKU), i.sku);
   place(g, T(STR_TV_SERIAL), i.serial);
   place(g, T(STR_TV_BATCH), i.batch);
   place(g, T(STR_TV_WORKGROUP), i.workgroup);
   place(g, T(STR_TV_PROPS), i.props, true);
+  // The display's fonts draw ASCII and the Latin-1 letters; an emoji on the
+  // tag would be a box.
+  char msg[sizeof(i.message)];
+  tigerMessageForDisplay(i.message, msg, sizeof(msg));
+  place(g, T(STR_TV_MESSAGE), msg, true);
 }
 
 static void buildGrid(lv_obj_t* box, const Shown& s) {
@@ -529,8 +540,7 @@ static void buildButtons(lv_obj_t* box, const Shown& s) {
   // The same floor the question after a link keeps: an NDEF record does not
   // fit an NTAG213, and offering it there only ends in "needs 176 bytes".
   // A CFS record fits every MIFARE Classic 1K.
-  const bool fits = cfs || !(TAG_FMT_IS_NDEF(g_tagwrite_fmt) && s.bytes &&
-                             s.bytes < TAGWRITE_NDEF_MIN_BYTES);
+  const bool fits = cfs || tagFormatFitsBytes(g_tagwrite_fmt, s.bytes);
   char write[40];
   if (!s.found)  copyT(write, sizeof(write), STR_TV_NOSPOOL);
   else if (!fits) copyT(write, sizeof(write), STR_TV_TOOSMALL);

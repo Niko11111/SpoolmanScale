@@ -27,6 +27,7 @@
 #include "web/web_jobs.h"
 #include "web/web_shell.h"
 #include "web/web_tag_link.h"
+#include "web/pages/page_tags_opts.h"
 #include "ui/second_tag_popup.h"
 #include "ui/tag_write_popup.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
@@ -89,6 +90,7 @@ static String body() {
          "<select id='tg-fmt' onchange='loadPreview()' style='flex:0 0 auto'>"
          "<option value='1' selected>OpenSpool</option>"
          "<option value='3'>FilaMan</option>"
+         "<option value='5'>TigerTag</option>"
          "<option value='0'>Anycubic ACE</option>"
          "</select></div></div>"
          "<label class='check' style='margin-top:14px'><span class='switch'>"
@@ -125,50 +127,8 @@ static String body() {
   h += T(STR_W_TAG_COMPARE);
   h += F("</p></div>");
 
-  // What the scale does on its own after a link. Same settings as Settings >
-  // Scale on the device; its format is also the write's format above.
-  h += F("<div class='card wide'><h2>");
-  h += T(STR_W_C_TAGOPTS);
-  h += F("</h2>"
-         "<div class='field'><label>");
-  h += T(STR_W_TAGOPT_ASK);
-  h += F("</label><div class='inrow'>"
-         "<select id='to-ask' style='min-width:210px'>"
-         "<option value='0'>");
-  h += T(STR_TW_MODE_OFF);
-  h += F("</option><option value='1'>");
-  h += T(STR_TW_MODE_ASK);
-  h += F("</option><option value='2'>");
-  h += T(STR_TW_MODE_ALWAYS);
-  h += F("</option></select></div></div>"
-         "<label class='check' style='margin-top:14px'><span class='switch'>"
-         "<input id='to-mism' type='checkbox'><i></i></span>");
-  h += T(STR_W_TAGOPT_MISM);
-  h += F("</label>");
-  // Only where a PN7160 can read an OpenPrintTag at all; the script below
-  // leaves the field out of a save when the switch is not on the page.
-  if (nfcChip() == NFC_CHIP_PN7160) {
-    h += F("<label class='check' style='margin-top:14px'><span class='switch'>"
-           "<input id='to-optw' type='checkbox'><i></i></span>");
-    h += T(STR_W_TAGOPT_OPTW);
-    h += F("</label>");
-  }
-  h += F("<div class='field' style='margin-top:14px'><label>");
-  h += T(STR_W_TAGOPT_FMT);
-  h += F("</label><div class='inrow'>"
-         "<select id='to-fmt' style='min-width:210px'>"
-         "<option value='1'>OpenSpool</option>"
-         "<option value='3'>FilaMan</option>"
-         "<option value='0'>Anycubic ACE</option>"
-         "</select></div></div>"
-         // No save button: each control writes when it is changed, the way the
-         // switches on the config page do. A settings card that looks saved
-         // but is not is the failure this avoids.
-         "<div class='inrow' style='margin-top:16px'>"
-         "<span class='msg' id='to-s'></span></div>"
-         "<p class='note' style='margin-top:10px'>");
-  h += T(STR_W_TAGOPT_NOTE);
-  h += F("</p></div>");
+  // What the scale does on its own after a link (page_tags_opts.cpp).
+  tagOptsCard(h);
   bambuCatalogCard(h);
   h += F("</div>"
          "<div id='tg-modal' style='display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;align-items:center;justify-content:center;padding:16px'>"
@@ -227,47 +187,7 @@ static String body() {
          "@keyframes tgsp{to{transform:rotate(360deg)}}"
          "@keyframes tgind{0%{left:-35%}100%{left:100%}}</style>");
 
-  h += F("<script>const TO={saved:");
-  h += jsStr(T(STR_W_SAVED));
-  h += F(",err:");  h += jsStr(T(STR_W_LOAD_FAIL));
-  h += F("};"
-         // All three values in one line, same shape as /api/tag/write above, so
-         // the route stays a handful of lines and needs no JSON parser.
-         // Until the scale's options are read, a save would send the controls'
-         // defaults for the two settings nobody touched.
-         "let toRead=false;"
-         "function loadTagOpts(){fetch('/api/tagopts').then(r=>r.json()).then(d=>{toRead=true;"
-         "document.getElementById('to-ask').value=String(d.ask);"
-         "document.getElementById('to-mism').checked=!!d.mism;"
-         "const o=document.getElementById('to-optw');if(o)o.checked=!!d.optw;"
-         "document.getElementById('to-fmt').value=String(d.fmt);"
-         "toFmtShow();"
-         "}).catch(()=>{});}"
-         // The write's selector follows the setting, and the preview with it.
-         "function toFmtShow(){const t=document.getElementById('tg-fmt');"
-         "const v=document.getElementById('to-fmt').value;"
-         "if(t&&t.value!==v){t.value=v;if(typeof loadPreview==='function')loadPreview();}}"
-         "function saveTagOpts(){"
-         "const a=document.getElementById('to-ask').value;"
-         "const m=document.getElementById('to-mism').checked?1:0;"
-         "const f=document.getElementById('to-fmt').value;"
-         "const s=document.getElementById('to-s');"
-         "const o=document.getElementById('to-optw');"
-         "fetch('/api/tagopts',{method:'POST',body:a+','+f+','+m+(o?','+(o.checked?1:0):'')})"
-         ".then(r=>r.json()).then(()=>{s.textContent=TO.saved;"
-         "setTimeout(()=>{s.textContent='';},4000);})"
-         // The controls already show what was asked for, so a failed write has
-         // to put them back rather than leave a switch claiming a state the
-         // scale is not in. Re-reading is the shortest way to the truth.
-         ".catch(()=>{s.textContent=TO.err;loadTagOpts();});}"
-         "['to-ask','to-mism','to-fmt','to-optw'].forEach(function(id){"
-         "const e=document.getElementById(id);if(e)e.addEventListener('change',saveTagOpts);});"
-         "document.getElementById('to-fmt').addEventListener('change',toFmtShow);"
-         // A format picked for the write is the scale's format from then on.
-         "document.getElementById('tg-fmt').addEventListener('change',function(){"
-         "document.getElementById('to-fmt').value=this.value;if(toRead)saveTagOpts();});"
-         "loadTagOpts();"
-         "</script>");
+  tagOptsScript(h);
 
   h += tagLinkScript();
   h += F("<script>const M={cur:");
@@ -297,6 +217,8 @@ static String body() {
   h += F(",dry:");     h += jsStr(T(STR_W_TAG_DRY));
   h += F(",code:");    h += jsStr(T(STR_W_TAG_CODE));
   h += F(",col2:");    h += jsStr(T(STR_W_TAG_COLOR2));
+  h += F(",col3:");    h += jsStr(T(STR_W_TAG_COLOR3));
+  h += F(",msg:");     h += jsStr(T(STR_TV_MESSAGE));
   h += F(",cname:");   h += jsStr(T(STR_LBL_L_COLOR));
   h += F(",toosmall:"); h += jsStr(T(STR_W_TAG_TOOSMALL));
   h += F(",norec:");   h += jsStr(T(STR_W_TAG_NOREC));
@@ -417,6 +339,8 @@ static String body() {
          "rows+=row(M.dry,dryT(i),dryT(o));"
          "rows+=row(M.code,i.code,o.code);"
          "rows+=row(M.col2,i.color2,o.color2);"
+         "rows+=row(M.col3,i.color3,o.color3);"
+         "rows+=row(M.msg,i.msg,o.msg);"
          "rows+=row(M.prod,i.prod_date,o.prod_date);"
          "rows+=row(M.tray,i.tray_uuid,o.tray_uuid);"
          "const bm=[i.brand,i.material].filter(Boolean).map(esc).join(' ');"
@@ -470,6 +394,8 @@ static String body() {
          "rows+=row(M.dry,dryT(i),dryT(o));"
          "rows+=row(M.code,i.code,o.code);"
          "rows+=row(M.col2,i.color2,o.color2);"
+         "rows+=row(M.col3,i.color3,o.color3);"
+         "rows+=row(M.msg,i.msg,o.msg);"
          "rows+=row(M.prod,i.prod_date,o.prod_date);"
          "rows+=row(M.tray,i.tray_uuid,o.tray_uuid);"
          "const bm=[i.brand,i.material].filter(Boolean).map(esc).join(' ');"
@@ -652,6 +578,7 @@ static TagFormat fmtFromInt(int f) {
     case 0:  return TAG_FMT_ACE;
     case 2:  return TAG_FMT_ERASE;
     case 3:  return TAG_FMT_FILAMAN;
+    case 5:  return TAG_FMT_TIGERTAG;
     default: return TAG_FMT_OPENSPOOL;
   }
 }
@@ -853,56 +780,8 @@ static void routes(WebServer &srv) {
     srv.send(200, "application/json", j);
   });
 
-  // GATE_CONFIG rather than GATE_MAINT: this changes what the device does
-  // later, it does not write a tag now. The gate is a property of the route,
-  // not of the page it happens to sit on.
-  srv.on("/api/tagopts", HTTP_GET, [&srv]() {
-    if (!webRequire(srv, GATE_CONFIG, T(STR_W_C_TAGOPTS))) return;
-    srv.send(200, "application/json",
-             String("{\"ask\":") + String((int)g_tagwrite_mode) +
-             ",\"mism\":" + (g_tagmismatch_ask ? "true" : "false") +
-             ",\"optw\":" + (g_opt_write_weight ? "true" : "false") +
-             ",\"fmt\":" + String((int)g_tagwrite_fmt) + "}");
-  });
-
-  srv.on("/api/tagopts", HTTP_POST, [&srv]() {
-    if (!webRequire(srv, GATE_CONFIG, T(STR_W_C_TAGOPTS))) return;
-    if (!srv.hasArg("plain")) { srv.send(400, "application/json", "{\"error\":\"no body\"}"); return; }
-    String body = srv.arg("plain");
-    const int c1 = body.indexOf(',');
-    const int c2 = c1 < 0 ? -1 : body.indexOf(',', c1 + 1);
-    const int c3 = c2 < 0 ? -1 : body.indexOf(',', c2 + 1);
-    // 0 off, 1 ask, 2 write every time. A page from before this was a choice
-    // sends 0 or 1, which lands on the same two states it always meant.
-    const int mode = body.substring(0, c1 < 0 ? body.length() : c1).toInt();
-    if (mode >= TAGWRITE_OFF && mode <= TAGWRITE_ALWAYS)
-      g_tagwrite_mode = (uint8_t)mode;
-    if (c1 >= 0) {
-      const int f = body.substring(c1 + 1, c2 < 0 ? body.length() : c2).toInt();
-      // Only the three the device can write. Erase answers an unlink and is
-      // not offered here, and an unknown number must not reach NVS.
-      if (f == TAG_FMT_ACE || f == TAG_FMT_OPENSPOOL || f == TAG_FMT_FILAMAN)
-        g_tagwrite_fmt = (uint8_t)f;
-    }
-    // Absent from a page still sitting in a browser from before this switch
-    // existed. Leaving the setting alone is the honest reading of a body that
-    // does not mention it - turning it off would be a decision nobody made.
-    if (c2 >= 0) {
-      g_tagmismatch_ask = body.substring(c2 + 1, c3 < 0 ? body.length() : c3).toInt() == 1;
-      prefsPutBool("tagmism_ask", g_tagmismatch_ask);
-    }
-    // The OpenPrintTag switch, sent only by a page that shows it (PN7160).
-    if (c3 >= 0) {
-      g_opt_write_weight = body.substring(c3 + 1).toInt() == 1;
-      prefsPutBool("opt_wr_weight", g_opt_write_weight);
-    }
-    prefsPutUChar("tagwr_mode", g_tagwrite_mode);
-    prefsPutUChar("tagwrite_fmt", g_tagwrite_fmt);
-    logSDf("Web: tag write mode=%d mismatch ask=%d OpenPrintTag weight=%d format=%s",
-           (int)g_tagwrite_mode, (int)g_tagmismatch_ask, (int)g_opt_write_weight,
-           tagFormatLabel(g_tagwrite_fmt));
-    srv.send(200, "application/json", "{\"ok\":true}");
-  });
+  // The options card's two routes (page_tags_opts.cpp).
+  tagOptsRoutes(srv);
 
   // Link, move and unlink.
   tagLinkRoutes(srv);

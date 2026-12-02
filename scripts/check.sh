@@ -228,7 +228,7 @@ hits=$(grep -rnE 'pn532Write(NtagPage|MifareBlock)|pn7160Write(NtagPage|MifareBl
 if [ -n "$hits" ]; then bad "chip write call outside hardware/nfc*:"; echo "$hits" | sed 's/^/        /'; else ok "chip write calls only inside hardware/nfc*"; fi
 #     The page and record helpers have external linkage only so the tag files
 #     can share them; the header that declares them belongs to those files.
-hits=$(grep -rln 'tag_write_internal\.h' src | grep -vE '^src/services/(tag_write|ntag_pages|tag_format_ace|tag_format_openspool|tag_inspect)\.cpp$|^src/services/tag_write_internal\.h$' || true)
+hits=$(grep -rln 'tag_write_internal\.h' src | grep -vE '^src/services/(tag_write|ntag_pages|tag_format_ace|tag_format_openspool|tag_format_tigertag|tag_tiger_weight|tag_inspect)\.cpp$|^src/services/tag_write_internal\.h$' || true)
 if [ -n "$hits" ]; then bad "tag_write_internal.h included outside the tag files:"; echo "$hits" | sed 's/^/        /'; else ok "tag_write_internal.h only in the tag files"; fi
 #     The same for the scan: the state the loop shares with it, and the state
 #     its three files share, have external linkage for them alone.

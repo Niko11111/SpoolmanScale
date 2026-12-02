@@ -80,6 +80,9 @@ extern bool show_tag_comp_pending;
 // The tag write screen: opened from the scale menu, and re-rendered by its own
 // rows after a pick - same shape as show_bambuddy_dried_pending above.
 extern bool show_tagwrite_pending;
+extern bool show_tagread_pending;
+// Which picker of the tag screens to open (ui/tag_settings_screen.h), 0 none.
+extern uint8_t show_tagpick_pending;
 extern bool show_timezone_pending;
 extern bool show_language_pending;
 

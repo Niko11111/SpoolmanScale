@@ -25,6 +25,7 @@
 #include "services/tag_field.h"
 #include "services/tag_uid.h"
 #include "services/tag_write_internal.h"
+#include "tigertag/tigertag_tag.h"
 
 using namespace tagw;
 
@@ -86,8 +87,9 @@ size_t tagw::appendf(char *out, size_t out_len, size_t n, const char *fmt, ...) 
 // made the reply malformed, and the tag page then stopped updating with no
 // message: r.json() throws and the poll dies.
 //
-// readText() already drops anything outside 0x20..0x7E, so a quote and a
-// backslash are the whole set.
+// readText() already drops anything outside 0x20..0x7E, and a TigerTag's
+// message arrives without control bytes (tigerMessageClean()), so a quote and
+// a backslash are the whole set.
 static void jesc(const char *in, char *out, size_t out_len) {
   size_t j = 0;
   for (const char *p = in ? in : ""; *p && j + 2 < out_len; p++) {
@@ -149,6 +151,13 @@ void tagInfoJson(const TagInfo *ti, char *out, size_t out_len) {
                                    (unsigned)ti->dry_c, (unsigned)ti->dry_h);
   if (ti->has_color2)  n = appendf(out, out_len, n, ",\"color2\":\"#%02X%02X%02X\"",
                                    ti->r2, ti->g2, ti->b2);
+  if (ti->has_color3)  n = appendf(out, out_len, n, ",\"color3\":\"#%02X%02X%02X\"",
+                                   ti->r3, ti->g3, ti->b3);
+  if (ti->message[0]) {
+    char em[2 * sizeof(ti->message)];
+    jesc(ti->message, em, sizeof(em));
+    n = appendf(out, out_len, n, ",\"msg\":\"%s\"", em);
+  }
   if (ti->color_name[0]) {
     char en[100];
     jesc(ti->color_name, en, sizeof(en));
@@ -217,6 +226,11 @@ static bool tagDescribe(char *out, size_t out_len, TagInfo *ti) {
     aceRawJson(f);
     return f.material[0] && f.brand[0];
   }
+  // An Init tag is a blank chip prepared for a TigerTag write: it falls
+  // through and reads as blank below, its pages 5 onward are all zero.
+  const TigerKind tiger = tigerKindOf(p4);
+  if (tiger == TIGER_V1 || tiger == TIGER_PLUS)
+    return describeTiger(out, out_len, ti, cached_raw, sizeof(cached_raw));
 
   char json[224];
   json[0] = 0;
@@ -258,6 +272,22 @@ static bool tagDescribe(char *out, size_t out_len, TagInfo *ti) {
   return true;
 }
 
+bool tagw::spoolBindsId(JsonObjectConst sp, const char* id) {
+  if (!id || !id[0]) return false;
+  JsonObjectConst extra = sp["extra"];
+  for (uint8_t i = 0; i < TAG_FIELD_EXTRA_COUNT; i++) {
+    const char* raw = extra[tagFieldSpec(i).key] | "";
+    if (raw[0] && cardUidsContain(raw, id)) return true;
+  }
+  JsonArrayConst tags = sp["tags"];
+  if (tags.isNull()) return false;
+  for (JsonObjectConst t : tags) {
+    const char* raw = t["uid"] | "";
+    if (raw[0] && cardUidsContain(raw, id)) return true;
+  }
+  return false;
+}
+
 bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
                 char *linked, size_t linked_len, TagInfo *info, uint16_t *need) {
   out[0] = 0;
@@ -290,20 +320,8 @@ bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
     // the chip on the reader. Checked as well, or the page calls the very tag
     // lying there "another tag" - and the link button would ask to replace it.
     const char* tray = (tag_present && strlen(g_tag.tray_uuid) == 32) ? g_tag.tray_uuid : "";
-    auto isHere = [&](const char* raw) {
-      return raw[0] && ((here[0] && cardUidsContain(raw, here)) ||
-                        (tray[0] && cardUidsContain(raw, tray)));
-    };
-    bool bound_here = false;
-
-    for (uint8_t i = 0; i < TAG_FIELD_EXTRA_COUNT && !bound_here; i++) {
-      if (isHere(extra[tagFieldSpec(i).key] | "")) bound_here = true;
-    }
-    if (!bound_here && !tags.isNull()) {
-      for (JsonObjectConst t : tags) {
-        if (isHere(t["uid"] | "")) { bound_here = true; break; }
-      }
-    }
+    const bool bound_here = (here[0] && spoolBindsId(sp, here)) ||
+                            (tray[0] && spoolBindsId(sp, tray));
 
     if (!bound_here) {
       char norm[TAG_UID_NORM_MAX];
@@ -323,6 +341,11 @@ bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
   if (fmt == TAG_FMT_ERASE) {
     snprintf(out, out_len, "blank");
     if (info) snprintf(info->fmt, sizeof(info->fmt), "blank");
+    return true;
+  }
+  if (fmt == TAG_FMT_TIGERTAG) {
+    if (need) *need = TIGER_TAG_BYTES;
+    previewTiger(sp, spool_id, info, out, out_len);
     return true;
   }
   AceFields f;

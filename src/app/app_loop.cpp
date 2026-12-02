@@ -48,6 +48,7 @@
 #include "web/web_access.h"
 #include "services/tag_write.h"
 #include "openprinttag/opt_write.h"
+#include "services/tag_tiger.h"
 #include "hardware/sound.h"
 
 #include "services/tag_link.h"
@@ -133,6 +134,7 @@
 #include "ui/pc_print_popup.h"
 #include "ui/printer_screen.h"
 #include "ui/scale_menu.h"
+#include "ui/tag_settings_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/setup_welcome_screen.h"
 #include "ui/spool_flow.h"
@@ -690,6 +692,7 @@ void appLoop() {
   tagWriteTick();
   // The remaining weight onto an OpenPrintTag, parked by the weight's send.
   if (const int why = optWeightWriteTick()) showInfoPopup(STR_OPTW_FAIL_TITLE, why, INFO_WARN);
+  if (const int why = tagTigerWeightTick()) showInfoPopup(STR_OPTW_FAIL_TITLE, why, INFO_WARN);
   tagLinkTick();
   // Says a freshly linked tag once more, so a paired browser opens the spool
   // instead of being left with the unknown-tag toast the first scan produced.
@@ -1034,6 +1037,7 @@ void appLoop() {
     hideAllOverlays();
     lv_obj_clear_flag(scr_tagwrite, LV_OBJ_FLAG_HIDDEN);
   }
+  tagSettingsTick();              // the read screen and the pickers of both
   if (show_timezone_pending) {
     show_timezone_pending = false;
     // The language screen is not part of the overlay set, so hiding the

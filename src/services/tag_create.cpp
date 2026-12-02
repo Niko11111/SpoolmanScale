@@ -12,6 +12,7 @@
 #include "tag_create_ntag.h"
 #include "tag_create_opt.h"
 #include "tag_create_snapmaker.h"
+#include "tag_create_tigertag.h"
 
 
 void tagFilamentPlanClear(TagFilamentPlan* plan) {
@@ -49,6 +50,9 @@ static const TagCreateBuilder TAG_CREATE_BUILDERS[] = {
   tagCreateInputFromCreality,
   tagCreateInputFromOpenPrintTag,
   tagCreateInputFromSnapmaker,
+  // Before the NTAG records: those take ACE and OpenSpool only, but the
+  // order says which reads a TigerTag.
+  tagCreateInputFromTigerTag,
   tagCreateInputFromNtag,
 };
 

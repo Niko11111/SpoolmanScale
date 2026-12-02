@@ -161,12 +161,15 @@ void loadPrefs() {
   // limit, which is no place to be.
   g_tagmismatch_ask = prefsGetBool("tagmism_ask", false);
   g_opt_write_weight = prefsGetBool("opt_wr_weight", false);
+  g_tiger_write_weight = prefsGetUChar("tt_wr_weight", TIGER_WEIGHT_OWN);
+  if (g_tiger_write_weight > TIGER_WEIGHT_ALL) g_tiger_write_weight = TIGER_WEIGHT_OWN;
   // Clamped rather than trusted: the value is persisted, and a firmware that
   // once knew a fourth format would otherwise leave one behind that this build
   // cannot write. TAG_FMT_ERASE is deliberately not offered here - erasing is
   // an answer to an unlink, not to a link.
   g_tagwrite_fmt   = prefsGetUChar("tagwrite_fmt", TAG_FMT_OPENSPOOL);
-  if (g_tagwrite_fmt != TAG_FMT_ACE && !TAG_FMT_IS_NDEF(g_tagwrite_fmt))
+  if (g_tagwrite_fmt != TAG_FMT_ACE && g_tagwrite_fmt != TAG_FMT_TIGERTAG &&
+      !TAG_FMT_IS_NDEF(g_tagwrite_fmt))
     g_tagwrite_fmt = TAG_FMT_OPENSPOOL;
   gh_prerelease = prefsGetBool("gh_prerelease", false);
   g_upd_autocheck = prefsGetBool("upd_check", true);

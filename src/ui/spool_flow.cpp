@@ -32,6 +32,7 @@
 #include "ui/list_row.h"
 #include "ui/num_pad.h"
 #include "ui/spool_flow_internal.h"
+#include "services/tag_tiger.h"
 #include "services/tag_write.h"
 #include "services/tag_family.h"
 #include "ui/confirm_popup.h"
@@ -1358,7 +1359,7 @@ static bool linkedCrealityTag() {
 
 static void armLinkFollowUps(int spool_id, bool is_bambu) {
   // The spool is known and an NTAG is lying on the reader, so its data could go
-  // onto the tag as well. Three things have to hold before that is worth
+  // onto the tag as well. Four things have to hold before that is worth
   // asking about:
   //
   //  - the user asked for the question at all. It used to appear after every
@@ -1371,10 +1372,12 @@ static void armLinkFollowUps(int spool_id, bool is_bambu) {
   //    than by tag type, so a tag reporting its size honestly decides for
   //    itself. A tag that reports nothing at all (0) is not ruled out - the
   //    write says what happened either way.
-  if (g_tagwrite_mode != TAGWRITE_OFF && !is_bambu && tagIsWritableNtag()) {
+  //  - it is no maker's TigerTag: linking it needed no write, and writing
+  //    would cost its signature (tag_tiger.h).
+  if (g_tagwrite_mode != TAGWRITE_OFF && !is_bambu && tagIsWritableNtag() &&
+      !tagOnReaderIsMakersTiger()) {
     const uint16_t have = tagCachedBytes();
-    const bool fits = !TAG_FMT_IS_NDEF(g_tagwrite_fmt) ||
-                      have == 0 || have >= TAGWRITE_NDEF_MIN_BYTES;
+    const bool fits = tagFormatFitsBytes(g_tagwrite_fmt, have);
     if (fits) {
       tagwrite_after_link_id  = spool_id;
       tagwrite_after_link_fmt = g_tagwrite_fmt;

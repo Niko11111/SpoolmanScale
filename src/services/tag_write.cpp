@@ -179,6 +179,7 @@ const char* tagFormatLabel(uint8_t fmt) {
     case TAG_FMT_FILAMAN:   return "FilaMan";
     case TAG_FMT_ERASE:     return "erase";
     case TAG_FMT_CREALITY:  return "Creality CFS";
+    case TAG_FMT_TIGERTAG:  return "TigerTag";
     default:                return "OpenSpool";
   }
 }
@@ -292,6 +293,15 @@ static void bareMaterial(char *m) {
   }
 }
 
+// The spool a tag this scale wrote names, 0 for any other tag: an ACE tag
+// carries it as SKU "SM<id>", a TigerTag in its message ("SpoolmanScale
+// #<id>", already parsed into spool_id). A maker's TigerTag names none.
+static int scaleSpoolOnTag(const TagInfo *ti) {
+  if (ti->sku[0] == 'S' && ti->sku[1] == 'M') return atoi(ti->sku + 2);
+  if (strcmp(ti->fmt, "TigerTag") == 0) return ti->spool_id;
+  return 0;
+}
+
 // FilaMan asks for a scan, the answer is whatever is on the reader. Nothing
 // is sent for a blank or unreadable tag: the request expires instead, which
 // the web UI reports as a timeout rather than as bad data.
@@ -313,7 +323,7 @@ static void scanTick() {
     snprintf(brand, sizeof(brand), "%s", ti->brand);
     snprintf(color, sizeof(color), "%02X%02X%02X", ti->r, ti->g, ti->b);
     tlo = ti->et_lo; thi = ti->et_hi;
-    if (ti->sku[0] == 'S' && ti->sku[1] == 'M') sm = atoi(ti->sku + 2);
+    sm = scaleSpoolOnTag(ti);
   } else if (tag_present && g_tag.material[0]) {
     // A Bambu tag. The main flow has already decoded it, and it is the one
     // kind of tag the page itself cannot read.
@@ -389,7 +399,14 @@ static bool writeSpoolRecord(int spool_id, TagFormat fmt,
   JsonObjectConst sp = doc.as<JsonObjectConst>();
 
   bool ok;
-  {
+  if (fmt == TAG_FMT_TIGERTAG) {
+    TigerTag t;
+    buildTiger(sp, spool_id, &t);
+    tagPendingArm(spool_id, (uint8_t)fmt);
+    ok = writeTiger(t);
+    if (ok) tagPendingDone(ntagPagesUid(), ntagPagesUidLen());
+    tagPendingDisarm();
+  } else {
     AceFields f;
     buildAce(sp, &f);
     tagPendingArm(spool_id, (uint8_t)fmt);
@@ -653,6 +670,12 @@ void tagWriteTick() {
   // spool the backend could not hand over is not one to bind a tag to either,
   // so that failure keeps the floor to itself.
   if (!wrote && (!pending_link || code == TW_ERR_BACKEND)) return;
+
+  // The link below files the tag under the format it holds now: read before
+  // the poll does, a blank just written as TigerTag still read as "ntag".
+  // The tag is still selected, which is what tagReadInfoNow() needs. Only
+  // for TigerTag: the other formats' path is proven on devices as it is.
+  if (wrote && pending_fmt == TAG_FMT_TIGERTAG) tagReadInfoNow();
 
   // Erase returned above, so there is no format to branch on here any more.
   char m[160];

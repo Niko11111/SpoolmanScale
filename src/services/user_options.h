@@ -189,6 +189,17 @@ extern bool g_tagmismatch_ask;
 // printer writes the same field (Nikolai, 26.11.2026).
 extern bool g_opt_write_weight;
 
+// After a weight the backend took, the remaining weight goes onto the
+// TigerTag on the reader, page 0x17 (services/tag_tiger.h). Off, only tags
+// this scale wrote for that very spool (the default), or every TigerTag a
+// maker wrote as well (Nikolai, 02.12.2026).
+enum TigerWeightMode : uint8_t {
+  TIGER_WEIGHT_OFF = 0,
+  TIGER_WEIGHT_OWN = 1,
+  TIGER_WEIGHT_ALL = 2,
+};
+extern uint8_t g_tiger_write_weight;
+
 // A TagFormat - see services/tag_write.h. OpenSpool by default: it is the
 // record the filament managers read, where ACE only ever talks to the printer.
 extern uint8_t g_tagwrite_fmt;
