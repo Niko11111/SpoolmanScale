@@ -1,9 +1,9 @@
 {
   "stable": "v0.8.3",
   "stable_sha256": "248243c60e75f4333043ca24ea01142764acc0cd4e131a1376f2c2f35724abbe",
-  "prerelease": "v0.8.3",
-  "prerelease_sha256": "248243c60e75f4333043ca24ea01142764acc0cd4e131a1376f2c2f35724abbe",
+  "prerelease": "v0.9.0-beta.1",
+  "prerelease_sha256": "ff7e8207380cdc6405cccc03d7ca3eca7cad05d0397b66e04c18c67cb29fc780",
   "url": "https://github.com/Niko11111/SpoolmanScale/releases/latest",
-  "prerelease_size": 3654080,
+  "prerelease_size": 4077504,
   "stable_size": 3654080
 }
