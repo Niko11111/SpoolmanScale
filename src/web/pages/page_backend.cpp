@@ -519,6 +519,8 @@ static String settingsJson() {
   bool first = true;
   for (size_t i = 0; i < SETTINGS_COUNT; i++) {
     const SettingDesc &s = SETTINGS[i];
+    // The backend options only: Spools & scale has a section of its own.
+    if (s.section != SEC_BACKEND) continue;
     if (!settingVisible(s)) continue;
     if (!first) j += ',';
     first = false;

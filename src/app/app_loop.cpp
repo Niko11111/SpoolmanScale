@@ -53,6 +53,7 @@
 
 #include "services/tag_link.h"
 #include "ui/ota_github.h"
+#include "ui/tare_mark.h"
 #include "ui/weight_button.h"
 #include "services/ota_state.h"
 #include "services/update_check.h"
@@ -883,6 +884,14 @@ void appLoop() {
   if (header_redraw_pending) {
     header_redraw_pending = false;
     updateHeaderStatus();
+  }
+  if (auto_weight_switched_pending) {
+    auto_weight_switched_pending = false;
+    weightButtonIdle();
+  }
+  if (tare_mark_sync_pending) {
+    tare_mark_sync_pending = false;
+    tareMarkShow(g_auto_tare);
   }
   // After the rebuild above, never before it: that one hides every overlay.
   if (show_reboot_pending) {

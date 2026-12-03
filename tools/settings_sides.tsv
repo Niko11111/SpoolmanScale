@@ -22,9 +22,9 @@ ams_src_host	web	-	web/pages/page_backend.cpp:/api/ams-source	an address is type
 ams_src_key	web	-	web/pages/page_backend.cpp:/api/ams-source	a key is typed, the scale has a numeric pad
 ams_tmr_yes	device	ui/ams_assign_screen.cpp	-	part of the AMS assignment, follows with section Spools & scale
 ams_window	device	ui/ams_assign_screen.cpp	-	part of the AMS assignment, follows with section Spools & scale
-auto_loc_popup	device	ui/scale_menu.cpp:auto_loc_popup	-	stage 2: follows in section Spools & scale
-auto_tare	device	ui/scale_menu.cpp:auto_tare	-	stage 2: follows in section Spools & scale
-auto_weight	device	ui/scale_menu.cpp:autoWeightSwitch	-	stage 2: follows in section Spools & scale
+auto_loc_popup	device	registry	-	stage 2: follows in section Spools & scale
+auto_tare	device	registry	-	stage 2: follows in section Spools & scale
+auto_weight	device	registry	-	stage 2: follows in section Spools & scale
 backend_mode	both	ui/backend_screen.cpp	web/pages/page_backend.cpp:/api/backend/mode
 backend_prof	both	ui/online_screen.cpp	web/pages/page_backend_online.cpp:/api/backend/online
 bag_weight	device	ui/bag_screen.cpp	-	stage 2: follows in section Spools & scale
@@ -38,6 +38,7 @@ ble_on	both	ui/bluetooth_screen.cpp	web/pages/page_printer.cpp:/api/ble
 bp1_for	internal	-	-	which server the second profile belongs to
 bp1_name	internal	-	-	the second profile's name, set with it
 bright	device	ui/display_screen.cpp	-	follows with section Display/Sound
+cal_reset	device	registry	-	a confirmation at the scale, no value of its own
 cal_factor	device	ui/factor_screen.cpp	-	calibrating needs a weight on the scale
 clim_f	device	ui/language_screen.cpp	-	follows with section System
 creality_l	internal	-	-	whether a Creality tag has been seen here
@@ -100,7 +101,7 @@ rst_due_at	internal	-	-	NFC reset bookkeeping
 rst_never	internal	-	-	NFC reset bookkeeping
 rst_ok	internal	-	-	NFC reset bookkeeping
 rst_recov	internal	-	-	NFC reset bookkeeping
-scale_fitted	both	ui/scale_menu.cpp:setScaleFitted	web/pages/page_config.cpp:/api/scalefitted
+scale_fitted	both	registry	web/pages/page_config.cpp:/api/scalefitted
 sd_log	internal	-	-	the log switch of an older firmware, read once to move it
 setup_resume	internal	-	-	where an interrupted first setup picks up
 sleep_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
@@ -122,6 +123,7 @@ sp_fields	device	ui/extra_fields_screen.cpp	-	a registry row without a value: op
 spool_mine	internal	-	-	which spools this scale created
 spoolman_ip	both	ui/spoolman_screen.cpp	web/pages/page_backend.cpp:/api/host
 tag2_ask	both	registry	registry
+tag_read	both	registry	web/pages/page_config.cpp:/api/creality	a row for two keys (creality_m, snapmaker_m), no key of its own
 tag_comp	device	ui/tag_companion_screen.cpp	-	follows with the Backend page
 tag_field	device	ui/tag_field_screen.cpp	-	follows with the Backend page
 tag_mv27	internal	-	-	marks a tag field move of an older firmware as done
@@ -151,7 +153,7 @@ web_config	device	ui/web_screen.cpp	-	the web gates open only at the scale, on p
 web_maint	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
 web_master	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
 web_pass	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
-whole_gram	device	ui/scale_menu.cpp:whole_gram	-	stage 2: follows in section Spools & scale
+whole_gram	device	registry	-	stage 2: follows in section Spools & scale
 wifi_pass	both	ui/wifi_pass_screen.cpp	web/pages/page_config_wifi.cpp:/api/wifi/try
 wifi_ssid	both	ui/wifi_setup_screen.cpp	web/pages/page_config_wifi.cpp:/api/wifi/try
 wk_n	internal	-	-	how many networks are remembered, kept with the list
