@@ -123,7 +123,7 @@ static String body() {
   h += F(",lv:[");     h += jsStr(T(STR_W_LOG_LVL_MIN_SUB));
   h += F(",");         h += jsStr(T(STR_W_LOG_LVL_NORM_SUB));
   h += F(",");         h += jsStr(T(STR_W_LOG_LVL_VERB_SUB));
-  h += F("]");
+  h += F("],lvoff:");  h += jsStr(T(STR_W_LOG_LVL_OFF_NOTE));
   h += F(",dl:");      h += jsStr(T(STR_W_LOG_DOWNLOAD));
   h += F(",del:");     h += jsStr(T(STR_W_LOG_DELETE));
   h += F(",ask:");     h += jsStr(T(STR_W_LOG_DELETE_ASK));
@@ -148,7 +148,11 @@ static String body() {
          // The selects show what is chosen and stored. A destination the
          // device cannot reach - no card in, or no data partition - stays in
          // the list but cannot be picked: it says the option exists.
-         "function lvlSay(l){document.getElementById('lvl-d').textContent=M.lv[l]||'';}"
+         // With the log off the scope still decides one thing: verbose lines
+         // are only produced when asked for, and the session log below takes
+         // every line whatever the destination (hardware/sd_logger.cpp).
+         "function lvlSay(l){var off=last&&last.dest===0;"
+         "document.getElementById('lvl-d').textContent=(M.lv[l]||'')+(off?' '+M.lvoff:'');}"
          "function paint(d){"
          "var dst=document.getElementById('dst');"
          "Array.prototype.forEach.call(dst.options,function(o){var v=+o.value;"

@@ -4892,6 +4892,9 @@ const char* const STRINGS[][3] = {
   { "Die Waage ist gerade beschäftigt. Bitte gleich noch einmal versuchen.",
     "The scale is busy right now. Please try again in a moment.",
     "La balance est occupée. Veuillez réessayer dans un instant." },  // STR_W_NFCRST_BUSY
+  { "Bei Aus wirkt der Umfang nur noch aufs Sitzungsprotokoll unten: Ausführlich legt dort die Zusatzzeilen ab.",
+    "With Off, the scope only affects the session log below: Verbose adds its extra lines there.",
+    "Sur Désactivé, le niveau n'agit plus que sur le journal de session ci-dessous : Détaillé y ajoute ses lignes supplémentaires." },  // STR_W_LOG_LVL_OFF_NOTE
 };
 
 StringID tagWriteResultString(uint8_t code) {
