@@ -145,8 +145,11 @@ static void roundTrip() {
   uint8_t back[80];
   tigerEncode(a, back);
   assert(memcmp(back, ESUN, 80) == 0);
-  // A message longer than the field is cut on a character boundary.
-  snprintf(a.message, sizeof(a.message), "%s", "123456789012345678901234567\xc3\xa4");
+  // A message longer than the field is cut on a character boundary: the
+  // field ends in the first byte of a two-byte character. Copied by hand,
+  // since GCC refuses a snprintf it can see truncating (-Werror).
+  memcpy(a.message, "123456789012345678901234567\xc3", TIGER_MESSAGE_BYTES);
+  a.message[TIGER_MESSAGE_BYTES] = '\0';
   tigerEncode(a, back);
   TigerTag b;
   assert(tigerDecode(back, &b));
