@@ -1,0 +1,158 @@
+# Where each stored setting can be changed: on the scale, in the browser, both,
+# or nowhere because it is state the firmware keeps for itself.
+# scripts/check_settings_sides.py (check.sh rule 16) holds src/ to this list:
+# every NVS key the firmware reads or writes by name has a row, every "both"
+# row names a file on each side that really carries it, and a row on one side
+# only says why.
+#
+# key     the NVS key, as in prefsGet*/prefsPut* or the registry's id
+# side    both | device | web | internal
+# device  the screen that changes it, path under src/[:text the file holds];
+#         "registry" for a row of services/settings_registry.cpp
+# web     the page that changes it, the same way ("-" when none)
+# why     for device, web and internal: the reason, in a few words
+#
+# A page with a tab of its own (Drying, Printer, Labels, Empty spools,
+# Backend) is a place in the browser like any other: its settings are not
+# repeated under Settings (Nikolai, 03.12.2026).
+key	side	device	web	why
+ams_mode	device	ui/ams_assign_screen.cpp	-	the bay assignment is set up at the scale, the web shows it read only
+ams_printer	internal	-	-	the printer last shown in the AMS view
+ams_src_host	web	-	web/pages/page_backend.cpp:/api/ams-source	an address is typed, the scale has a numeric pad
+ams_src_key	web	-	web/pages/page_backend.cpp:/api/ams-source	a key is typed, the scale has a numeric pad
+ams_tmr_yes	device	ui/ams_assign_screen.cpp	-	part of the AMS assignment, follows with section Spools & scale
+ams_window	device	ui/ams_assign_screen.cpp	-	part of the AMS assignment, follows with section Spools & scale
+auto_loc_popup	device	ui/scale_menu.cpp:auto_loc_popup	-	stage 2: follows in section Spools & scale
+auto_tare	device	ui/scale_menu.cpp:auto_tare	-	stage 2: follows in section Spools & scale
+auto_weight	device	ui/scale_menu.cpp:autoWeightSwitch	-	stage 2: follows in section Spools & scale
+backend_mode	both	ui/backend_screen.cpp	web/pages/page_backend.cpp:/api/backend/mode
+backend_prof	both	ui/online_screen.cpp	web/pages/page_backend_online.cpp:/api/backend/online
+bag_weight	device	ui/bag_screen.cpp	-	stage 2: follows in section Spools & scale
+bat_pct	web	-	web/pages/page_config.cpp:/api/batpercent	follows with section Display/Sound
+bb_ams_ask	both	registry	registry
+bb_dried	both	registry	registry
+bb_host	both	ui/spoolman_screen.cpp	web/pages/page_backend.cpp:/api/host
+bb_key	web	-	web/pages/page_backend.cpp:/api/bambuddy/key	a key is typed, the scale has a numeric pad
+bcat_chk	internal	-	-	when the Bambu catalogue was last compared
+ble_on	both	ui/bluetooth_screen.cpp	web/pages/page_printer.cpp:/api/ble
+bp1_for	internal	-	-	which server the second profile belongs to
+bp1_name	internal	-	-	the second profile's name, set with it
+bright	device	ui/display_screen.cpp	-	follows with section Display/Sound
+cal_factor	device	ui/factor_screen.cpp	-	calibrating needs a weight on the scale
+clim_f	device	ui/language_screen.cpp	-	follows with section System
+creality_l	internal	-	-	whether a Creality tag has been seen here
+creality_m	both	ui/tag_settings_screen.cpp	web/pages/page_config.cpp:/api/creality
+cu_write	both	registry	registry
+date_fmt	device	ui/language_screen.cpp	-	follows with section System
+dim_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
+dry_clim	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying
+dry_man_r	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying
+dry_man_y	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying
+dry_mode	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying
+dry_mult_s	web	-	web/pages/page_drying.cpp:/api/drying	part of the table per material, which needs a page
+embed_any	both	registry	registry
+fair_card	internal	-	-	the trade fair card, set from the browser for one event
+filaman_dev	internal	-	-	the device token FilaMan hands out at registration
+filaman_host	both	ui/spoolman_screen.cpp	web/pages/page_backend.cpp:/api/host
+filaman_key	web	-	web/pages/page_backend.cpp:/api/filaman/key	a key is typed, the scale has a numeric pad
+first_boot	internal	-	-	whether the first setup has run
+flm_autolink	both	registry	registry
+flm_btags	device	ui/filaman_fields_screen.cpp	-	follows with the Backend page
+flm_extid	device	ui/filaman_fields_screen.cpp	-	follows with the Backend page
+flm_fields	device	ui/filaman_fields_screen.cpp	-	a registry row without a value: opens the field screen, the web row names the scale
+flm_tagless	both	registry	registry
+flm_write	both	registry	registry
+fuel_full	internal	-	-	the battery gauge's learnt full charge
+fuel_seen	internal	-	-	whether a battery gauge has ever answered
+fw_since	internal	-	-	when the running firmware was installed
+fw_ver	internal	-	-	the firmware version seen at the last boot
+gh_prerelease	both	ui/ota_github.cpp	web/pages/page_firmware.cpp:pre=
+hw_uid_write	both	registry	registry
+ip_bar_mode	device	ui/wifi_info.cpp	-	follows with section Connection
+lang	device	ui/language_screen.cpp	-	follows with section System
+lang_set	internal	-	-	whether a language has been chosen at first setup
+lbl_fm_preset	internal	-	-	the label preset FilaMan's label server asked for last
+lbl_text	web	-	web/pages/page_label.cpp:/api/label/text	free text for the label, typed
+list_limit	web	-	web/pages/page_config.cpp:/api/listlimit	follows with section Spools & scale
+loc_limit	web	-	web/pages/page_config.cpp:/api/loclimit	follows with section Spools & scale
+log_clr_seq	internal	-	-	counts cleared logs
+log_dest	web	-	web/pages/page_logs.cpp:/api/logdest	the log is read in the browser
+log_lvl	web	-	web/pages/page_logs.cpp:/api/loglevel	the log is read in the browser
+lu_mode	device	ui/last_used_screen.cpp	-	stage 2: follows in section Spools & scale
+mdns_host	web	-	web/pages/page_config.cpp:/api/hostname	a name is typed, the scale has a numeric pad
+mdns_on	web	-	web/pages/page_config.cpp:/api/mdns	beside the name it applies to
+net_domain	web	-	web/pages/page_config.cpp:/api/hostname	part of the name
+nfc_wake_on	web	-	web/pages/page_config.cpp:/api/nfcwake	needs the reset wire checked first, follows with section Display/Sound
+off_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
+opt_wr_weight	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+osm_tag	internal	-	-	the tag field of an older firmware, read once to move it
+pn7160tune	internal	-	-	reader tuning, set from the maintenance tools
+printer_addr	both	ui/ble_devices_screen.cpp	web/pages/page_printer.cpp:/api/printer/device
+printer_ask	device	ui/printer_screen.cpp	-	follows with the Printer page
+printer_cl	both	ui/printer_offset_screen.cpp	web/pages/page_printer.cpp:/api/printer/calib
+printer_cw	both	ui/printer_offset_screen.cpp	web/pages/page_printer.cpp:/api/printer/calib
+printer_h	both	ui/printer_screen.cpp	web/pages/page_printer.cpp:/api/printer/media
+printer_model	both	ui/printer_screen.cpp	web/pages/page_printer.cpp:/api/printer/model
+printer_name	both	ui/ble_devices_screen.cpp	web/pages/page_printer.cpp:/api/printer/device
+printer_w	both	ui/printer_screen.cpp	web/pages/page_printer.cpp:/api/printer/media
+rst_boots	internal	-	-	NFC reset bookkeeping
+rst_due_at	internal	-	-	NFC reset bookkeeping
+rst_never	internal	-	-	NFC reset bookkeeping
+rst_ok	internal	-	-	NFC reset bookkeeping
+rst_recov	internal	-	-	NFC reset bookkeeping
+scale_fitted	both	ui/scale_menu.cpp:setScaleFitted	web/pages/page_config.cpp:/api/scalefitted
+sd_log	internal	-	-	the log switch of an older firmware, read once to move it
+setup_resume	internal	-	-	where an interrupted first setup picks up
+sleep_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
+sm_ams_ask	both	registry	registry
+sm_ams_loc	both	registry	registry
+snapmaker_l	internal	-	-	whether a Snapmaker tag has been seen here
+snapmaker_m	both	ui/tag_settings_screen.cpp	web/pages/page_config.cpp:/api/snapmaker
+snd_ask	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_att	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_chime	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_link	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_nfc	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_on	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_print	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_update	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_weight	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_write	device	ui/display_screen.cpp	-	follows with section Display/Sound
+sp_fields	device	ui/extra_fields_screen.cpp	-	a registry row without a value: opens the field screen, the web row names the scale
+spool_mine	internal	-	-	which spools this scale created
+spoolman_ip	both	ui/spoolman_screen.cpp	web/pages/page_backend.cpp:/api/host
+tag2_ask	both	registry	registry
+tag_comp	device	ui/tag_companion_screen.cpp	-	follows with the Backend page
+tag_field	device	ui/tag_field_screen.cpp	-	follows with the Backend page
+tag_mv27	internal	-	-	marks a tag field move of an older firmware as done
+tagmism_ask	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+tagwr_mode	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+tagwrite_ask	internal	-	-	the write switch of an older firmware, read once to move it
+tagwrite_fmt	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+tls_insec	web	-	web/pages/page_backend.cpp:/api/tls	beside the address it applies to
+tls_keep	web	-	web/pages/page_backend.cpp:/api/tlskeep	beside the address it applies to
+tt_wr_weight	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+tw_unfinished	internal	-	-	a tag write cut off by a restart
+tz	both	ui/timezone_screen.cpp	web/pages/page_config.cpp:/api/timezone
+ui_accent	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_follow	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_gain	web	-	web/pages/page_config.cpp:/api/gain	follows with section Display/Sound
+ui_theme	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_tone	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_tone_str	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_web_os	web	-	web/pages/page_theme.cpp:/api/theme/web	a setting of the browser page itself
+unk_ask	both	registry	registry
+upd_check	device	ui/ota_github.cpp	-	follows with section System
+upd_last	internal	-	-	when updates were last looked for
+upd_sha	internal	-	-	the update last found
+upd_ver	internal	-	-	the update last found
+wake_load	web	-	web/pages/page_config.cpp:/api/wakeload	follows with section Display/Sound
+web_config	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
+web_maint	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
+web_master	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
+web_pass	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
+whole_gram	device	ui/scale_menu.cpp:whole_gram	-	stage 2: follows in section Spools & scale
+wifi_pass	both	ui/wifi_pass_screen.cpp	web/pages/page_config_wifi.cpp:/api/wifi/try
+wifi_ssid	both	ui/wifi_setup_screen.cpp	web/pages/page_config_wifi.cpp:/api/wifi/try
+wk_n	internal	-	-	how many networks are remembered, kept with the list
+zero_offset	device	ui/factor_screen.cpp	-	set while calibrating

@@ -245,6 +245,19 @@ if [ -n "$hits" ]; then bad "tag_scan_internal.h included outside the scan files
 hits=$(grep -rlE 'esp_partition_(write|write_raw|erase_range)\b' src | grep -vE '^src/(hardware/flash_log|bambu/bambu_catalog|services/tag_family|services/filament_db_store|services/climate_days)\.cpp$' || true)
 if [ -n "$hits" ]; then bad "raw flash written outside the regions of services/data_layout.h:"; echo "$hits" | sed 's/^/        /'; else ok "raw flash written only by the owners in services/data_layout.h"; fi
 
+# 16. Every stored setting is classified in tools/settings_sides.tsv: on the
+#     scale, in the browser, both, or internal state, with a reason when it is
+#     one side only. A setting added on one side has to say where the other is
+#     or why there is none, and the places named have to exist. The scanner is
+#     tested first, like rule 11's.
+if ! python3 scripts/check_settings_sides.py --selftest >/dev/null 2>&1; then
+  bad "settings sides: the scanner's selftest fails (python3 scripts/check_settings_sides.py --selftest)"
+elif out=$(python3 scripts/check_settings_sides.py 2>&1); then
+  ok "settings classified: $(echo "$out" | tail -1)"
+else
+  bad "settings sides, see tools/settings_sides.tsv:"; echo "$out" | sed 's/^/        /'
+fi
+
 echo
 if [ "$fail" -ne 0 ]; then echo "check.sh: FAILED"; exit 1; fi
 if [ "$warn" -ne 0 ]; then echo "check.sh: passed with warnings"; else echo "check.sh: all checks passed"; fi
