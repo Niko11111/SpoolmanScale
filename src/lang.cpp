@@ -4891,6 +4891,8 @@ const char* const STRINGS[][3] = {
     "This TigerTag carries the maker's signature of authenticity. Overwriting or "
     "erasing removes it for good. Linking works without writing.",
     "Ce TigerTag porte la signature d'authenticité du fabricant. L'écraser ou l'effacer la supprime définitivement. On peut le lier sans écrire." },  // STR_TT_MAKER_HINT
+  { "Tags auf der Spule aktuell halten", "Keep the spool's tags up to date",
+    "Garder les tags de la bobine à jour" },  // STR_TW_SECT_KEEP
 };
 
 StringID tagWriteResultString(uint8_t code) {

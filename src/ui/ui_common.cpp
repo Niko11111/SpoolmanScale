@@ -533,6 +533,24 @@ lv_obj_t* buildOptionList(lv_obj_t *parent) {
   return list;
 }
 
+// The list's width inside its side padding, and the extra air above a heading
+// on top of the list's own row gap, so it reads as the start of a group.
+#define LIST_SECTION_W       456
+#define LIST_SECTION_PAD_TOP 10
+#define LIST_SECTION_PAD_LEFT 4
+
+lv_obj_t* addListSection(lv_obj_t* list, int text_id) {
+  lv_obj_t* lbl = lv_label_create(list);
+  lv_obj_set_width(lbl, LIST_SECTION_W);
+  lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
+  lv_label_set_text(lbl, T(text_id));
+  lv_obj_set_style_text_font(lbl, UI_FONT_SMALL, 0);
+  lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_INK_SOFT), 0);
+  lv_obj_set_style_pad_top(lbl, LIST_SECTION_PAD_TOP, 0);
+  lv_obj_set_style_pad_left(lbl, LIST_SECTION_PAD_LEFT, 0);
+  return lbl;
+}
+
 // Asks for the options screen of whichever backend is active to be rebuilt.
 // Through the pending flag rather than by deleting here: this runs inside the
 // callback of a button on the very screen that would be deleted, and the flag

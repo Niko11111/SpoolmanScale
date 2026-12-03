@@ -2237,6 +2237,7 @@ enum StringID {
   STR_TT_TYPE_OTHER,
   STR_TT_MAKER_TITLE,
   STR_TT_MAKER_HINT,
+  STR_TW_SECT_KEEP,          // Write tags: heading over the two remaining-weight rows
   STR_COUNT
 };
 

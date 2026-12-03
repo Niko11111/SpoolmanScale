@@ -8,6 +8,7 @@
 
 #include "app/app_state.h"
 #include "hardware/sd_logger.h"
+#include "services/drying_sync.h"
 #include "services/material_family.h"
 #include "services/tag_tiger.h"
 #include "services/tag_write_internal.h"
@@ -118,11 +119,20 @@ static void rawJson(const TigerTag& t, const TagInfo& ti, char* raw, size_t raw_
 }
 
 // The 80 data bytes as hex, for the log: the reference a decoder can be
-// checked against once a real maker's tag has been on the reader.
+// checked against once a real maker's tag has been on the reader. In two
+// lines of ten pages, since the session log keeps 160 characters a line and
+// would cut page 0x17, the remaining weight, off one line of all twenty.
+#define TIGER_LOG_PAGES_PER_LINE 10
 static void logPages(const uint8_t data[TIGER_DATA_BYTES]) {
-  char hex[2 * TIGER_DATA_BYTES + 1];
-  for (size_t i = 0; i < TIGER_DATA_BYTES; i++) snprintf(hex + 2 * i, 3, "%02X", data[i]);
-  logSDf("Tag: tiger pages %s", hex);
+  constexpr size_t LINE_BYTES = TIGER_LOG_PAGES_PER_LINE * NTAG_BYTES_PER_PAGE;
+  static_assert(TIGER_DATA_PAGES % TIGER_LOG_PAGES_PER_LINE == 0, "whole lines");
+  for (uint8_t first = 0; first < TIGER_DATA_PAGES; first += TIGER_LOG_PAGES_PER_LINE) {
+    char hex[2 * LINE_BYTES + 1];
+    const uint8_t* line = data + first * NTAG_BYTES_PER_PAGE;
+    for (size_t i = 0; i < LINE_BYTES; i++) snprintf(hex + 2 * i, 3, "%02X", line[i]);
+    logSDf("Tag: tiger pages %02X-%02X %s", TIGER_FIRST_PAGE + first,
+           TIGER_FIRST_PAGE + first + TIGER_LOG_PAGES_PER_LINE - 1, hex);
+  }
 }
 
 bool tagw::describeTiger(char* out, size_t out_len, TagInfo* ti, char* raw, size_t raw_len) {
@@ -138,6 +148,10 @@ bool tagw::describeTiger(char* out, size_t out_len, TagInfo* ti, char* raw, size
            t.kind == TIGER_PLUS ? "TigerTag+" : "TigerTag", info.brand, info.material,
            info.r, info.g, info.b, (unsigned)info.weight_g);
   logPages(data);
+  // The record line the read logs is cut before its last fields; these are
+  // the ones a test looks for.
+  logSDf("Tag: tiger available %lu, dry %u/%u, stamp %lu, message '%s'",
+         (unsigned long)t.available, t.dry_c, t.dry_h, (unsigned long)t.stamp, t.message);
   s_last = t;
   // The tag the poll has selected, which is the one these pages came from.
   snprintf(s_last_uid, sizeof(s_last_uid), "%s", g_tag.uid_str);
@@ -185,6 +199,13 @@ void tagw::buildTiger(JsonObjectConst sp, int spool_id, TigerTag* t) {
   t->nozzle_min = f.et_lo;  t->nozzle_max = f.et_hi;
   t->bed_min = (uint8_t)(f.bed_lo > 255 ? 255 : f.bed_lo);
   t->bed_max = (uint8_t)(f.bed_hi > 255 ? 255 : f.bed_hi);
+  // The drying the backend holds; none leaves 0, which the spec reads as
+  // not known.
+  int dry_c = 0, dry_h = 0;
+  if (dryingParse(dryingTextOf(sp), &dry_c, &dry_h)) {
+    t->dry_c = (uint8_t)(dry_c > UINT8_MAX ? UINT8_MAX : dry_c);
+    t->dry_h = (uint8_t)(dry_h > UINT8_MAX ? UINT8_MAX : dry_h);
+  }
   // The spool's own registration day with its id, not the time of the
   // write: stable across a rewrite and the same on a second tag of the spool,
   // as the spec wants of twins. 0 when the backend names none.

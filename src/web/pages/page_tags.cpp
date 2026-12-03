@@ -89,9 +89,9 @@ static String body() {
          // either is saved and shown in the other. OpenSpool until it is read.
          "<select id='tg-fmt' onchange='loadPreview()' style='flex:0 0 auto'>"
          "<option value='1' selected>OpenSpool</option>"
-         "<option value='3'>FilaMan</option>"
          "<option value='5'>TigerTag</option>"
          "<option value='0'>Anycubic ACE</option>"
+         "<option value='3'>FilaMan</option>"
          "</select></div></div>"
          "<label class='check' style='margin-top:14px'><span class='switch'>"
          "<input id='tg-link' type='checkbox' checked><i></i></span>");

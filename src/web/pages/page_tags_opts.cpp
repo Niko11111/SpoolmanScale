@@ -52,24 +52,30 @@ void tagOptsCard(String& h) {
   h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_TAGOPTS);
   h += F("</h2>");
+  // The device's order: when to write, the format, the mismatch question,
+  // then the rows that keep a spool's tag up to date under their heading.
   selectBegin(h, "to-ask", STR_W_TAGOPT_ASK, true);
   selectOption(h, TAGWRITE_OFF, T(STR_TW_MODE_OFF));
   selectOption(h, TAGWRITE_ASK, T(STR_TW_MODE_ASK));
   selectOption(h, TAGWRITE_ALWAYS, T(STR_TW_MODE_ALWAYS));
   selectEnd(h);
+  selectBegin(h, "to-fmt", STR_W_TAGOPT_FMT, false);
+  // The device's order (tag_settings_screen.cpp), FilaMan last.
+  for (uint8_t f : { TAG_FMT_OPENSPOOL, TAG_FMT_TIGERTAG, TAG_FMT_ACE, TAG_FMT_FILAMAN })
+    selectOption(h, f, tagFormatLabel(f));
+  selectEnd(h);
   switchRow(h, "to-mism", STR_W_TAGOPT_MISM);
-  // Only where a PN7160 can read an OpenPrintTag at all; the script below
-  // leaves the field out of a save when the switch is not on the page.
-  if (nfcChip() == NFC_CHIP_PN7160) switchRow(h, "to-optw", STR_W_TAGOPT_OPTW);
+  h += F("<h3 style='margin:22px 0 0;font-size:13px;font-weight:600;color:var(--ink-soft)'>");
+  h += T(STR_TW_SECT_KEEP);
+  h += F("</h3>");
   selectBegin(h, "to-ttw", STR_W_TAGOPT_TTW, false);
   selectOption(h, TIGER_WEIGHT_OFF, T(STR_TW_MODE_OFF));
   selectOption(h, TIGER_WEIGHT_OWN, T(STR_TTW_OWN));
   selectOption(h, TIGER_WEIGHT_ALL, T(STR_TTW_ALL));
   selectEnd(h);
-  selectBegin(h, "to-fmt", STR_W_TAGOPT_FMT, false);
-  for (uint8_t f : { TAG_FMT_OPENSPOOL, TAG_FMT_FILAMAN, TAG_FMT_TIGERTAG, TAG_FMT_ACE })
-    selectOption(h, f, tagFormatLabel(f));
-  selectEnd(h);
+  // Only where a PN7160 can read an OpenPrintTag at all; the script below
+  // leaves the field out of a save when the switch is not on the page.
+  if (nfcChip() == NFC_CHIP_PN7160) switchRow(h, "to-optw", STR_W_TAGOPT_OPTW);
   // No save button: each control writes when it is changed, the way the
   // switches on the config page do. A settings card that looks saved but is
   // not is the failure this avoids.

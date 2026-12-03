@@ -21,12 +21,14 @@
 
 // ---- Names of the values -------------------------------------------------
 
-// The write formats in the order the picker lists them: OpenSpool first, what
-// the filament managers read; TigerTag for its own apps and printers; ACE
-// last, it only ever talks to the printer.
-static const uint8_t FMT_ORDER[] = { TAG_FMT_OPENSPOOL, TAG_FMT_FILAMAN, TAG_FMT_TIGERTAG, TAG_FMT_ACE };
-static const StringID FMT_NAME[] = { STR_TW_FMT_OPENSPOOL, STR_TW_FMT_FILAMAN, STR_TW_FMT_TIGERTAG, STR_TW_FMT_ACE };
-static const StringID FMT_SUB[]  = { STR_TWF_OPENSPOOL_SUB, STR_TWF_FILAMAN_SUB, STR_TWF_TIGERTAG_SUB, STR_TWF_ACE_SUB };
+// The write formats in the order the picker lists them, the most used first
+// (Nikolai, 03.12.2026): OpenSpool, what the filament managers read; TigerTag
+// for its own apps and printers; ACE, which only ever talks to the printer;
+// FilaMan last, OpenSpool under FilaMan's name. The web page lists them
+// in the same order (page_tags_opts.cpp, page_tags.cpp).
+static const uint8_t FMT_ORDER[] = { TAG_FMT_OPENSPOOL, TAG_FMT_TIGERTAG, TAG_FMT_ACE, TAG_FMT_FILAMAN };
+static const StringID FMT_NAME[] = { STR_TW_FMT_OPENSPOOL, STR_TW_FMT_TIGERTAG, STR_TW_FMT_ACE, STR_TW_FMT_FILAMAN };
+static const StringID FMT_SUB[]  = { STR_TWF_OPENSPOOL_SUB, STR_TWF_TIGERTAG_SUB, STR_TWF_ACE_SUB, STR_TWF_FILAMAN_SUB };
 static constexpr uint8_t FMT_COUNT = sizeof(FMT_ORDER);
 static_assert(sizeof(FMT_NAME) / sizeof(FMT_NAME[0]) == FMT_COUNT &&
               sizeof(FMT_SUB) / sizeof(FMT_SUB[0]) == FMT_COUNT, "one name and line per format");
@@ -143,6 +145,9 @@ void buildTagWriteScreen() {
   addValueRow(list, LV_SYMBOL_SD_CARD, { STR_TW_OPT_FMT, STR_TW_OPT_FMT_INFO,
                                          formatName(g_tagwrite_fmt), false, TAGPICK_FORMAT });
   addWriteSwitches(list);
+  // The rows below act on the tag already on a spool, whatever format the
+  // scale writes: a maker's TigerTag, an OpenPrintTag (Nikolai, 03.12.2026).
+  addListSection(list, STR_TW_SECT_KEEP);
   addValueRow(list, LV_SYMBOL_UPLOAD, { STR_TTW_ROW, STR_TTW_INFO, nameOf(TIGER_NAME, g_tiger_write_weight),
                                         g_tiger_write_weight != TIGER_WEIGHT_OFF, TAGPICK_TIGER_WEIGHT });
   // Only where a PN7160 can read an OpenPrintTag at all.

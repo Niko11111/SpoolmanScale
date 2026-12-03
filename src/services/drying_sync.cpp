@@ -34,6 +34,11 @@ static bool dryingFieldHasText(const char* text) {
   return false;
 }
 
+const char* dryingTextOf(JsonObjectConst spool) {
+  const char* text = spool["filament"]["extra"]["drying"] | (const char*)nullptr;
+  return text ? text : (spool["extra"]["drying"] | "");
+}
+
 void dryingSyncNote(JsonObjectConst spool) {
   // A Bambu tag that said something about drying. The tray UUID is cleared
   // whenever another kind of tag is read, the drying values are not, so it
@@ -55,8 +60,7 @@ void dryingSyncNote(JsonObjectConst spool) {
   // Only an empty field is filled. A value already there stays, also one
   // that differs from the tag or that the scale cannot read: somebody may
   // have put their own drying in.
-  const char* have = spool["filament"]["extra"]["drying"] | (const char*)nullptr;
-  if (!have) have = spool["extra"]["drying"] | "";
+  const char* have = dryingTextOf(spool);
   const bool has_text = dryingFieldHasText(have);
   JsonObjectConst native = spool["filament"][DRYING_NATIVE_KEY];
   if (has_text && native.isNull()) return;

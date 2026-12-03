@@ -216,12 +216,8 @@ static bool fetchDates(const char* base_url, int id, LabelExtras* out) {
   // The colour's name, a field of the scale's own that the BamBuddy and
   // FilaMan mappings fill; Spoolman keeps none.
   colorNameClean(f["x_color_name"] | "", e.color_name, sizeof(e.color_name));
-  // The drying: on the filament in Spoolman and FilaMan, on the spool in
-  // BamBuddy's own inventory, one text field either way.
-  const char* dry = f["extra"]["drying"] | (const char*)nullptr;
-  if (!dry) dry = doc["extra"]["drying"] | "";
   int dry_c = 0, dry_h = 0;
-  if (dryingParse(dry, &dry_c, &dry_h)) {
+  if (dryingParse(dryingTextOf(doc.as<JsonObjectConst>()), &dry_c, &dry_h)) {
     e.dry_c = (int16_t)dry_c;
     e.dry_h = (int16_t)dry_h;
   }

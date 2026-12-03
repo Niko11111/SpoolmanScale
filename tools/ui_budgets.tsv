@@ -573,3 +573,4 @@ STR_TRM_ON_SUB	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
 STR_TR_SUMMARY_SAME	12	320	NEVER	src/ui/scale_menu.cpp makeListBtn sub, text_w 320
 STR_TAGS_READ_TITLE	16	290	NEVER	src/ui/scale_menu.cpp row title
 STR_TAGS_READ_TITLE	18	300	NEVER	src/ui/tag_settings_screen.cpp header title with help
+STR_TW_SECT_KEEP	14	452	NEVER	src/ui/ui_common.cpp addListSection, list width less its padding
