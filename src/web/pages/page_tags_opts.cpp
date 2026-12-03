@@ -1,4 +1,4 @@
-// The settings page's tag options card: what the scale does on its own after
+// The settings page's tag write options: what the scale does on its own after
 // a link (ask, write, the format), the mismatch question and the remaining
 // weight rows, with its script and its two routes. The same settings as
 // Spools & scale > Write tags on the device. It sat on the tag page once, but
@@ -63,12 +63,10 @@ static void hintLine(String& h, int hint) {
   h += F("</span>");
 }
 
-void tagOptsCard(String& h) {
+void tagOptsBody(String& h) {
   // What the scale does on its own after a link. Same settings as Spools &
-  // scale > Write tags on the device.
-  h += F("<div class='card wide'><h2>");
-  h += T(STR_TW_OPT_ASK);
-  h += F("</h2>");
+  // scale > Write tags on the device; the row that folds this open carries
+  // the title (page_config_scale.cpp).
   // The device's order: when to write, the format, the mismatch question,
   // then the rows that keep a spool's tag up to date under their heading.
   // Captions are the device's own ids, so the two cannot drift apart again.
@@ -101,7 +99,7 @@ void tagOptsCard(String& h) {
          "<span class='msg' id='to-s'></span></div>"
          "<p class='note' style='margin-top:10px'>");
   h += T(STR_W_TAGOPT_NOTE);
-  h += F("</p></div>");
+  h += F("</p>");
 }
 
 void tagOptsScript(String& h) {

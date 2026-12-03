@@ -3,6 +3,9 @@
 #include <stdint.h>
 
 void saveCalFactor(float factor);
+// The bag is entered in whole grams below this, on the device's pad and in
+// the browser alike: every row that shows the bag rounds to whole grams.
+#define BAG_MAX_G 1000.0f
 void saveBagWeight(float weight);
 // Every new zero writes one log line with `source` (plain ASCII, e.g. "TARE
 // button") and the grams it takes away, so a zero that holds a spool can be

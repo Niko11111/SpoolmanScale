@@ -2225,6 +2225,11 @@ enum StringID {
   STR_TT_MAKER_TITLE,
   STR_TT_MAKER_HINT,
   STR_TW_SECT_KEEP,          // Write tags: heading over the two remaining-weight rows
+  STR_W_SEC_CONN_SUB,        // Web settings: what the section Connection holds
+  STR_W_SEC_SCALE_SUB,       // Web settings: what the section Spools & scale holds
+  STR_W_SEC_DISPLAY_SUB,     // Web settings: what the section Display/Sound holds
+  STR_W_SEC_SYSTEM_SUB,      // Web settings: what the section System holds
+  STR_W_C_WAKE,              // Web settings: card title over the two wake switches
   STR_COUNT
 };
 

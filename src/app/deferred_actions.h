@@ -38,6 +38,9 @@ extern bool header_redraw_pending;
 // follows auto-tare. Both are screen objects, so the loop does it.
 extern bool auto_weight_switched_pending;
 extern bool tare_mark_sync_pending;
+// The last used mode changed in the browser: the main screen's caption
+// ("Last used" or "Last weighed") follows from the loop.
+extern bool lu_caption_pending;
 extern bool show_lastused_pending;
 extern bool show_backend_pending;
 extern bool show_online_pending;

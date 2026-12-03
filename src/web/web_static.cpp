@@ -197,6 +197,32 @@ static const char APP_CSS[] PROGMEM =
       "details.card>summary::after{content:'';width:7px;height:7px;margin:-4px 4px 0 0;"
       "border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(45deg)}"
       "details.card[open]>summary::after{transform:rotate(-135deg);margin-top:4px}"
+      // The settings page's sections, named like the device's tiles: folded,
+      // one open at a time, the handle the whole row with name and contents.
+      ".secs{display:flex;flex-direction:column;gap:12px}"
+      "details.sec{background:var(--surface);border:1px solid var(--line-soft);border-radius:14px}"
+      "details.sec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;"
+      "justify-content:space-between;gap:16px;padding:16px 20px}"
+      "details.sec>summary::-webkit-details-marker{display:none}"
+      "details.sec>summary>span{display:flex;flex-direction:column;gap:3px;min-width:0}"
+      "details.sec>summary b{font-size:16px;font-weight:600;color:var(--ink)}"
+      "details.sec>summary small{font-size:12.5px;color:var(--ink-soft)}"
+      "details.sec[open]>summary{border-bottom:1px solid var(--line-soft)}"
+      "details.sec>.grid{padding:16px}"
+      // A settings row whose device screen folds open under it here.
+      "details.fold>summary{list-style:none;cursor:pointer}"
+      "details.fold>summary::-webkit-details-marker{display:none}"
+      ":is(details.sec,details.fold)>summary::after{content:'';flex:0 0 auto;width:7px;height:7px;"
+      "margin:-4px 4px 0 0;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);"
+      "transform:rotate(45deg)}"
+      "details.fold>summary::after{margin-top:6px}"
+      ":is(details.sec,details.fold)[open]>summary::after{transform:rotate(-135deg);margin-top:4px}"
+      // The handle is the first child of its <details>, not of the card, so
+      // .orow:first-child must not take its top padding.
+      "details.fold>summary.orow{padding-top:12px}"
+      "details.fold[open]>summary{border-bottom:0}"
+      ".foldb{margin:0 0 8px 4px;padding:2px 0 14px 16px;border-left:2px solid var(--line);"
+      "border-bottom:1px solid var(--line-soft)}"
       // A list's tail that folds away under one quiet line.
       "details.more>summary{cursor:pointer;color:var(--ink-soft);padding:8px 0}"
       // Numbered steps, the number in a round badge instead of a list marker.
@@ -448,6 +474,10 @@ static const char APP_CSS[] PROGMEM =
       // A row the device owns. Says so instead of showing a control that
       // cannot work here.
       ".od{font-size:12px;color:var(--ink-3);white-space:nowrap}"
+      // On a phone a row with a select or a number field gives the control a
+      // line of its own under the name; a switch stays beside it.
+      "@media(max-width:500px){.orow.w{flex-wrap:wrap}.orow.w .ov{width:100%;justify-content:flex-end}"
+      ".orow.w select{flex:1;min-width:0}}"
       // Which backend. Three segments side by side, the same shape the device
       // shows them in - and the active one is disabled rather than merely
       // highlighted, because there is nothing to switch to there.

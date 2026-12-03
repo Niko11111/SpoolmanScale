@@ -15,6 +15,7 @@ bool show_reboot_pending = false;
 bool live_zone_rebuild_pending = false;
 bool auto_weight_switched_pending = false;
 bool tare_mark_sync_pending = false;
+bool lu_caption_pending = false;
 bool header_redraw_pending = false;
 bool show_lastused_pending = false;
 bool show_backend_pending = false;

@@ -4859,6 +4859,15 @@ const char* const STRINGS[][3] = {
     "Ce TigerTag porte la signature d'authenticité du fabricant. L'écraser ou l'effacer la supprime définitivement. On peut le lier sans écrire." },  // STR_TT_MAKER_HINT
   { "Tags auf der Spule aktuell halten", "Keep the spool's tags up to date",
     "Garder les tags de la bobine à jour" },  // STR_TW_SECT_KEEP
+  { "WLAN | Gerätename", "WiFi | Device name",
+    "WiFi | Nom de l'appareil" },  // STR_W_SEC_CONN_SUB
+  { "Tags | Waage | Listen", "Tags | Scale | Lists",
+    "Tags | Balance | Listes" },  // STR_W_SEC_SCALE_SUB
+  { "Aufwachen | Anzeige | Theme", "Waking | Display | Theme",
+    "Réveil | Affichage | Thème" },  // STR_W_SEC_DISPLAY_SUB
+  { "Zeitzone", "Time zone",
+    "Fuseau horaire" },  // STR_W_SEC_SYSTEM_SUB
+  { "Aufwachen",                         "Waking",                           "Réveil" },  // STR_W_C_WAKE
 };
 
 StringID tagWriteResultString(uint8_t code) {

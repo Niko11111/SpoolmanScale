@@ -893,6 +893,10 @@ void appLoop() {
     tare_mark_sync_pending = false;
     tareMarkShow(g_auto_tare);
   }
+  if (lu_caption_pending) {
+    lu_caption_pending = false;
+    updateLastUsedCapLabel();
+  }
   // After the rebuild above, never before it: that one hides every overlay.
   if (show_reboot_pending) {
     show_reboot_pending = false;

@@ -22,12 +22,12 @@ ams_src_host	web	-	web/pages/page_backend.cpp:/api/ams-source	an address is type
 ams_src_key	web	-	web/pages/page_backend.cpp:/api/ams-source	a key is typed, the scale has a numeric pad
 ams_tmr_yes	device	ui/ams_assign_screen.cpp	-	part of the AMS assignment, follows with section Spools & scale
 ams_window	device	ui/ams_assign_screen.cpp	-	part of the AMS assignment, follows with section Spools & scale
-auto_loc_popup	device	registry	-	stage 2: follows in section Spools & scale
-auto_tare	device	registry	-	stage 2: follows in section Spools & scale
-auto_weight	device	registry	-	stage 2: follows in section Spools & scale
+auto_loc_popup	both	registry	registry
+auto_tare	both	registry	registry
+auto_weight	both	registry	registry
 backend_mode	both	ui/backend_screen.cpp	web/pages/page_backend.cpp:/api/backend/mode
 backend_prof	both	ui/online_screen.cpp	web/pages/page_backend_online.cpp:/api/backend/online
-bag_weight	device	ui/bag_screen.cpp	-	stage 2: follows in section Spools & scale
+bag_weight	both	ui/bag_screen.cpp	web/pages/page_config_scale.cpp:/api/bag
 bat_pct	web	-	web/pages/page_config.cpp:/api/batpercent	follows with section Display/Sound
 bb_ams_ask	both	registry	registry
 bb_dried	both	registry	registry
@@ -79,7 +79,7 @@ loc_limit	web	-	web/pages/page_config.cpp:/api/loclimit	follows with section Spo
 log_clr_seq	internal	-	-	counts cleared logs
 log_dest	web	-	web/pages/page_logs.cpp:/api/logdest	the log is read in the browser
 log_lvl	web	-	web/pages/page_logs.cpp:/api/loglevel	the log is read in the browser
-lu_mode	device	ui/last_used_screen.cpp	-	stage 2: follows in section Spools & scale
+lu_mode	both	ui/last_used_screen.cpp	web/pages/page_config_scale.cpp:/api/lumode
 mdns_host	web	-	web/pages/page_config.cpp:/api/hostname	a name is typed, the scale has a numeric pad
 mdns_on	web	-	web/pages/page_config.cpp:/api/mdns	beside the name it applies to
 net_domain	web	-	web/pages/page_config.cpp:/api/hostname	part of the name
@@ -153,7 +153,7 @@ web_config	device	ui/web_screen.cpp	-	the web gates open only at the scale, on p
 web_maint	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
 web_master	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
 web_pass	device	ui/web_screen.cpp	-	the web gates open only at the scale, on purpose
-whole_gram	device	registry	-	stage 2: follows in section Spools & scale
+whole_gram	both	registry	registry
 wifi_pass	both	ui/wifi_pass_screen.cpp	web/pages/page_config_wifi.cpp:/api/wifi/try
 wifi_ssid	both	ui/wifi_setup_screen.cpp	web/pages/page_config_wifi.cpp:/api/wifi/try
 wk_n	internal	-	-	how many networks are remembered, kept with the list

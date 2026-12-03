@@ -16,7 +16,6 @@
 
 // Whole grams up to 999: every row that shows the bag rounds to them.
 #define BAG_INPUT_MAX_CHARS  3
-#define BAG_MAX_G         1000.0f
 
 static void backToScaleMenu() {
   hideAllOverlays();
