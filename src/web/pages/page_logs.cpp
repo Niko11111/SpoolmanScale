@@ -44,9 +44,11 @@ static void ringOutLine(const char *line, void *ctx) {
 // (.orow.w). The options follow; selectRowEnd() closes the row. With sub_id
 // the row gets a line under its caption that the script fills.
 static void selectRowStart(String &h, const char *id, int caption, const char *sub_id = nullptr) {
-  h += F("<div class='orow w'><div class='ol'><span class='on'>");
+  h += F("<div class='orow w'><div class='ol'><label class='on' for='");
+  h += id;
+  h += F("'>");
   h += T(caption);
-  h += F("</span>");
+  h += F("</label>");
   if (sub_id) {
     h += F("<span class='os' id='");
     h += sub_id;
@@ -143,7 +145,7 @@ static String body() {
          "function say(t){document.getElementById('lg').innerHTML="
          "'<div class=\"note\">'+t+'</div>';}"
          "var flt='all',last=null;"
-         // The selects show where the lines really go. A destination the
+         // The selects show what is chosen and stored. A destination the
          // device cannot reach - no card in, or no data partition - stays in
          // the list but cannot be picked: it says the option exists.
          "function lvlSay(l){document.getElementById('lvl-d').textContent=M.lv[l]||'';}"

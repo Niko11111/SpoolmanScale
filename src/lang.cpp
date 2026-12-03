@@ -4885,6 +4885,13 @@ const char* const STRINGS[][3] = {
   { "Dazu Einzelschritte und Speicherstände, rund vier von fünf Zeilen. Nur, wenn danach gefragt wird: füllt den Speicher schnell.",
     "Adds single steps and memory readings, about four lines in five. Only when asked for: it fills the storage fast.",
     "Ajoute les étapes détaillées et l'état de la mémoire, environ quatre lignes sur cinq. Seulement sur demande : remplit vite le stockage." },  // STR_W_LOG_LVL_VERB_SUB
+  { "Leser antwortet nicht", "Reader not answering", "Lecteur sans réponse" },  // STR_NFCRST_NOREADER_TITLE
+  { "Der Leser hat nach dem Test nicht geantwortet. Das sagt nichts über den Reset-Draht: Prüfe Kabel und Stecker und versuche es noch einmal. Der bisherige Befund bleibt.",
+    "The reader did not answer after the check. That says nothing about the reset wire: check the cable and the connector and try again. The earlier verdict stays.",
+    "Le lecteur n'a pas répondu après le test. Cela ne dit rien du fil de réinitialisation : vérifiez le câble et le connecteur, puis réessayez. Le résultat précédent est conservé." },  // STR_NFCRST_NOREADER_TEXT
+  { "Die Waage ist gerade beschäftigt. Bitte gleich noch einmal versuchen.",
+    "The scale is busy right now. Please try again in a moment.",
+    "La balance est occupée. Veuillez réessayer dans un instant." },  // STR_W_NFCRST_BUSY
 };
 
 StringID tagWriteResultString(uint8_t code) {

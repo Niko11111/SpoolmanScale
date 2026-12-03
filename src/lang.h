@@ -2237,6 +2237,9 @@ enum StringID {
   STR_W_LOG_LVL_MIN_SUB,     // Web logs: what the scope Minimal holds
   STR_W_LOG_LVL_NORM_SUB,    // Web logs: what the scope Normal holds
   STR_W_LOG_LVL_VERB_SUB,    // Web logs: what the scope Verbose adds
+  STR_NFCRST_NOREADER_TITLE, // NFC reset check: the reader did not come back
+  STR_NFCRST_NOREADER_TEXT,
+  STR_W_NFCRST_BUSY,         // Web settings: the scale is busy, the check waits
   STR_COUNT
 };
 

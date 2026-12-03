@@ -1164,10 +1164,14 @@ void appLoop() {
     // Runs here rather than in the button's own callback: the probe holds a
     // line low and talks to the reader over I2C, and that bus belongs to this
     // task.
-    const bool works = nfcResetSelfTest();
-    showInfoPopup(works ? STR_NFCRST_OK_TITLE  : STR_NFCRST_FAIL_TITLE,
-                  works ? STR_NFCRST_OK_TEXT   : STR_NFCRST_FAIL_TEXT,
-                  works ? INFO_DONE : INFO_WARN);
+    // The web page asks for the same probe; it waits for the count to move
+    // and reads the outcome, the device shows it here.
+    switch (nfcResetSelfTest()) {
+      case NFC_RESET_WORKS:     showInfoPopup(STR_NFCRST_OK_TITLE, STR_NFCRST_OK_TEXT, INFO_DONE); break;
+      case NFC_RESET_NO_EFFECT: showInfoPopup(STR_NFCRST_FAIL_TITLE, STR_NFCRST_FAIL_TEXT, INFO_WARN); break;
+      case NFC_RESET_NO_READER: showInfoPopup(STR_NFCRST_NOREADER_TITLE, STR_NFCRST_NOREADER_TEXT, INFO_WARN); break;
+      case NFC_RESET_SKIPPED:   showInfoPopup(STR_NFCRST_ROW, STR_W_NFCRST_PN7160, INFO_WARN); break;
+    }
   }
 
   if (show_ota_pending) {

@@ -10,11 +10,15 @@
 
 #include <Arduino.h>
 #include <WebServer.h>
+#include <string.h>
 
 #include "app/deferred_actions.h"
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
+#include "services/nfc_measure.h"
 #include "services/nfc_reset.h"
+#include "services/tag_write.h"
+#include "ui/info_popup.h"
 #include "web/web_access.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro, see page_tags.cpp.
@@ -49,15 +53,25 @@ void nfcResetCard(String& h) {
   h += F("</button></div>");
 }
 
+// A verdict as "Title. Text", the way the device's popup says it.
+static void jsVerdict(String& h, int title, int text) {
+  h += jsStr((String(T(title)) + ". " + T(text)).c_str());
+}
+
 // doRestart() comes from webShellRestartUi(), which the settings page brings.
-// The verdict takes effect on the next start, hence the restart button after
-// a line that works.
+// The verdict takes effect on the next start, hence the restart button when a
+// line works that was not verified before. The texts are indexed by
+// NfcResetOutcome (services/nfc_reset.h).
 void nfcResetScript(String& h) {
-  h += F("<script>(function(){const NR={ok:");
-  h += jsStr((String(T(STR_NFCRST_OK_TITLE)) + ". " + T(STR_NFCRST_OK_TEXT)).c_str());
-  h += F(",fail:");
-  h += jsStr((String(T(STR_NFCRST_FAIL_TITLE)) + ". " + T(STR_NFCRST_FAIL_TEXT)).c_str());
-  h += F(",done:");
+  h += F("<script>(function(){const NR={res:[");
+  jsVerdict(h, STR_NFCRST_OK_TITLE, STR_NFCRST_OK_TEXT);
+  h += F(",");
+  jsVerdict(h, STR_NFCRST_FAIL_TITLE, STR_NFCRST_FAIL_TEXT);
+  h += F(",");
+  jsVerdict(h, STR_NFCRST_NOREADER_TITLE, STR_NFCRST_NOREADER_TEXT);
+  h += F(",");
+  h += jsStr(T(STR_W_NFCRST_PN7160));
+  h += F("],done:");
   h += jsStr(T(STR_NFCRST_ROW_DONE));
   h += F(",ms:");
   h += String(NFC_RESET_POLL_MS);
@@ -67,11 +81,12 @@ void nfcResetScript(String& h) {
          "const b=$('nr-b');if(!b)return;"
          "function end(t){b.disabled=false;$('nr-r').textContent=t;}"
          "b.addEventListener('click',()=>{b.disabled=true;$('nr-r').textContent='';$('nr-rb').hidden=true;"
-         "post('/api/nfcreset','').then(r=>{if(!r.ok||!r.json){end(WS.err);return;}"
-         "const was=r.json.runs;let n=0;"
+         // A busy scale answers 409 with the reason as text.
+         "post('/api/nfcreset','').then(r=>{if(!r.ok||!r.json){end(r.text&&!r.json?r.text:WS.err);return;}"
+         "const was=r.json.runs,before=r.json.ok;let n=0;"
          "const poll=()=>getJson('/api/nfcreset').then(d=>{"
-         "if(d&&d.runs!==was){end(d.ok?NR.ok:NR.fail);$('nr-v').textContent=d.ok?NR.done:'';"
-         "$('nr-rb').hidden=!d.ok;return;}"
+         "if(d&&d.runs!==was){end(NR.res[d.res]||WS.err);$('nr-v').textContent=d.ok?NR.done:'';"
+         "$('nr-rb').hidden=!(d.res===0&&!before);return;}"
          "if(++n<NR.tries)setTimeout(poll,NR.ms);else end(WS.err);});"
          "setTimeout(poll,NR.ms);});});"
          "$('nr-rb').addEventListener('click',doRestart);"
@@ -81,11 +96,21 @@ void nfcResetScript(String& h) {
 static void sendState(WebServer& srv) {
   srv.send(200, "application/json",
            String("{\"runs\":") + String(nfcResetProbeRuns()) +
+           ",\"res\":" + String((unsigned)nfcResetLastOutcome()) +
            ",\"ok\":" + (nfcResetVerified() ? "true" : "false") + "}");
 }
 
+// The device row is pressed from the System screen, with nothing else under
+// way. From the browser the scale may be in the middle of something: a
+// question on its display the verdict popup would replace, a tag write or a
+// measurement that owns the reader the probe resets.
+static bool scaleBusyForProbe() {
+  return nfc_reset_probe_pending || isInfoPopupOpen() || nfcMeasureBusy() ||
+         strcmp(tagWriteState(), "pending") == 0;
+}
+
 // GATE_CONFIG: the probe changes what the scale does at its next start and
-// writes no tag, log or firmware.
+// writes no tag or firmware.
 void nfcResetRoutes(WebServer& srv) {
   srv.on("/api/nfcreset", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
@@ -93,6 +118,10 @@ void nfcResetRoutes(WebServer& srv) {
   });
   srv.on("/api/nfcreset", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
+    if (scaleBusyForProbe()) {
+      srv.send(409, "text/plain", T(STR_W_NFCRST_BUSY));
+      return;
+    }
     // Answered with the count before the probe, which the page then waits
     // to see move.
     nfc_reset_probe_pending = true;
