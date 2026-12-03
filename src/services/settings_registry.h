@@ -22,8 +22,9 @@
 // section of its own (SettingSection), because that screen and its section in
 // the browser have to show the same rows in the same order, and two hand kept
 // lists drift. The rows there that open a screen of their own keep that
-// screen: the table holds their place, name and subtitle, not their logic. The existing web cards are less regular than they
-// look - one answers with a whole card state and polls itself, another with
+// screen: the table holds their place, name and subtitle, not their logic.
+//
+// The existing web cards are less regular than they look - one answers with a whole card state and polls itself, another with
 // the result of a real health check, a third is an action with a network
 // round trip. Pressing those into a table would need a "custom body" escape
 // hatch on the first day and would have gained nothing.
@@ -145,7 +146,7 @@ struct SettingDesc {
   uint8_t sides;
 
   // Whether a row without a value of its own reads as active, for a row whose
-  // state lives outside the table: Tags schreiben is green while writing is
+  // state lives outside the table: Write tags is green while writing is
   // on. Null falls back to active_if_set.
   bool (*active_fn)();
 };

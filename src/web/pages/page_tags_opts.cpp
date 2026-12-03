@@ -131,7 +131,8 @@ void tagOptsScript(String& h) {
          // OpenPrintTag switch, which leaves that setting alone.
          "const w=document.getElementById('to-ttw').value;"
          "fetch('/api/tagopts',{method:'POST',body:a+','+f+','+m+','+(o?(o.checked?1:0):'')+','+w})"
-         ".then(r=>r.json()).then(()=>{s.textContent=TO.saved;"
+         // A refusal (400, 403) is not a save, so it goes the failure way.
+         ".then(r=>{if(!r.ok)throw r;return r.json();}).then(()=>{s.textContent=TO.saved;"
          "setTimeout(()=>{s.textContent='';},4000);})"
          // The controls already show what was asked for, so a failed write has
          // to put them back rather than leave a switch claiming a state the

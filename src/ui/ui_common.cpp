@@ -633,7 +633,7 @@ lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
   settingSubtitle(s, buf_s, sizeof(buf_s));
 
   // A switch shows its own state. Anything else is plain, except a row that
-  // says otherwise: the AMS row while a mode is set, Tags schreiben while
+  // says otherwise: the AMS row while a mode is set, Write tags while
   // writing is on.
   const bool active = settingActive(s);
 

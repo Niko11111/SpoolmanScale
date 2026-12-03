@@ -14,9 +14,15 @@ The list is tools/settings_sides.tsv. The check holds src/ to it:
     the text it is said to hold, or the registry row;
   - a row on one side only, and an internal one, says why.
 
-Keys built at run time (the drying table per material, the backend profile
-slots, the label layout, the saved networks) cannot be read off a call and are
-not part of the first check.
+Blind spots: the first check sees a key only as a literal or a named constant
+right inside a prefs call, or as a registry id. It does not see keys built at
+run time (the drying table per material, the backend profile slots, the label
+layout, the saved networks), keys passed in a struct field or an array
+(tag_read_mode.cpp, spool_options_popup.cpp), or keys handed to a wrapper of
+the file's own (saveBool() in display_screen.cpp). Those keys have their rows
+by hand; a new one of that kind needs its row added by hand too. A "registry"
+place proves the row exists, not that its sides (SIDES_DEVICE) match the
+list, and a place without ":text" proves only the file.
 
     python3 scripts/check_settings_sides.py [--selftest]
 """

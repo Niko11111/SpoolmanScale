@@ -406,7 +406,8 @@ static void addScript(String &h) {
          "$('sf-rb').addEventListener('click',doRestart);"
          "$('ll-b').addEventListener('click',setLimits);"
          // One section open at a time, and the open one in the address, so a
-         // reload, the back button and a link from another page land in it.
+         // reload and a link from another page land in it. replaceState adds
+         // no history entry: the back button leaves the page, as before.
          "const secs=document.querySelectorAll('details.sec');"
          "secs.forEach(d=>{d.addEventListener('toggle',()=>{"
          "if(d.open){secs.forEach(o=>{if(o!==d)o.open=false;});"
@@ -422,7 +423,9 @@ static void addScript(String &h) {
 // where it has the setting, then what only the browser has.
 static String body() {
   String h;
-  h.reserve(14000);
+  // Measured in the sim: about 30 KB in German and in French. Reserved at
+  // once rather than grown by doubling, which copies the page each time.
+  h.reserve(32768);
   h += F("<div class='secs'>");
   sectionOpen(h, "connection", STR_TILE_CONNECTION, STR_W_SEC_CONN_SUB);
   h += configWifiCard();

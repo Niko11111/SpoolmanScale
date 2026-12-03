@@ -4,7 +4,7 @@
 #include <WebServer.h>
 
 // The tag write options of the settings page (page_tags_opts.cpp): the
-// controls that fold out under the row Tags schreiben (page_config_scale.cpp),
+// controls that fold out under the row Write tags (page_config_scale.cpp),
 // their script, and the routes GET and POST /api/tagopts.
 void tagOptsBody(String& h);
 void tagOptsScript(String& h);

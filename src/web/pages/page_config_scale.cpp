@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <WebServer.h>
 #include <math.h>
+#include <stdlib.h>
 
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
@@ -241,10 +242,15 @@ void configScaleScript(String& h) {
 // Whole grams below BAG_MAX_G, 0 for no bag, as on the device's pad
 // (ui/bag_screen.cpp). A value that crosses 0 swaps the main screen's weight
 // zone between its layouts, from the loop.
+// Only a number the whole body is counts: toFloat() would read "abc" as 0,
+// which clears the bag, and "nan" as NaN, which passes both bounds and
+// would reach NVS and every net weight.
 static void postBag(WebServer& srv) {
   const String arg = srv.arg("plain");
-  const float w = roundf(arg.toFloat());
-  if (arg.length() == 0 || w < 0.0f || w >= BAG_MAX_G) {
+  char* end = nullptr;
+  const float w = roundf(strtof(arg.c_str(), &end));
+  const bool whole = arg.length() > 0 && end && *end == '\0';
+  if (!whole || !isfinite(w) || w < 0.0f || w >= BAG_MAX_G) {
     srv.send(400, "text/plain", T(STR_BAG_INVALID));
     return;
   }
