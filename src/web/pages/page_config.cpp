@@ -160,10 +160,11 @@ static void addTagReadMode(String &h, const char *id, TagReadFamily family, int 
 // Both take effect with the next tag and need no restart.
 static void addTagFormatsCard(String &h) {
   h += F("<div class='card'><h2>");
-  h += T(STR_W_C_TAG_FORMATS);
+  h += T(STR_TAGS_READ_TITLE);
   h += F("</h2>");
-  addTagReadMode(h, "sn", TAG_READ_SNAPMAKER, STR_W_SNAPMAKER, STR_W_SNAPMAKER_HINT);
-  addTagReadMode(h, "cr", TAG_READ_CREALITY, STR_W_CREALITY, STR_W_CREALITY_HINT);
+  // The device's names and order (tag_settings_screen.cpp): Creality first.
+  addTagReadMode(h, "cr", TAG_READ_CREALITY, STR_TR_ROW_CREALITY, STR_W_CREALITY_HINT);
+  addTagReadMode(h, "sn", TAG_READ_SNAPMAKER, STR_TR_ROW_SNAPMAKER, STR_W_SNAPMAKER_HINT);
   h += F("</div>");
 }
 
@@ -349,7 +350,7 @@ static void addTimeZoneCard(String &h) {
     h += F(")</option>");
   }
   h += F("</select><span class='hint' style='flex:1;margin:0'>");
-  h += T(STR_W_TZ_NOTE);
+  h += T(STR_TZ_HINT);
   h += F("</span></div><span class='msg' id='tz-s'></span></div>");
 }
 

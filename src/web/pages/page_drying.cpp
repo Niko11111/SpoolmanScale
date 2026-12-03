@@ -65,7 +65,7 @@ static void manualInput(String &h, int label_id, const char *id, int value) {
   h += F("<div class='field' style='margin-top:0'><label for='");
   h += id;
   h += F("'><span class='ddot' style='background:var(--");
-  h += label_id == STR_W_DRY_YELLOW ? F("warn") : F("bad");
+  h += label_id == STR_DRY_MAN_YELLOW_LBL ? F("warn") : F("bad");
   h += F(")'></span>");
   h += T(label_id);
   h += F("</label><div class='inrow'><input type='number' min='1' max='999' id='");
@@ -81,8 +81,8 @@ static String manualSection() {
   String h;
   openSection(h, "dsMan", g_dry_mode == DRY_MODE_MANUAL);
   h += F("<div class='inrow' style='gap:22px;align-items:flex-start'>");
-  manualInput(h, STR_W_DRY_YELLOW, "dmy", g_dry_man_yellow);
-  manualInput(h, STR_W_DRY_RED, "dmr", g_dry_man_red);
+  manualInput(h, STR_DRY_MAN_YELLOW_LBL, "dmy", g_dry_man_yellow);
+  manualInput(h, STR_DRY_MAN_RED_LBL, "dmr", g_dry_man_red);
   h += F("</div></div>");
   return h;
 }
@@ -131,8 +131,9 @@ static String materialSection() {
   h += T(STR_W_C_DRYING);
   h += F("</label></div><div style='overflow-x:auto'><table><thead><tr>");
   headCell(h, STR_W_DRY_MATERIAL, false);
-  headCell(h, STR_W_DRY_YELLOW, true);
-  headCell(h, STR_W_DRY_RED, true);
+  // The device's own column heads, which carry the unit already.
+  headCell(h, STR_DRY_MAT_HDR_YELLOW, false);
+  headCell(h, STR_DRY_MAT_HDR_RED, false);
   headCell(h, STR_W_DRY_STORAGE, false);
   h += F("</tr></thead><tbody>");
   for (int i = 0; i < DRY_MAT_COUNT; i++) materialRow(h, i);
@@ -158,7 +159,7 @@ static String climateSection() {
   h += F("<label class='check'><span class='switch'><input type='checkbox' id='dcl'");
   if (g_dry_climate) h += F(" checked");
   h += F("><i></i></span>");
-  h += T(STR_W_DRY_CLIMATE_SWITCH);
+  h += T(STR_DRY_CLIMATE_SWITCH);
   h += F("</label><p class='note'><b>");
   h += recent;
   h += F("</b> ");

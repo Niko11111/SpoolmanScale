@@ -46,42 +46,54 @@ void tagFormatOptions(String& h, uint8_t selected) {
 
 static void selectEnd(String& h) { h += F("</select></div></div>"); }
 
-static void switchRow(String& h, const char* id, int label) {
+// The hint is the line the device shows under the same row.
+static void switchRow(String& h, const char* id, int label, int hint) {
   h += F("<label class='check' style='margin-top:14px'><span class='switch'><input id='");
   h += id;
   h += F("' type='checkbox'><i></i></span>");
   h += T(label);
-  h += F("</label>");
+  h += F("</label><span class='hint'>");
+  h += T(hint);
+  h += F("</span>");
+}
+
+static void hintLine(String& h, int hint) {
+  h += F("<span class='hint'>");
+  h += T(hint);
+  h += F("</span>");
 }
 
 void tagOptsCard(String& h) {
   // What the scale does on its own after a link. Same settings as Spools &
   // scale > Write tags on the device.
   h += F("<div class='card wide'><h2>");
-  h += T(STR_W_C_TAGOPTS);
+  h += T(STR_TW_OPT_ASK);
   h += F("</h2>");
   // The device's order: when to write, the format, the mismatch question,
   // then the rows that keep a spool's tag up to date under their heading.
-  selectBegin(h, "to-ask", STR_W_TAGOPT_ASK, true);
+  // Captions are the device's own ids, so the two cannot drift apart again.
+  selectBegin(h, "to-ask", STR_TW_ROW_AFTER_LINK, true);
   selectOption(h, TAGWRITE_OFF, T(STR_TW_MODE_OFF));
   selectOption(h, TAGWRITE_ASK, T(STR_TW_MODE_ASK));
   selectOption(h, TAGWRITE_ALWAYS, T(STR_TW_MODE_ALWAYS));
   selectEnd(h);
-  selectBegin(h, "to-fmt", STR_W_TAGOPT_FMT, false);
+  selectBegin(h, "to-fmt", STR_TW_OPT_FMT, false);
   tagFormatOptions(h, g_tagwrite_fmt);
   selectEnd(h);
-  switchRow(h, "to-mism", STR_W_TAGOPT_MISM);
+  switchRow(h, "to-mism", STR_TW_OPT_MISM, STR_TW_OPT_MISM_SUB);
   h += F("<h3 style='margin:22px 0 0;font-size:13px;font-weight:600;color:var(--ink-soft)'>");
   h += T(STR_TW_SECT_KEEP);
   h += F("</h3>");
-  selectBegin(h, "to-ttw", STR_W_TAGOPT_TTW, false);
+  selectBegin(h, "to-ttw", STR_TTW_ROW, false);
   selectOption(h, TIGER_WEIGHT_OFF, T(STR_TW_MODE_OFF));
   selectOption(h, TIGER_WEIGHT_OWN, T(STR_TTW_OWN));
   selectOption(h, TIGER_WEIGHT_ALL, T(STR_TTW_ALL));
   selectEnd(h);
+  hintLine(h, STR_W_TAGOPT_TTW);
   // Only where a PN7160 can read an OpenPrintTag at all; the script below
   // leaves the field out of a save when the switch is not on the page.
-  if (nfcChip() == NFC_CHIP_PN7160) switchRow(h, "to-optw", STR_W_TAGOPT_OPTW);
+  if (nfcChip() == NFC_CHIP_PN7160)
+    switchRow(h, "to-optw", STR_TW_OPT_OPTW, STR_TW_OPT_OPTW_SUB);
   // No save button: each control writes when it is changed, the way the
   // switches on the config page do. A settings card that looks saved but is
   // not is the failure this avoids.
@@ -180,7 +192,7 @@ void tagOptsRoutes(WebServer& srv) {
   // later, it does not write a tag now. The gate is a property of the route,
   // not of the page it happens to sit on.
   srv.on("/api/tagopts", HTTP_GET, [&srv]() {
-    if (!webRequire(srv, GATE_CONFIG, T(STR_W_C_TAGOPTS))) return;
+    if (!webRequire(srv, GATE_CONFIG, T(STR_TW_OPT_ASK))) return;
     srv.send(200, "application/json",
              String("{\"ask\":") + String((int)g_tagwrite_mode) +
              ",\"mism\":" + (g_tagmismatch_ask ? "true" : "false") +
@@ -190,7 +202,7 @@ void tagOptsRoutes(WebServer& srv) {
   });
 
   srv.on("/api/tagopts", HTTP_POST, [&srv]() {
-    if (!webRequire(srv, GATE_CONFIG, T(STR_W_C_TAGOPTS))) return;
+    if (!webRequire(srv, GATE_CONFIG, T(STR_TW_OPT_ASK))) return;
     if (!srv.hasArg("plain")) { srv.send(400, "application/json", "{\"error\":\"no body\"}"); return; }
     applyTagOpts(srv.arg("plain"));
     logSDf("Web: tag write mode=%d mismatch ask=%d OpenPrintTag weight=%d TigerTag weight=%d format=%s",

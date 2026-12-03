@@ -88,7 +88,7 @@ static String body() {
   // the one it would write after a link. A change here is for this write
   // only: that setting sits behind the settings gate, this page behind
   // maintenance.
-  h += F("<select id='tg-fmt' onchange='loadPreview()' style='flex:0 0 auto'>");
+  h += F("<select id='tg-fmt' style='flex:0 0 auto'>");
   tagFormatOptions(h, g_tagwrite_fmt);
   h += F("</select></div></div>"
          "<label class='check' style='margin-top:14px'><span class='switch'>"
@@ -560,6 +560,7 @@ static String body() {
          "if(t.dataset.t2=='off'){tgT2Off=true;tgPoll();return;}"
          "if(t.dataset.t2=='start'){fetch('/api/tag/second',{method:'POST',body:'start,'+tgWroteId}).catch(()=>{});after();return;}"
          "if(t.dataset.t2=='cancel'){fetch('/api/tag/second',{method:'POST',body:'cancel'}).catch(()=>{});after();}});"
+         "document.getElementById('tg-fmt').addEventListener('change',loadPreview);"
          "tgPoll();setInterval(tgPoll,3000);loadSpools();tgSync();});"
          "</script>");
   return h;
@@ -773,7 +774,6 @@ static void routes(WebServer &srv) {
                ",\"ask\":{\"spool\":" + String(tagWriteAskSpool()) + "}}";
     srv.send(200, "application/json", j);
   });
-
 
   // Link, move and unlink.
   tagLinkRoutes(srv);

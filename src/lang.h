@@ -632,8 +632,6 @@ enum StringID {
   STR_W_NO_CREDS,
   STR_W_C_DRYING,
   STR_W_DRY_MATERIAL,
-  STR_W_DRY_YELLOW,
-  STR_W_DRY_RED,
   STR_W_DRY_STORAGE,
   STR_W_DRY_SEALED,
   STR_W_DRY_DAYS,
@@ -693,7 +691,6 @@ enum StringID {
   STR_W_FW_RESTARTING,
   STR_W_FW_FAIL,
   STR_W_FW_RETRY,
-  STR_W_C_FW_GITHUB,
   STR_W_FW_CHANNEL,
   STR_W_FW_CH_STABLE,
   STR_W_FW_CH_PRE,
@@ -753,7 +750,6 @@ enum StringID {
   STR_W_LOG_DELETE_ALL_ASK_ONE,
   STR_TZ_TITLE,
   STR_TZ_HINT,
-  STR_W_TZ_NOTE,
 
   // FilaMan fields: what the scale writes, and what it leaves to the Bambu
   // Lab plugin
@@ -870,9 +866,6 @@ enum StringID {
   STR_TW_FMT_OPENSPOOL,
   STR_TW_FMT_FILAMAN,
   STR_TW_FMT_ACE,
-  STR_W_C_TAGOPTS,
-  STR_W_TAGOPT_ASK,
-  STR_W_TAGOPT_FMT,
   STR_W_TAGOPT_NOTE,
   STR_W_LOG_DOWNLOAD,
   // Same in both languages: it labels a 68px button and "Kalibrierung
@@ -890,7 +883,6 @@ enum StringID {
   STR_TW_BTN_REWRITE,
   STR_TW_MISM_TAG,
   STR_TW_MISM_SERVER,
-  STR_W_TAGOPT_MISM,
   // The tag page says in German what tag_write.cpp reports in English. That
   // file cannot reach lang.h - T() collides with ArduinoJson's template
   // parameter - so it hands out the parts and page_tags.cpp assembles them.
@@ -1103,7 +1095,6 @@ enum StringID {
   STR_AMSV_DRYING_MIN,        // "Drying %d min" - a cycle without a target temperature
   STR_AMSV_DRYING,            // "Drying" - neither figure reported
   STR_AMSD_TYPE_CONFLICT,     // "Printer reports %s - ...", the printer's material
-  STR_W_SNAPMAKER,            // web config: the switch for Snapmaker tags
   STR_W_SNAPMAKER_HINT,       // what it costs and why it is off
   STR_PART_HINT_TITLE,        // device popup: the old partition table
   STR_PART_HINT_TEXT,
@@ -1750,7 +1741,6 @@ enum StringID {
   STR_W_AMS_SOURCE_RO,
   STR_W_AMS_SOURCE_UNSEEN,
   // Creality CFS tags
-  STR_W_CREALITY,
   STR_W_CREALITY_HINT,
   STR_TW_ERR_NOT_BLANK,
   STR_TW_CFS_ASK_TITLE,
@@ -2000,7 +1990,6 @@ enum StringID {
   STR_W_WIFI_HINT,
   STR_W_WIFI_SCAN_FAIL,
   STR_W_WIFI_BUSY,
-  STR_W_C_TAG_FORMATS,
   STR_W_WIFI_PICK,
   STR_AMSV_HOTEND_L,
   STR_AMSV_HOTEND_R,
@@ -2126,7 +2115,6 @@ enum StringID {
   STR_TW_OPT_OPTW,
   STR_TW_OPT_OPTW_SUB,
   STR_TW_OPT_OPTW_INFO,
-  STR_W_TAGOPT_OPTW,
   STR_OPTW_FAIL_TITLE,
   STR_OPTW_FAIL_GONE,
   STR_OPTW_FAIL_FULL,
@@ -2187,7 +2175,6 @@ enum StringID {
   STR_W_CLIMATE_KEY_T,
   // ---- Room climate in the drying reminder ----
   STR_DRY_CLIMATE_SWITCH,
-  STR_W_DRY_CLIMATE_SWITCH,
   STR_W_DRY_CLIMATE_NOTE,
   STR_W_DRY_CLIMATE_RECENT_FMT,  // %d mean humidity, %.2f mean factor
   STR_W_DRY_CLIMATE_NO_DAYS,
