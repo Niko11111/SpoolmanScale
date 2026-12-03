@@ -165,8 +165,9 @@ static int splitBody(const String& body, String parts[], int max) {
   return n;
 }
 
-// The write a move waits for: -1 for none, else one of the formats the page
-// offers (/api/tagopts). An erase or an empty field is not a write to link.
+// The write a move waits for: -1 for none, else one of the formats the tag
+// page offers (tagFormatOptions()). An erase or an empty field is not a write
+// to link.
 static bool moveFormat(const String& field, int* fmt) {
   if (!field.length()) return false;
   *fmt = field.toInt();

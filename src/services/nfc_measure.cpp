@@ -58,6 +58,10 @@ static bool        s_key_known = false;
 static bool        s_key_opened = false;
 static uint8_t     s_key_refusals = 0;
 
+bool nfcMeasureBusy() {
+  return s_state == MeasureState::Pending || s_state == MeasureState::Running;
+}
+
 static const char* stateName() {
   switch (s_state) {
     case MeasureState::Pending: return "pending";

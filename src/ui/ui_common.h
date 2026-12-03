@@ -249,8 +249,9 @@ lv_obj_t* addListSection(lv_obj_t* list, int text_id);
 // LVGL per option, of which nine were the same arrow patch six files carried.
 lv_obj_t* addSettingRow(lv_obj_t* list, const SettingDesc& s);
 
-// Every row that belongs to the active backend and applies right now.
-void addSettingRows(lv_obj_t* list);
+// Every row of one section (SettingSection; 0 = the backend options) that
+// belongs to the active backend and applies right now, in table order.
+void addSettingRows(lv_obj_t* list, uint8_t section = 0);
 
 // ---------------------------------------------------------------------------
 //  Modal questions

@@ -101,18 +101,11 @@ void loadPrefs() {
   cfg_first_boot = prefsGetBool("first_boot", true);
   cfg_setup_resume = prefsGetBool("setup_resume", false);
   last_used_mode = prefsGetUChar("lu_mode", 0);
-  // On unless someone deliberately turned it off. The toggle writes the key on
-  // every press, so a device that has one stored keeps its own answer - only a
-  // device that never touched it follows this default.
-  g_whole_gram = prefsGetBool("whole_gram", true);
   g_wake_on_load = prefsGetBool("wake_load", true);
   g_bat_percent = prefsGetBool("bat_pct", true);
   // Creality and Snapmaker: automatic, on or off, see tag_read_mode.h.
   tagReadModeLoad();
   g_ble_enabled = prefsGetBool("ble_on", false);
-  // Same default and the same reason: a device that was never told otherwise
-  // has a scale. Only one built without a load cell says so once.
-  g_scale_fitted = prefsGetBool("scale_fitted", true);
   g_ip_bar_mode = prefsGetUChar("ip_bar_mode", IP_BAR_OFF);
   // 0xFF as the default rather than TAG_FIELD_TAG, so "never chosen" can be
   // told apart from "chose extra.tag". The two behave the same until a server
@@ -129,7 +122,10 @@ void loadPrefs() {
   //
   // The four below stay written out: they belong to the sub screens, which
   // carry logic no table holds - a create assistant, a numeric window - and
-  // are not in the registry yet.
+  // are not in the registry yet. The switches of Spools & scale load here
+  // too (whole_gram, scale_fitted, auto_weight, auto_loc_popup, auto_tare),
+  // with the defaults they always had: whole grams on and a scale fitted
+  // unless someone said otherwise, auto-tare per AUTO_TARE_DEFAULT.
   settingsLoadAll();
 
   // The card_uids switch only means anything on a list field. Clamping here
@@ -145,9 +141,6 @@ void loadPrefs() {
   g_flm_ext_id     = prefsGetBool("flm_extid", true);
   g_ams_timer_yes = prefsGetBool("ams_tmr_yes", true);
   g_ams_window_s  = (int)prefsGetInt("ams_window", AMS_WINDOW_DEFAULT_S);
-  g_auto_weight = prefsGetBool("auto_weight", false);
-  g_auto_loc_popup = prefsGetBool("auto_loc_popup", false);
-  g_auto_tare = prefsGetBool("auto_tare", AUTO_TARE_DEFAULT);
   soundLoadPrefs();
   // Three states now, where this used to be a yes/no switch. Nobody loses their
   // setting: an installation that had the question turned on comes back as

@@ -21,6 +21,9 @@
 // running, or when seconds is outside 1..NFC_MEASURE_SECONDS_MAX.
 bool nfcMeasureRequest(uint16_t seconds);
 
+// True while a measurement waits or runs: the reader is its own then.
+bool nfcMeasureBusy();
+
 // Called from appLoop() on every pass. Starts a parked measurement, runs one
 // cycle when one is due, ends it when its time is up. True while one runs:
 // the reader is the measurement's then.

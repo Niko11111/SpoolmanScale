@@ -27,7 +27,7 @@ static void cardHtml(String& h) {
   h += F("</h2><p class='note'>");
   h += T(STR_W_SHOT_NOTE);
   h += F("</p><div style='display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0'>"
-         "<button id='shb'>");
+         "<button id='shb' data-ic='cam'>");
   h += T(STR_W_SHOT_TAKE);
   h += F("</button><button id='sha' class='quiet shw' disabled>");
   h += T(STR_W_SHOT_SAVE_ALL);

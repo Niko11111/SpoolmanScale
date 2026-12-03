@@ -10,6 +10,7 @@
 #include "app/deferred_actions.h"
 #include "ams_assign_popup.h"
 #include "ams_detail_popup.h"
+#include "climate_screen.h"
 #include "confirm_popup.h"
 #include "info_popup.h"
 #include "second_tag_popup.h"
@@ -21,6 +22,8 @@
 #include "services/backend_job_rules.h"
 #include "services/filaman_api.h"
 #include "services/settings_registry.h"
+#include "services/user_options.h"
+#include "hardware/scale_state.h"
 #include "theme.h"
 #include "lang.h"
 
@@ -563,24 +566,53 @@ static void requestOptionsRebuild() {
   else                          show_spoolman_options_pending = true;
 }
 
+// The scale switch, carried out by the screen rather than by settingSet():
+// through setScaleFitted() for the readings it drops, then the row and the
+// restart question. Both through flags: the rebuild deletes the screen this
+// button sits on and runs hideAllOverlays(), which would take a popup opened
+// here down with it.
+static void scaleFittedTapped() {
+  setScaleFitted(!g_scale_fitted);
+  logSDf("BTN: Options -> scale_fitted %s", g_scale_fitted ? "ON" : "OFF");
+  scale_sub_rebuild_pending = true;
+  show_reboot_pending = true;
+}
+
+// A row that leads somewhere hands over instead of changing anything. The
+// screens behind these carry logic a table cannot hold - a create assistant,
+// a numeric window, a reason why one choice is unavailable.
+static void openFromRow(SettingScreen opens) {
+  switch (opens) {
+    case OPEN_SP_EXTRA_FIELDS: show_extra_fields_pending    = true; break;
+    case OPEN_FLM_FIELDS:      show_filaman_fields_pending  = true; break;
+    case OPEN_AMS_ASSIGN:      show_ams_assign_pending      = true; break;
+    case OPEN_BB_DRIED:        show_bambuddy_dried_pending  = true; break;
+    case OPEN_TAG_COMP:        show_tag_comp_pending        = true; break;
+    case OPEN_DRYING:          show_drying_reminder_pending = true; break;
+    case OPEN_TAG_WRITE:       show_tagwrite_pending        = true; break;
+    case OPEN_TAG_READ:        show_tagread_pending         = true; break;
+    case OPEN_LAST_USED:       show_lastused_pending        = true; break;
+    case OPEN_BAG:             show_bag_pending             = true; break;
+    case OPEN_CALIBRATE:       show_factor_pending          = true; break;
+    // Asks first; the reset itself runs on the loop (cal_reset_pending).
+    case OPEN_CAL_RESET: {
+      char ask[64]; copyT(ask, sizeof(ask), STR_CAL_RESET_CONFIRM);
+      showConfirmPopup(ask, 6);
+      break;
+    }
+    default: break;
+  }
+}
+
 static void settingRowClicked(lv_event_t *e) {
   const SettingDesc *s =
     (const SettingDesc *)lv_obj_get_user_data(lv_event_get_target(e));
   if (!s) return;
 
-  // A row that leads somewhere hands over instead of changing anything. The
-  // screens behind these carry logic a table cannot hold - a create assistant,
-  // a numeric window, a reason why one choice is unavailable.
+  if (s->opens == OPEN_SCALE_FITTED) { scaleFittedTapped(); return; }
   if (s->opens != OPEN_NONE) {
-    switch (s->opens) {
-      case OPEN_SP_EXTRA_FIELDS: show_extra_fields_pending    = true; break;
-      case OPEN_FLM_FIELDS:      show_filaman_fields_pending  = true; break;
-      case OPEN_AMS_ASSIGN:      show_ams_assign_pending      = true; break;
-      case OPEN_BB_DRIED:        show_bambuddy_dried_pending  = true; break;
-      case OPEN_TAG_COMP:        show_tag_comp_pending        = true; break;
-      default: break;
-    }
     logSDf("BTN: Options -> %s", s->id);
+    openFromRow(s->opens);
     return;
   }
 
@@ -588,7 +620,9 @@ static void settingRowClicked(lv_event_t *e) {
   const uint8_t now = settingGet(*s);
   settingSet(*s, now ? 0 : 1);
   logSDf("BTN: Options -> %s %s", s->id, now ? "OFF" : "ON");
-  requestOptionsRebuild();
+  // The list the row sits in is rebuilt to show the new state.
+  if (s->section == SEC_SCALE) scale_sub_rebuild_pending = true;
+  else                         requestOptionsRebuild();
 }
 
 lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
@@ -598,10 +632,10 @@ lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
   char buf_s[64];
   settingSubtitle(s, buf_s, sizeof(buf_s));
 
-  // A switch shows its own state. Anything else is plain, except the AMS row,
-  // which is not a switch but should still read as active while a mode is set.
-  const bool active = (s.kind == SET_BOOL) ? (settingGet(s) != 0)
-                                           : (s.active_if_set && settingGet(s) != 0);
+  // A switch shows its own state. Anything else is plain, except a row that
+  // says otherwise: the AMS row while a mode is set, Write tags while
+  // writing is on.
+  const bool active = settingActive(s);
 
   lv_obj_t *help = nullptr;
   lv_obj_t *btn = makeListBtn(list, s.icon, buf_t, buf_s, active,
@@ -624,6 +658,11 @@ lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
     }
   }
 
+  // Two rows of Spools & scale carry more than the table says: the drying row
+  // the room climate beside its title, the calibration reset the danger tone.
+  if (s.opens == OPEN_DRYING)    climateTileValues(btn);
+  if (s.opens == OPEN_CAL_RESET) listBtnTone(btn, TONE_DANGER);
+
   // The descriptor lives in ROM, so the pointer stays valid for as long as the
   // row does and nothing has to be freed with it.
   lv_obj_set_user_data(btn, (void *)&s);
@@ -632,10 +671,11 @@ lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
 }
 
 // One screen's worth of rows: everything in the table that belongs to this
-// backend and applies right now, in table order.
-void addSettingRows(lv_obj_t *list) {
+// section and this backend and applies right now, in table order.
+void addSettingRows(lv_obj_t *list, uint8_t section) {
   int rows = 0;
   for (size_t i = 0; i < SETTINGS_COUNT; i++) {
+    if (SETTINGS[i].section != section) continue;
     if (!settingVisible(SETTINGS[i])) continue;
     addSettingRow(list, SETTINGS[i]);
     rows++;

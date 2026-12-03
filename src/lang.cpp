@@ -101,12 +101,12 @@ const char* const STRINGS[][3] = {
   { "Firmware, Logs, Tags, Neustart",
     "Firmware, logs, tags, restart",
     "Firmware, journaux, tags, redémarrage" },  // STR_WEB_MAINT_SUB
-  { "Liefert Listenlimits, Trocknung, Anzeige und die Backend-Zugangsdaten. Standardmäßig aus: ändert Einstellungen ohne Passwort.",
-    "Serves list limits, drying, display and the backend credentials. Off by default: changes settings with no password.",
-    "Rend accessibles dans le navigateur les limites de liste, le séchage, l'affichage et les identifiants du backend. Désactivé par défaut : sans mot de passe, tout appareil du réseau pourrait modifier les réglages." },  // STR_WEB_CONFIG_HINT
-  { "Listenlimits, Trocknung, Anzeige",
-    "List limits, drying, display",
-    "Limites de liste, séchage, affichage" },  // STR_WEB_CONFIG_SUB
+  { "Liefert die Tag-Einstellungen, Trocknung, Drucker, Etiketten und das Backend mit seinen Zugangsdaten. Standardmäßig aus: ändert Einstellungen ohne Passwort.",
+    "Serves the tag settings, drying, printer, labels and the backend with its credentials. Off by default: changes settings with no password.",
+    "Rend accessibles dans le navigateur les réglages des tags, le séchage, l'imprimante, les étiquettes et le backend avec ses identifiants. Désactivé par défaut : sans mot de passe, tout appareil du réseau pourrait modifier les réglages." },  // STR_WEB_CONFIG_HINT
+  { "Trocknung, Drucker, Etiketten, Backend",
+    "Drying, printer, labels, backend",
+    "Séchage, imprimante, étiquettes, backend" },  // STR_WEB_CONFIG_SUB
 
   // Scale
   { "Spulen & Waage", "Spools & scale", "Bobines et balance" },  // STR_SCALE_TITLE
@@ -165,7 +165,7 @@ const char* const STRINGS[][3] = {
     "Envoi par navigateur web" },  // STR_OTA_BROWSER
   { ".bin vom PC + SD-Logging", "Upload from PC + SD logging",
     "Depuis le PC + journal SD" },  // STR_OTA_BROWSER_SUB
-  { "Update via GitHub", "Update via GitHub",
+  { "Update über GitHub", "Update from GitHub",
     "Mise à jour par GitHub" },  // STR_OTA_GITHUB
   { "Direkt-Update aus GitHub Releases", "Direct update from GitHub Releases",
     "Mise à jour directe depuis GitHub Releases" },  // STR_OTA_GITHUB_SUB
@@ -240,7 +240,7 @@ const char* const STRINGS[][3] = {
     "Aucune bobine sans tag\ntrouvée dans Spoolman." },  // STR_NO_VENDORS
   { "Keine Materialien gefunden.", "No materials found.",
     "Aucun matériau trouvé." },  // STR_NO_MATERIALS
-  { "Keine passenden Spulen.\nBitte per ID verlinken.", "No matching spools.\nPlease link via ID.",
+  { "Keine passenden Spulen.\nBitte per ID verknüpfen.", "No matching spools.\nPlease link via ID.",
     "Aucune bobine correspondante.\nLiez la bobine par son ID." },  // STR_NO_SPOOLS
   { "Verknüpfen?", "Link this spool?",
     "Lier cette bobine ?" },  // STR_CONFIRM_LINK
@@ -661,7 +661,7 @@ const char* const STRINGS[][3] = {
     "Connexion au WiFi..." },  // STR_WIFI_CONNECTING_BOOT
   { "Gerät wird gestartet...", "Starting up, please wait...",
     "Démarrage de l'appareil..." },  // STR_BOOTING
-  { "Neustart", "Reboot",
+  { "Neu starten", "Restart",
     "Redémarrer" },  // STR_BTN_REBOOT
   { "Gerät neu starten", "Restart device",
     "Redémarrer l'appareil" },  // STR_BTN_REBOOT_SUB
@@ -810,8 +810,8 @@ const char* const STRINGS[][3] = {
     "Writes to Spoolman's card_uids field",
     "Écrit dans le champ card_uids de Spoolman" },  // STR_CU_WRITE_SUB
   { "An: eine gescannte UID kommt an die Liste, statt sie zu ersetzen. "
-    "Verknüpfte Spulen erscheinen wieder in der Verlinken-Liste, damit ein "
-    "zweites Tag dazukommen kann.\n\n"
+    "Verknüpfte Spulen erscheinen wieder in der Liste zum Verknüpfen, damit "
+    "ein zweiter Tag dazukommen kann.\n\n"
     "Aus: in card_uids steht immer nur eine UID.\n\n"
     "Nur für card_uids, weil es als einziges Extra-Feld eine Liste aufnimmt. "
     "Spoolman NFC kann mehrere Tags von Haus aus und braucht den Schalter "
@@ -835,10 +835,10 @@ const char* const STRINGS[][3] = {
     "Spool #%d\nAlready has %d UID(s)",
     "Bobine #%d\nPorte déjà %d UID" },  // STR_WARN_A_ADD_SHORT
   { "UID hinzufügen", "Add UID", "Ajouter l'UID" },  // STR_BTN_ADD_UID
-  { "Diese Spule ist mehrfach gebunden.\nNur das Tag auf der Waage lösen\noder die ganze Bindung?",
+  { "Diese Spule ist mehrfach gebunden.\nNur den Tag auf der Waage lösen\noder die ganze Bindung?",
     "This spool is bound more than once.\nRemove only the tag on the scale\nor the whole binding?",
     "Cette bobine est liée plusieurs fois.\nDissocier le tag sur la balance\nou toute la liaison ?" },  // STR_UNLINK_MULTI_MSG
-  { "Nur dieses Tag",                "Only this tag",                "Ce tag seulement" },  // STR_BTN_UNLINK_ONE
+  { "Nur diesen Tag",                "Only this tag",                "Ce tag seulement" },  // STR_BTN_UNLINK_ONE
   { "Alle lösen",                    "Unlink all",                   "Tout dissocier" },  // STR_BTN_UNLINK_ALL
   { "Ohne Nachfrage verknüpfen",     "Link without asking",          "Lier sans demander" },  // STR_FLM_AUTOLINK
   { "wenn die Spule schon aufliegt", "when the spool is already on",
@@ -1028,7 +1028,7 @@ const char* const STRINGS[][3] = {
     "benutzen.\n\n"
     "Das einzige Extra-Feld, das eine Liste aufnimmt: mehrere UIDs, "
     "kommagetrennt, reines Hex in Großbuchstaben. Beim Snapmaker U1 ist das "
-    "die Regel, weil eine Spule je ein Tag pro Flansch trägt und auf beide "
+    "die Regel, weil eine Spule je einen Tag pro Flansch trägt und auf beide "
     "Seiten des Druckers passen muss.\n\n"
     "Von den Extra-Feldern lässt nur dieses die Option \"Mehrere Tags "
     "verknüpfen\" zu. Spoolman NFC kann das ebenfalls und braucht keinen "
@@ -1275,27 +1275,21 @@ const char* const STRINGS[][3] = {
   { "Material",
     "Material",
     "Matériau" },  // STR_W_DRY_MATERIAL
-  { "Gelb ab",
-    "Amber after",
-    "Jaune dès" },  // STR_W_DRY_YELLOW
-  { "Rot ab",
-    "Red after",
-    "Rouge dès" },  // STR_W_DRY_RED
   { "Lagerung",
     "Storage",
     "Stockage" },  // STR_W_DRY_STORAGE
-  { "trocken",
+  { "versiegelt",
     "sealed",
     "sous vide" },  // STR_W_DRY_SEALED
   { "Tage",
     "days",
     "jours" },  // STR_W_DRY_DAYS
-  { "Faktor für trockene Lagerung",
+  { "Faktor für versiegelte Lagerung",
     "Multiplier for sealed storage",
     "Facteur pour un stockage sous vide" },  // STR_W_DRY_MULT
-  { "Luftdicht gelagert hält Filament länger. Die Schwellwerte oben werden für diese Materialien mit dem Faktor multipliziert.",
-    "Filament stored airtight lasts longer. The thresholds above are multiplied by this factor for those materials.",
-    "Stocké à l'abri de l'air, le filament se conserve plus longtemps. Pour les matériaux marqués « sous vide », les seuils ci-dessus sont multipliés par ce facteur." },  // STR_W_DRY_MULT_HINT
+  { "Versiegelt gelagert hält Filament länger. Die Schwellwerte oben werden für diese Materialien mit dem Faktor multipliziert.",
+    "Filament stored sealed lasts longer. The thresholds above are multiplied by this factor for those materials.",
+    "Stocké sous vide, le filament se conserve plus longtemps. Pour les matériaux marqués « sous vide », les seuils ci-dessus sont multipliés par ce facteur." },  // STR_W_DRY_MULT_HINT
   { "Gerätename",
     "Device name",
     "Nom de l'appareil" },  // STR_W_C_DEVNAME
@@ -1410,9 +1404,9 @@ const char* const STRINGS[][3] = {
   { "Links steht, was gerade auf dem Tag liegt, rechts, was die gewählte Spule ergäbe. Abweichende Zeilen sind farbig.",
     "On the left what the tag holds right now, on the right what the selected spool would put there. Lines that differ are coloured.",
     "À gauche, ce que le tag contient en ce moment ; à droite, ce que la bobine choisie y mettrait. Les lignes qui diffèrent sont en couleur." },  // STR_W_TAG_COMPARE
-  { "SD-Karte",
-    "SD card",
-    "Carte SD" },  // STR_W_C_LOGS
+  { "Protokoll",
+    "Log",
+    "Journal" },  // STR_W_C_LOGS
   { "Ansehen",
     "View",
     "Voir" },  // STR_W_LOG_VIEW
@@ -1458,9 +1452,6 @@ const char* const STRINGS[][3] = {
   { "Bitte erneut versuchen.",
     "Please try again.",
     "Veuillez réessayer." },  // STR_W_FW_RETRY
-  { "Update über GitHub",
-    "Update from GitHub",
-    "Mise à jour par GitHub" },  // STR_W_C_FW_GITHUB
   { "Kanal",
     "Channel",
     "Canal" },  // STR_W_FW_CHANNEL
@@ -1500,9 +1491,9 @@ const char* const STRINGS[][3] = {
   { "Suche fehlgeschlagen",
     "Check failed",
     "Échec de la recherche" },  // STR_W_FW_CHECK_FAIL
-  { "Der Kanal ist derselbe wie am Gerät. Das Image wird vom Gerät geladen, nicht vom Browser.",
-    "The channel is the same setting as on the device. The image is fetched by the device, not by this browser.",
-    "Le canal est le même réglage que sur l'appareil. C'est l'appareil qui télécharge le firmware, pas ce navigateur." },  // STR_W_FW_GH_HINT
+  { "Dieselbe Einstellung wie am Gerät. Das Image wird vom Gerät geladen, nicht vom Browser.",
+    "The same setting as on the device. The image is fetched by the device, not by this browser.",
+    "Le même réglage que sur l'appareil. C'est l'appareil qui télécharge le firmware, pas ce navigateur." },  // STR_W_FW_GH_HINT
   { "Veröffentlicht",
     "Released",
     "Publiée le" },  // STR_W_FW_RELEASED
@@ -1640,9 +1631,6 @@ const char* const STRINGS[][3] = {
   { "Gilt für jeden Zeitstempel des Geräts und für die Zählung der Trocknungstage. Kein Neustart nötig.",
     "Applies to every timestamp the device writes and to the drying day count. No restart needed.",
     "S'applique aux dates et heures notées par l'appareil et au décompte des jours depuis le dernier séchage. Sans redémarrage." },  // STR_TZ_HINT
-  { "Gilt für jeden Zeitstempel des Geräts und für die Zählung der Trocknungstage. Wirkt sofort, ohne Neustart.",
-    "Applies to every timestamp the device writes and to the drying day count. Takes effect at once, no restart.",
-    "S'applique aux dates et heures notées par l'appareil et au décompte des jours depuis le dernier séchage. Effet immédiat, sans redémarrage." },  // STR_W_TZ_NOTE
 
   { "Felder",
     "Fields",
@@ -1876,19 +1864,14 @@ const char* const STRINGS[][3] = {
     "material, colour, nozzle and bed temperature, diameter, length and "
     "weight. The ACE reads those itself. Fits an NTAG213.",
     "Le format décide qui pourra lire le tag.\n\nOpenSpool est un enregistrement NDEF contenant le matériau, la couleur, la marque, les températures et l'ID de la bobine ; FilaMan et les lecteurs OpenSpool savent le lire. Demande un NTAG215 ou un NTAG216.\n\nFilaMan est le même enregistrement, sous le nom de protocole qu'attend une installation FilaMan.\n\nTigerTag écrit des pages brutes selon la spécification ouverte TigerTag : matériau, marque, couleur, températures, poids et reste. Les applications TigerTag le lisent, ainsi que les imprimantes qui connaissent TigerTag. Tient sur un NTAG213.\n\nAnycubic ACE n'écrit aucun enregistrement, mais des pages brutes contenant la référence article, la marque, le matériau, la couleur, les températures de buse et de plateau, le diamètre, la longueur et le poids. L'ACE les lit directement. Tient sur un NTAG213." },  // STR_TW_OPT_FMT_INFO
-  { "OpenSpool",                     "OpenSpool",                  "OpenSpool" },  // STR_TW_FMT_OPENSPOOL
-  { "FilaMan",                       "FilaMan",                    "FilaMan" },  // STR_TW_FMT_FILAMAN
-  { "Anycubic ACE",                  "Anycubic ACE",               "Anycubic ACE" },  // STR_TW_FMT_ACE
-  { "Automatik an der Waage", "Automatic on the scale",
-    "Actions automatiques de la balance" },  // STR_W_C_TAGOPTS
-  { "Tag beim Verknüpfen schreiben", "Write the tag when linking",
-    "Écrire le tag à la liaison" },  // STR_W_TAGOPT_ASK
-  { "Format",                        "Format",                     "Format" },  // STR_W_TAGOPT_FMT
-  { "Gilt für das, was die Waage nach einem Verlinken selbst tut. "
-    "Das Format ist dasselbe wie beim Schreiben oben.",
-    "Applies to what the scale does on its own after a link. The format is the "
-    "same one the write above uses.",
-    "Ces réglages concernent ce que la balance fait d'elle-même après avoir lié un tag à une bobine. Le format est le même que pour l'écriture plus haut." },  // STR_W_TAGOPT_NOTE
+  { "OpenSpool",    "OpenSpool",    "OpenSpool" },  // STR_TW_FMT_OPENSPOOL
+  { "FilaMan",      "FilaMan",      "FilaMan" },  // STR_TW_FMT_FILAMAN
+  { "Anycubic ACE", "Anycubic ACE", "Anycubic ACE" },  // STR_TW_FMT_ACE
+  { "Gilt für das, was die Waage nach dem Verknüpfen selbst tut. "
+    "Beim Schreiben auf der Tag-Seite ist dieses Format voreingestellt.",
+    "Applies to what the scale does on its own after a link. Writing on the "
+    "tag page starts from this format.",
+    "Ces réglages concernent ce que la balance fait d'elle-même après avoir lié un tag à une bobine. L'écriture depuis la page Tags part de ce format." },  // STR_W_TAGOPT_NOTE
   { "Speichern", "Download", "Enregistrer" },  // STR_W_LOG_DOWNLOAD
   { "Kein Material passte - Filter aufgehoben",
     "No material matched - filter dropped",
@@ -1906,14 +1889,11 @@ const char* const STRINGS[][3] = {
     "Only the contents are compared, not the format. Off leaves the tag "
     "untouched.",
     "Si le tag indique un autre matériau, une autre marque ou une couleur nettement différente de celle de la bobine liée, la balance propose de le réécrire. Seul le contenu est comparé, pas le format. Désactivé : le tag reste intact." },  // STR_TW_OPT_MISM_INFO
-  { "Tag weicht ab",   "Tag disagrees", "Le tag ne correspond pas" },  // STR_TW_MISM_TITLE
-  { "%s",              "%s",            "%s" },  // STR_TW_MISM_HINT
-  { "Neu beschreiben", "Write again",   "Réécrire" },  // STR_TW_BTN_REWRITE
-  { "Tag",             "Tag",           "Tag" },  // STR_TW_MISM_TAG
-  { "Server",          "Server",        "Serveur" },  // STR_TW_MISM_SERVER
-  { "An der Waage fragen, wenn der Tag nicht zur Spule passt",
-    "Ask at the scale when the tag disagrees with the spool",
-    "Demander sur la balance quand le tag ne correspond pas à la bobine" },  // STR_W_TAGOPT_MISM
+  { "Tag weicht ab",                "Tag disagrees",       "Le tag ne correspond pas" },  // STR_TW_MISM_TITLE
+  { "%s",                           "%s",                  "%s" },  // STR_TW_MISM_HINT
+  { "Neu beschreiben",              "Write again",         "Réécrire" },  // STR_TW_BTN_REWRITE
+  { "Tag",                          "Tag",                 "Tag" },  // STR_TW_MISM_TAG
+  { "Server",                       "Server",              "Serveur" },  // STR_TW_MISM_SERVER
   { "Spule %d wird geschrieben...", "Writing spool %d...", "Écriture de la bobine %d..." },  // STR_W_TW_WRITING
   { "Tag wird geleert...",          "Erasing the tag...",  "Effacement du tag..." },  // STR_W_TW_ERASING
   { "Spule %d (%s) als %s geschrieben",
@@ -1966,15 +1946,15 @@ const char* const STRINGS[][3] = {
     "Bei fertigen STEMMA-QT-Kabeln von Drittanbietern stimmt die "
     "Pinreihenfolge oft nicht mit der des WT32-Kabels überein.\n\n"
     "Ist dieses Gerät bewusst ohne Waage gebaut, schalte sie unter "
-    "Einstellungen > Waage ab - dann verschwindet diese Meldung.",
+    "Einstellungen > Spulen & Waage ab - dann verschwindet diese Meldung.",
     "The NAU7802 does not answer on 0x2A. The NFC reader does, so SDA and SCL "
     "are basically fine.\n\n"
     "Check VIN, GND, SDA and SCL on the NAU7802.\n\n"
     "On third party STEMMA QT cables the pin order often does not match the "
     "WT32 cable.\n\n"
     "If this device was deliberately built without a scale, switch it off "
-    "under Settings > Scale and this finding goes away.",
-    "Le NAU7802 ne répond pas à l'adresse 0x2A. Le lecteur NFC, lui, répond : les fils SDA et SCL sont donc bons en principe.\n\nVérifiez les fils VIN, GND, SDA et SCL sur le NAU7802.\n\nSur les câbles STEMMA QT tout faits d'autres fabricants, l'ordre des broches diffère souvent de celui du câble WT32.\n\nSi cet appareil est volontairement monté sans balance, désactivez « Balance présente » dans Réglages > Balance : ce message disparaîtra." },  // STR_DIAG_NAU_MISSING_TEXT
+    "under Settings > Spools & scale and this finding goes away.",
+    "Le NAU7802 ne répond pas à l'adresse 0x2A. Le lecteur NFC, lui, répond : les fils SDA et SCL sont donc bons en principe.\n\nVérifiez les fils VIN, GND, SDA et SCL sur le NAU7802.\n\nSur les câbles STEMMA QT tout faits d'autres fabricants, l'ordre des broches diffère souvent de celui du câble WT32.\n\nSi cet appareil est volontairement monté sans balance, désactivez « Balance présente » dans Réglages > Bobines et balance : ce message disparaîtra." },  // STR_DIAG_NAU_MISSING_TEXT
 
   { "NFC-Reader fehlt (PN532)", "NFC reader missing (PN532)",
     "Lecteur NFC absent (PN532)" },  // STR_DIAG_PN532_MISSING_BANNER
@@ -2172,11 +2152,11 @@ const char* const STRINGS[][3] = {
     "Ce serveur Spoolman ne gère pas encore les tags nativement - cette fonction n'arrive qu'en v0.27. La source choisie est pourtant « Spoolman NFC (natif) ».\n\nLe tag a donc été enregistré dans le champ supplémentaire extra.tag. La bobine est bien retrouvée grâce à lui, mais pas par le chemin le plus rapide.\n\nSolution durable : mettre Spoolman à jour en v0.27 ou plus récent. La balance déplacera alors d'elle-même le tag vers la gestion native, lors de la prochaine liaison." },  // STR_TF_NOREL_TEXT
 
   // ── The tag on the other flange ──
-  { "Zweites Tag abfragen", "Ask for a second tag", "Demander un second tag" },  // STR_TAG2_ASK
+  { "Zweiten Tag abfragen", "Ask for a second tag", "Demander un second tag" },  // STR_TAG2_ASK
   { "Nach dem Verknüpfen",  "Right after a link",   "Juste après une liaison" },  // STR_TAG2_ASK_SUB
   { "An: nach jedem erfolgreichen Verknüpfen fragt die Waage nach einem "
-    "zweiten Tag. Spule umdrehen, Tag auflegen, fertig - es geht an dieselbe "
-    "Spule wie das erste.\n\n"
+    "zweiten Tag. Spule umdrehen, Tag auflegen, fertig - er geht an dieselbe "
+    "Spule wie der erste.\n\n"
     "Der Wunsch dahinter war ein zweiter Leser, einer je Gehäuseseite. Das "
     "gibt die Hardware nicht her, also macht hier ein Ablauf, was sonst ein "
     "Bauteil täte.\n\n"
@@ -2184,9 +2164,9 @@ const char* const STRINGS[][3] = {
     "Chip-UID käme also ohnehin irgendwann dazu. Die Frage sagt nur, wann der "
     "Moment dafür ist. Zwei NTAGs teilen dagegen gar nichts, und ohne die "
     "Frage müsste die Spule ein zweites Mal von Hand gesucht werden.\n\n"
-    "Die Zeile erscheint nur, wo die gewählte Quelle mehr als ein Tag halten "
-    "kann. Ob das zweite Tag auch beschrieben wird, entscheidet weiterhin die "
-    "Einstellung zum Tag-Schreiben.",
+    "Die Zeile erscheint nur, wo die gewählte Quelle mehr als einen Tag halten "
+    "kann. Ob der zweite Tag auch beschrieben wird, entscheidet weiterhin die "
+    "Einstellung „Beim Verknüpfen schreiben“.",
     "On: after every successful link the scale asks for a second tag. Turn the "
     "spool over, put the tag on the reader, done - it goes to the same spool "
     "as the first one.\n\n"
@@ -2198,15 +2178,15 @@ const char* const STRINGS[][3] = {
     "to be looked up by hand a second time.\n\n"
     "The row only appears where the selected source can hold more than one "
     "tag. Whether the second tag is written as well is still decided by the "
-    "tag writing setting.",
-    "Activé : après chaque liaison réussie, la balance demande un second tag. Retournez la bobine, posez le tag sur le lecteur, c'est fait - il est lié à la même bobine que le premier.\n\nLa demande d'origine était un second lecteur, un de chaque côté du boîtier. Le matériel ne le permet pas : c'est donc une étape à l'écran qui remplace ce composant.\n\nSur une bobine Bambu, les deux puces portent la même tray_uuid : l'UID de la seconde puce finirait donc par être ajouté de toute façon. La question indique seulement le bon moment pour le faire. Deux NTAG, en revanche, n'ont rien en commun : sans cette question, il faudrait rechercher la bobine à la main une seconde fois.\n\nCette ligne n'apparaît que si la source choisie peut contenir plus d'un tag. L'écriture des données sur le second tag reste décidée par le réglage « Écrire le tag après la liaison »." },  // STR_TAG2_ASK_INFO
-  { "Zweites Tag", "Second tag", "Second tag" },  // STR_TAG2_TITLE
-  { "Spule umdrehen und das zweite Tag auflegen",
+    "\"Write when linking\" setting.",
+    "Activé : après chaque liaison réussie, la balance demande un second tag. Retournez la bobine, posez le tag sur le lecteur, c'est fait - il est lié à la même bobine que le premier.\n\nLa demande d'origine était un second lecteur, un de chaque côté du boîtier. Le matériel ne le permet pas : c'est donc une étape à l'écran qui remplace ce composant.\n\nSur une bobine Bambu, les deux puces portent la même tray_uuid : l'UID de la seconde puce finirait donc par être ajouté de toute façon. La question indique seulement le bon moment pour le faire. Deux NTAG, en revanche, n'ont rien en commun : sans cette question, il faudrait rechercher la bobine à la main une seconde fois.\n\nCette ligne n'apparaît que si la source choisie peut contenir plus d'un tag. L'écriture des données sur le second tag reste décidée par le réglage « Écrire à la liaison »." },  // STR_TAG2_ASK_INFO
+  { "Zweiter Tag", "Second tag", "Second tag" },  // STR_TAG2_TITLE
+  { "Spule umdrehen und den zweiten Tag auflegen",
     "Turn the spool over and place the second tag",
     "Retournez la bobine et posez le second tag" },  // STR_TAG2_PROMPT
   { "Schließt in %d s",      "Closes in %d s",    "Se ferme dans %d s" },  // STR_TAG2_CLOSES_IN
   { "Fertig",                "Done",              "Terminer" },  // STR_TAG2_BTN_DONE
-  { "Zweites Tag verknüpft", "Second tag linked", "Second tag lié" },  // STR_TAG2_LINKED
+  { "Zweiter Tag verknüpft", "Second tag linked", "Second tag lié" },  // STR_TAG2_LINKED
 
   // ── A device built without a load cell ──
   { "Keine Waage angeschlossen", "No scale connected", "Aucune balance connectée" },  // STR_NO_SCALE
@@ -2285,8 +2265,8 @@ const char* const STRINGS[][3] = {
   { "Beide Tags gehören jetzt zu dieser Spule.",
     "Both tags now belong to this spool.",
     "Les deux tags appartiennent maintenant à cette bobine." },  // STR_TAG2_LINKED_INFO
-  { "Zweites Tag nicht verknüpft", "Second tag not linked", "Second tag non lié" },  // STR_TAG2_FAILED
-  { "Spule #%d verliert das Tag.",
+  { "Zweiter Tag nicht verknüpft", "Second tag not linked", "Second tag non lié" },  // STR_TAG2_FAILED
+  { "Spule #%d verliert den Tag.",
     "Spool #%d loses the tag.",
     "La bobine #%d perdra ce tag." },  // STR_TAGMOVE_HINT
   { "Umhängen",                "Move",           "Déplacer" },  // STR_TAGMOVE_BTN
@@ -2406,7 +2386,6 @@ const char* const STRINGS[][3] = {
   { "Drucker meldet %s - Zuordnung im Backend prüfen",
     "Printer reports %s - check the assignment in the backend",
     "Imprimante : %s - vérifier l'affectation" },  // STR_AMSD_TYPE_CONFLICT
-  { "Snapmaker-Tags lesen", "Read Snapmaker tags", "Lire les tags Snapmaker" },  // STR_W_SNAPMAKER
   { "Liest Material und Farbe von Snapmaker-Tags. Automatisch: Die Snapmaker-Schlüssel gehen nur an einen Tag, der die Bambu-Schlüssel abgelehnt hat, und ab dem ersten Snapmaker-Tag gilt An. An: Jeder 4-Byte-Tag, der kein Bambu-Tag ist, bekommt sie, das kostet ihn etwa eine halbe Sekunde.",
     "Reads material and colour off Snapmaker tags. Automatic: Snapmaker's keys only go to a tag that has refused the Bambu keys, and from the first Snapmaker tag on it works as On. On: every 4 byte tag that is not a Bambu tag gets them, which costs it about half a second.",
     "Lit le matériau et la couleur des tags Snapmaker. Automatique : les clés Snapmaker ne sont envoyées qu'à un tag qui a refusé les clés Bambu, et à partir du premier tag Snapmaker la balance fonctionne comme en mode Activé. Activé : chaque tag de 4 octets qui n'est pas un tag Bambu les reçoit, ce qui lui coûte environ une demi-seconde." },  // STR_W_SNAPMAKER_HINT
@@ -3817,8 +3796,6 @@ const char* const STRINGS[][3] = {
     "lecture seule, pas d'affectation" },  // STR_W_AMS_SOURCE_RO
   { "Noch nicht erreicht. Die Waage fragt etwa 20 s nach dem Start und beim Öffnen der AMS-Ansicht.", "Not reached yet. The scale asks about 20 s after starting and when the AMS view opens.",
     "Pas encore joint. La balance interroge environ 20 s après le démarrage et à l'ouverture de la vue AMS." },  // STR_W_AMS_SOURCE_UNSEEN
-  { "Creality-CFS-Tags lesen und schreiben", "Read and write Creality CFS tags",
-    "Lire et écrire les tags Creality CFS" },  // STR_W_CREALITY
   { "Liest Creality-CFS-Tags (K2 Plus, K2 Pro, K2 Max, Hi): Material, Farbe und Gewicht. Bietet an, einen leeren MIFARE-Tag mit den Daten der Spule zu beschreiben, damit das CFS ihn erkennt. Automatisch: Der Creality-Schlüssel kommt erst an einen Tag, der die Bambu-Schlüssel abgelehnt hat, und ab dem ersten Creality-Tag gilt An. An: Ein neuer 4-Byte-Tag wird zuerst als Creality-Tag versucht, das kostet jeden neuen Bambu-Tag einmal etwa eine Sekunde.",
     "Reads Creality CFS tags (K2 Plus, K2 Pro, K2 Max, Hi): material, colour and weight. Offers to write a blank MIFARE tag with the spool's data so the CFS recognises it. Automatic: the Creality key only goes to a tag that has refused the Bambu keys, and from the first Creality tag on it works as On. On: a new 4 byte tag is tried as a Creality tag first, which costs every new Bambu tag about a second, once.",
     "Lit les tags Creality CFS (K2 Plus, K2 Pro, K2 Max, Hi) : matériau, couleur et poids. Propose d'écrire les données de la bobine sur un tag MIFARE vierge pour que le CFS le reconnaisse. Automatique : la clé Creality n'est envoyée qu'à un tag qui a refusé les clés Bambu, et à partir du premier tag Creality la balance fonctionne comme en mode Activé. Activé : un nouveau tag de 4 octets est d'abord essayé comme tag Creality, ce qui coûte une fois environ une seconde à chaque nouveau tag Bambu." },  // STR_W_CREALITY_HINT
@@ -4127,7 +4104,7 @@ const char* const STRINGS[][3] = {
     "Rouge après ce nombre de jours sans séchage." },  // STR_DRY_PAD_HINT_RED
   { "So lange bleibt eine abgenommene Spule vorgemerkt, 5 bis 600 s.", "How long a lifted spool stays noted, 5 to 600 s.",
     "Durée pendant laquelle une bobine retirée reste notée, 5 à 600 s." },  // STR_AMS_PAD_HINT
-  { "Spule per ID verlinken", "Link spool by ID",
+  { "Spule per ID verknüpfen", "Link spool by ID",
     "Lier une bobine par ID" },  // STR_ID_PAD_LINK_TITLE
   { "Spule per ID kopieren", "Copy spool by ID",
     "Copier une bobine par ID" },  // STR_ID_PAD_COPY_TITLE
@@ -4366,8 +4343,6 @@ const char* const STRINGS[][3] = {
     "La recherche a échoué. Veuillez réessayer." },  // STR_W_WIFI_SCAN_FAIL
   { "Die Waage ist gerade mit dem WLAN beschäftigt. Gleich noch einmal versuchen.", "The scale is busy with its WiFi. Please try again in a moment.",
     "La balance est occupée avec son WiFi. Réessayez dans un instant." },  // STR_W_WIFI_BUSY
-  { "Tag-Formate", "Tag formats",
-    "Formats de tag" },  // STR_W_C_TAG_FORMATS
   { "Netz wählen", "Choose a network",
     "Choisir un réseau" },  // STR_W_WIFI_PICK
   { "L", "L",
@@ -4633,9 +4608,6 @@ const char* const STRINGS[][3] = {
     "data stays untouched.\n\n"
     "Needs the PN7160 reader. Off: the tag stays as it is.",
     "Après chaque poids envoyé, la balance écrit la quantité utilisée sur un OpenPrintTag, comme une imprimante Prusa : le poids plein du tag moins ce qui est sur la balance. Seule la zone des imprimantes est écrite ; les données du fabricant restent intactes.\n\nLecteur PN7160 requis. Désactivé : le tag reste tel quel." },  // STR_TW_OPT_OPTW_INFO
-  { "Restgewicht auch auf OpenPrintTag schreiben (bei „Gewicht updaten“)",
-    "Also write the remaining weight onto an OpenPrintTag (with \"Update Weight\")",
-    "Écrire aussi le poids restant sur un OpenPrintTag (avec « Envoyer le poids »)" },  // STR_W_TAGOPT_OPTW
   { "Tag nicht beschrieben", "Tag not written", "Tag non écrit" },  // STR_OPTW_FAIL_TITLE
   { "Der Tag ließ sich nicht lesen oder lag nicht mehr auf. Das Gewicht steht "
     "im Backend, auf dem Tag steht noch der alte Wert.",
@@ -4757,30 +4729,24 @@ const char* const STRINGS[][3] = {
   { "Der erste Tag wird um Mitternacht gespeichert, danach erscheint hier jeder Tag.",
     "The first day is kept at midnight; from then on every day shows up here.",
     "Le premier jour est enregistré à minuit ; ensuite, chaque jour apparaît ici." },  // STR_W_CLIMATE_DAYS_EMPTY
-  { "Tagesmittel", "daily mean",
-    "moyenne du jour" },  // STR_W_CLIMATE_KEY_MEAN
-  { "bis zum Tageshöchstwert", "up to the daily high",
-    "jusqu'au maximum du jour" },  // STR_W_CLIMATE_KEY_RH
-  { "Tagestief bis -hoch", "daily low to high",
-    "du minimum au maximum du jour" },  // STR_W_CLIMATE_KEY_T
-  { "Raumklima einrechnen", "Count room climate",
-    "Climat ambiant compris" },  // STR_DRY_CLIMATE_SWITCH
-  { "Raumklima in der Erinnerung einrechnen", "Count the room climate in the reminder",
-    "Prendre en compte le climat ambiant dans le rappel" },  // STR_W_DRY_CLIMATE_SWITCH
-  { "Feuchte Tage zählen mehr, trockene weniger: das Tagesmittel der Luftfeuchte durch 50 %, zwischen einem halben und zwei Tagen. Nur für Filament in der Raumluft: im Modus Material nicht für Materialien, die als luftdicht gelagert markiert sind. Tage ohne Messung zählen einfach. Das Filament sollte im selben Raum wie die Waage lagern.",
-    "Humid days count more, dry ones less: the day's mean humidity divided by 50 %, between half a day and two days. Only for filament in the room air: in the material mode not for materials marked as stored airtight. Days without a measurement count as one. The filament should be kept in the same room as the scale.",
-    "Les jours humides comptent davantage, les jours secs moins : l'humidité moyenne du jour divisée par 50 %, entre une demi-journée et deux jours. Uniquement pour le filament à l'air ambiant : en mode matériau, pas pour les matériaux marqués comme stockés hermétiquement. Les jours sans mesure comptent pour un. Le filament doit être stocké dans la même pièce que la balance." },  // STR_W_DRY_CLIMATE_NOTE
+  { "Tagesmittel",             "daily mean",           "moyenne du jour" },  // STR_W_CLIMATE_KEY_MEAN
+  { "bis zum Tageshöchstwert", "up to the daily high", "jusqu'au maximum du jour" },  // STR_W_CLIMATE_KEY_RH
+  { "Tagestief bis -hoch",     "daily low to high",    "du minimum au maximum du jour" },  // STR_W_CLIMATE_KEY_T
+  { "Raumklima einrechnen",    "Count room climate",   "Climat ambiant compris" },  // STR_DRY_CLIMATE_SWITCH
+  { "Feuchte Tage zählen mehr, trockene weniger: das Tagesmittel der Luftfeuchte durch 50 %, zwischen einem halben und zwei Tagen. Nur für Filament in der Raumluft: im Modus Material nicht für Materialien, die als versiegelt markiert sind. Tage ohne Messung zählen einfach. Das Filament sollte im selben Raum wie die Waage lagern.",
+    "Humid days count more, dry ones less: the day's mean humidity divided by 50 %, between half a day and two days. Only for filament in the room air: in the material mode not for materials marked as sealed. Days without a measurement count as one. The filament should be kept in the same room as the scale.",
+    "Les jours humides comptent davantage, les jours secs moins : l'humidité moyenne du jour divisée par 50 %, entre une demi-journée et deux jours. Uniquement pour le filament à l'air ambiant : en mode matériau, pas pour les matériaux marqués comme stockés sous vide. Les jours sans mesure comptent pour un. Le filament doit être stocké dans la même pièce que la balance." },  // STR_W_DRY_CLIMATE_NOTE
   { "Letzte 30 Tage: %d %% im Mittel, ein Tag zählt wie %.2f",
     "Last 30 days: %d %% on average, a day counts as %.2f",
     "30 derniers jours : %d %% en moyenne, un jour compte pour %.2f" },  // STR_W_DRY_CLIMATE_RECENT_FMT
   { "Noch kein gemessener Tag, bis dahin zählt jeder Tag einfach.",
     "No measured day yet; until then every day counts as one.",
     "Aucun jour mesuré pour l'instant ; d'ici là, chaque jour compte pour un." },  // STR_W_DRY_CLIMATE_NO_DAYS
-  { "Die Trocknungserinnerung färbt bei jeder Spule das Trocknungsdatum: grün, gelb ab der ersten Schwelle, rot ab der zweiten. Gezählt werden die Tage seit dem letzten Trocknen.\n\nMaterial: Jedes Material hat eigene Schwellen, einstellbar im Browser. Lagert ein Material luftdicht, werden seine Schwellen mit dem Faktor für luftdichte Lagerung multipliziert.\n\nManuell: Zwei Schwellen für alle Spulen, hier zum Antippen.",
-    "The drying reminder colours the drying date of every spool: green, amber from the first threshold, red from the second. It counts the days since the last drying.\n\nMaterial: every material has its own thresholds, set in the browser. A material stored airtight has its thresholds multiplied by the factor for airtight storage.\n\nManual: two thresholds for every spool, set here with a tap.",
+  { "Die Trocknungserinnerung färbt bei jeder Spule das Trocknungsdatum: grün, gelb ab der ersten Schwelle, rot ab der zweiten. Gezählt werden die Tage seit dem letzten Trocknen.\n\nMaterial: Jedes Material hat eigene Schwellen, einstellbar im Browser. Lagert ein Material versiegelt, werden seine Schwellen mit dem Faktor für versiegelte Lagerung multipliziert.\n\nManuell: Zwei Schwellen für alle Spulen, hier zum Antippen.",
+    "The drying reminder colours the drying date of every spool: green, yellow from the first threshold, red from the second. It counts the days since the last drying.\n\nMaterial: every material has its own thresholds, set in the browser. A material stored sealed has its thresholds multiplied by the factor for sealed storage.\n\nManual: two thresholds for every spool, set here with a tap.",
     "Le rappel de séchage colore la date de séchage de chaque bobine : vert, jaune dès le premier seuil, rouge dès le second. Il compte les jours depuis le dernier séchage.\n\nMatériau : chaque matériau a ses propres seuils, réglables dans le navigateur. Pour un matériau stocké sous vide, ses seuils sont multipliés par le facteur de stockage sous vide.\n\nManuel : deux seuils pour toutes les bobines, réglables ici d'un appui." },  // STR_DRY_HELP
-  { "Die Trocknungserinnerung färbt bei jeder Spule das Trocknungsdatum: grün, gelb ab der ersten Schwelle, rot ab der zweiten. Gezählt werden die Tage seit dem letzten Trocknen.\n\nMaterial: Jedes Material hat eigene Schwellen, einstellbar im Browser. Lagert ein Material luftdicht, werden seine Schwellen mit dem Faktor für luftdichte Lagerung multipliziert.\n\nManuell: Zwei Schwellen für alle Spulen, hier zum Antippen.\n\nRaumklima einrechnen: Mit dem Klimasensor zählt jeder Tag nach seiner mittleren Luftfeuchte. 50 % zählt als ein Tag. Bei 60 % zählen 5 Tage wie 6, bei 40 % wie 4. Höchstens zählt ein Tag doppelt, mindestens halb. Tage ohne Messung zählen als ein Tag, daher wirkt das Klima erst nach und nach. Im Modus Material gilt es nur für Materialien, die nicht luftdicht lagern, im Modus Manuell für alle Spulen. Das Filament sollte im selben Raum wie die Waage lagern.",
-    "The drying reminder colours the drying date of every spool: green, amber from the first threshold, red from the second. It counts the days since the last drying.\n\nMaterial: every material has its own thresholds, set in the browser. A material stored airtight has its thresholds multiplied by the factor for airtight storage.\n\nManual: two thresholds for every spool, set here with a tap.\n\nCount room climate: with the climate sensor, every day counts by its mean humidity. At 50 % a day counts as one. At 60 %, 5 days count as 6; at 40 %, as 4. A day counts at most double and at least half. Days without a measurement count as one day, so the climate shows its effect only over time. In the material mode it applies only to materials not stored airtight, in the manual mode to every spool. The filament should be kept in the same room as the scale.",
+  { "Die Trocknungserinnerung färbt bei jeder Spule das Trocknungsdatum: grün, gelb ab der ersten Schwelle, rot ab der zweiten. Gezählt werden die Tage seit dem letzten Trocknen.\n\nMaterial: Jedes Material hat eigene Schwellen, einstellbar im Browser. Lagert ein Material versiegelt, werden seine Schwellen mit dem Faktor für versiegelte Lagerung multipliziert.\n\nManuell: Zwei Schwellen für alle Spulen, hier zum Antippen.\n\nRaumklima einrechnen: Mit dem Klimasensor zählt jeder Tag nach seiner mittleren Luftfeuchte. 50 % zählt als ein Tag. Bei 60 % zählen 5 Tage wie 6, bei 40 % wie 4. Höchstens zählt ein Tag doppelt, mindestens halb. Tage ohne Messung zählen als ein Tag, daher wirkt das Klima erst nach und nach. Im Modus Material gilt es nur für Materialien, die nicht versiegelt lagern, im Modus Manuell für alle Spulen. Das Filament sollte im selben Raum wie die Waage lagern.",
+    "The drying reminder colours the drying date of every spool: green, yellow from the first threshold, red from the second. It counts the days since the last drying.\n\nMaterial: every material has its own thresholds, set in the browser. A material stored sealed has its thresholds multiplied by the factor for sealed storage.\n\nManual: two thresholds for every spool, set here with a tap.\n\nCount room climate: with the climate sensor, every day counts by its mean humidity. At 50 % a day counts as one. At 60 %, 5 days count as 6; at 40 %, as 4. A day counts at most double and at least half. Days without a measurement count as one day, so the climate shows its effect only over time. In the material mode it applies only to materials not stored sealed, in the manual mode to every spool. The filament should be kept in the same room as the scale.",
     "Le rappel de séchage colore la date de séchage de chaque bobine : vert, jaune dès le premier seuil, rouge dès le second. Il compte les jours depuis le dernier séchage.\n\nMatériau : chaque matériau a ses propres seuils, réglables dans le navigateur. Pour un matériau stocké sous vide, ses seuils sont multipliés par le facteur de stockage sous vide.\n\nManuel : deux seuils pour toutes les bobines, réglables ici d'un appui.\n\nClimat ambiant compris : avec le capteur, chaque jour compte selon son humidité moyenne. À 50 %, un jour compte pour un. À 60 %, 5 jours comptent pour 6 ; à 40 %, pour 4. Un jour compte au plus double et au moins pour moitié. Les jours sans mesure comptent pour un jour, l'effet du climat n'apparaît donc que peu à peu. En mode matériau, cela ne concerne que les matériaux non stockés sous vide ; en mode manuel, toutes les bobines. Le filament doit être stocké dans la même pièce que la balance." },  // STR_DRY_HELP_CLIMATE
   { "Modus",                                "Mode",                                 "Mode" },  // STR_W_DRY_MODE
   { "Kein Ampelsignal am Trocknungsdatum.", "No traffic light on the drying date.",
@@ -4793,9 +4759,9 @@ const char* const STRINGS[][3] = {
   { "Nachricht",                       "Message",                         "Message" },  // STR_TV_MESSAGE
   { "Dritte Farbe",                    "Third colour",                    "3e couleur" },  // STR_W_TAG_COLOR3
   { "TigerTag",                        "TigerTag",                        "TigerTag" },  // STR_TW_FMT_TIGERTAG
-  { "Restgewicht auf TigerTag schreiben (bei „Gewicht updaten“)",
-    "Write the remaining weight onto a TigerTag (with \"Update Weight\")",
-    "Écrire le poids restant sur un TigerTag (avec « Envoyer le poids »)" },  // STR_W_TAGOPT_TTW
+  { "Nach jedem gesendeten Gewicht („Gewicht updaten“)",
+    "After every weight sent (\"Update Weight\")",
+    "Après chaque poids envoyé (« Envoyer le poids »)" },  // STR_W_TAGOPT_TTW
   { "Nur eigene Tags", "Own tags only",  "Mes tags seuls" },  // STR_TTW_OWN
   { "Alle TigerTags",  "Every TigerTag", "Tout TigerTag" },  // STR_TTW_ALL
   { "Der TigerTag ist nicht mit dieser Spule verknüpft. Das Gewicht steht im "
@@ -4819,9 +4785,9 @@ const char* const STRINGS[][3] = {
     "Applis et imprimantes TigerTag, dès NTAG213" },  // STR_TWF_TIGERTAG_SUB
   { "Anycubic ACE Pro, ab NTAG213", "Anycubic ACE Pro, NTAG213 and up",
     "Anycubic ACE Pro, dès NTAG213" },  // STR_TWF_ACE_SUB
-  { "Gilt auch, wenn in der Tag-Ansicht oder auf der Tag-Seite im Browser geschrieben wird.",
-    "Also used when writing from the tag view or from the tag page in the browser.",
-    "Vaut aussi pour l'écriture depuis la vue du tag ou depuis la page Tags du navigateur." },  // STR_TWF_FOOTER
+  { "Gilt auch beim Schreiben in der Tag-Ansicht. Die Tag-Seite im Browser startet damit.",
+    "Also used when writing from the tag view. The tag page in the browser starts from it.",
+    "Vaut aussi dans la vue du tag. La page Tags du navigateur part de ce format." },  // STR_TWF_FOOTER
   { "Restgewicht auf TigerTag", "Remaining weight to TigerTag",
     "Poids restant sur TigerTag" },  // STR_TTW_ROW
   { "Der Tag bleibt, wie er ist", "The tag stays as it is",
@@ -4893,6 +4859,42 @@ const char* const STRINGS[][3] = {
     "Ce TigerTag porte la signature d'authenticité du fabricant. L'écraser ou l'effacer la supprime définitivement. On peut le lier sans écrire." },  // STR_TT_MAKER_HINT
   { "Tags auf der Spule aktuell halten", "Keep the spool's tags up to date",
     "Garder les tags de la bobine à jour" },  // STR_TW_SECT_KEEP
+  { "WLAN | Gerätename", "WiFi | Device name",
+    "WiFi | Nom de l'appareil" },  // STR_W_SEC_CONN_SUB
+  { "Tags | Waage | Listen", "Tags | Scale | Lists",
+    "Tags | Balance | Listes" },  // STR_W_SEC_SCALE_SUB
+  { "Aufwachen | Anzeige | Theme", "Waking | Display | Theme",
+    "Réveil | Affichage | Thème" },  // STR_W_SEC_DISPLAY_SUB
+  { "Zeitzone | NFC-Reset", "Time zone | NFC reset",
+    "Fuseau horaire | Réinit. NFC" },  // STR_W_SEC_SYSTEM_SUB
+  { "Aufwachen",                         "Waking",                           "Réveil" },  // STR_W_C_WAKE
+  { "Prüft, ob der Reset-Draht des PN532 an Pin 7 (RSTPDN) sitzt. Der Leser ist dabei einen Moment aus, die Waage zeigt das Ergebnis ebenfalls.",
+    "Checks whether the PN532's reset wire sits on pin 7 (RSTPDN). The reader is off for a moment, and the scale shows the result as well.",
+    "Vérifie si le fil de réinitialisation du PN532 est sur la broche 7 (RSTPDN). Le lecteur est éteint un instant, et la balance affiche aussi le résultat." },  // STR_W_NFCRST_NOTE
+  { "Jetzt prüfen", "Check now", "Vérifier maintenant" },  // STR_W_NFCRST_RUN
+  { "Nur für einen PN532. Dieser Leser ist ein PN7160, den Pin 7 ein- und ausschaltet.",
+    "Only for a PN532. This reader is a PN7160, which pin 7 switches on and off.",
+    "Uniquement pour un PN532. Ce lecteur est un PN7160, que la broche 7 allume et éteint." },  // STR_W_NFCRST_PN7160
+  { "Anzeigen", "Show", "Afficher" },  // STR_W_LOG_SHOW
+  { "Alles für eine Fehlersuche, auch jeder Knopfdruck. Ohne die Spur, welcher Bildschirm wann aufging.",
+    "Everything a fault report needs, every button press included. Without the trace of which screen opened when.",
+    "Tout ce qu'il faut pour un rapport d'erreur, chaque appui sur un bouton compris. Sans la trace des écrans ouverts." },  // STR_W_LOG_LVL_MIN_SUB
+  { "Wie Minimal, dazu welcher Bildschirm wann aufging. Reicht für fast jede Fehlermeldung.",
+    "As Minimal, plus which screen opened when. Enough for almost every bug report.",
+    "Comme Minimal, plus la trace des écrans ouverts. Suffit pour presque tout rapport de bug." },  // STR_W_LOG_LVL_NORM_SUB
+  { "Dazu Einzelschritte und Speicherstände, rund vier von fünf Zeilen. Nur, wenn danach gefragt wird: füllt den Speicher schnell.",
+    "Adds single steps and memory readings, about four lines in five. Only when asked for: it fills the storage fast.",
+    "Ajoute les étapes détaillées et l'état de la mémoire, environ quatre lignes sur cinq. Seulement sur demande : remplit vite le stockage." },  // STR_W_LOG_LVL_VERB_SUB
+  { "Leser antwortet nicht", "Reader not answering", "Lecteur sans réponse" },  // STR_NFCRST_NOREADER_TITLE
+  { "Der Leser hat nach dem Test nicht geantwortet. Das sagt nichts über den Reset-Draht: Prüfe Kabel und Stecker und versuche es noch einmal. Der bisherige Befund bleibt.",
+    "The reader did not answer after the check. That says nothing about the reset wire: check the cable and the connector and try again. The earlier verdict stays.",
+    "Le lecteur n'a pas répondu après le test. Cela ne dit rien du fil de réinitialisation : vérifiez le câble et le connecteur, puis réessayez. Le résultat précédent est conservé." },  // STR_NFCRST_NOREADER_TEXT
+  { "Die Waage ist gerade beschäftigt. Bitte gleich noch einmal versuchen.",
+    "The scale is busy right now. Please try again in a moment.",
+    "La balance est occupée. Veuillez réessayer dans un instant." },  // STR_W_NFCRST_BUSY
+  { "Bei Aus wirkt der Umfang nur noch aufs Sitzungsprotokoll unten: Ausführlich legt dort die Zusatzzeilen ab.",
+    "With Off, the scope only affects the session log below: Verbose adds its extra lines there.",
+    "Sur Désactivé, le niveau n'agit plus que sur le journal de session ci-dessous : Détaillé y ajoute ses lignes supplémentaires." },  // STR_W_LOG_LVL_OFF_NOTE
 };
 
 StringID tagWriteResultString(uint8_t code) {

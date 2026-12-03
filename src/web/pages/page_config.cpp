@@ -1,7 +1,12 @@
-// Settings: the tag formats, the device, the WiFi (page_config_wifi.cpp),
-// the device name, the list limits, the display gain and the time zone. Small
-// cards rather than thin pages - an eighth tab would cost more than it
-// returns.
+// Settings, in four folded sections named like the device's settings tiles
+// and opened one at a time: Connection (the WiFi, page_config_wifi.cpp, and
+// the device name), Spools & scale (the settings table's section,
+// page_config_scale.cpp, and the list limits), Display/Sound (waking, the
+// display gain, the theme) and System (the time zone). Arranged by subject,
+// not a copy of the device's menu: whatever has a tab of its own - drying,
+// printer, labels, empty spools, backend - is not repeated here (Nikolai,
+// 03.12.2026). Folded, because open the page ran to several screens before
+// the setting someone came for.
 //
 // The device name came from a page of its own. It belongs here: it is a
 // setting like the others, and the device has no way to type it - the address
@@ -29,7 +34,10 @@
 #include "services/user_options.h"
 #include "services/time_service.h"
 #include "services/wifi_manager.h"
+#include "web/pages/page_config_nfc.h"
+#include "web/pages/page_config_scale.h"
 #include "web/pages/page_config_wifi.h"
+#include "web/pages/page_tags_opts.h"
 #include "web/web_access.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
@@ -122,50 +130,6 @@ static void addSwitch(String &h, const char *id, bool on, int label, int hint) {
   h += F("-s'></span>");
 }
 
-// One foreign tag family: automatic, on or off (services/tag_read_rules.h),
-// and whether a tag of it has opened on this scale, which is what moves
-// automatic to the full path. Rendered with its state, like the switches.
-static void addTagReadMode(String &h, const char *id, TagReadFamily family, int label,
-                           int hint) {
-  static const int OPTION_LABELS[] = {STR_W_TAGRD_AUTO, STR_W_TAGRD_ON, STR_W_TAGRD_OFF};
-  const TagReadMode mode = tagReadModeOf(family);
-  h += F("<div class='field'><label for='");
-  h += id;
-  h += F("'>");
-  h += T(label);
-  h += F("</label><select id='");
-  h += id;
-  h += F("'>");
-  for (uint8_t m = TAG_READ_AUTO; m <= TAG_READ_OFF; m++) {
-    h += F("<option value='");
-    h += String((unsigned)m);
-    h += F("'");
-    if (m == mode) h += F(" selected");
-    h += F(">");
-    h += T(OPTION_LABELS[m]);
-    h += F("</option>");
-  }
-  h += F("</select><span class='hint'>");
-  h += T(hint);
-  h += F(" ");
-  h += T(tagReadSeen(family) ? STR_W_TAGRD_SEEN : STR_W_TAGRD_UNSEEN);
-  h += F("</span><span class='msg' id='");
-  h += id;
-  h += F("-s'></span></div>");
-}
-
-// Which foreign tags the reader tries. First on the page: these are the
-// settings people come here for, and the list grows with every maker added.
-// Both take effect with the next tag and need no restart.
-static void addTagFormatsCard(String &h) {
-  h += F("<div class='card'><h2>");
-  h += T(STR_W_C_TAG_FORMATS);
-  h += F("</h2>");
-  addTagReadMode(h, "sn", TAG_READ_SNAPMAKER, STR_W_SNAPMAKER, STR_W_SNAPMAKER_HINT);
-  addTagReadMode(h, "cr", TAG_READ_CREALITY, STR_W_CREALITY, STR_W_CREALITY_HINT);
-  h += F("</div>");
-}
-
 // The manual's page on moving the reset wire to RSTPDN, with the photo of
 // the module. French readers get the English page, as the manual has no other.
 static const __FlashStringHelper* nfcResetDocsUrl() {
@@ -185,6 +149,12 @@ static void addNfcWakeSwitch(String &h) {
   h += T(STR_W_NFC_WAKE);
   h += F("</label><span class='hint'>");
   h += T(available ? STR_W_NFC_WAKE_HINT : STR_W_NFC_WAKE_LOCKED);
+  // The check is on this page too now, in System: the link opens it there.
+  if (!available) {
+    h += F(" <a class='go' href='#system'>");
+    h += T(STR_NFCRST_ROW);
+    h += F(" &rarr;</a>");
+  }
   h += F("</span><span class='msg' id='nw-s'></span><details class='more'><summary>");
   h += T(STR_BTN_MORE_INFO);
   h += F("</summary><p class='hint'>");
@@ -196,27 +166,35 @@ static void addNfcWakeSwitch(String &h) {
   h += F(" &rarr;</a></p></details></div>");
 }
 
-// What kind of device this is and how it wakes. Waking on load had been
-// documented in user_options.h since it was written and was never switchable:
-// loadPrefs() read it, display_power.cpp acted on it, and no line in the
-// firmware ever wrote it. This is that missing half.
-//
-// Unlike every other switch on this page the scale switch needs a restart:
-// the home screen reads it once while it is built, so the restart button that
-// the status page already offers is repeated here rather than sending the
-// user off to find it. It stays the last thing in the card.
-static void addDeviceCard(String &h) {
+// How the device wakes. Waking on load had been documented in user_options.h
+// since it was written and was never switchable: loadPrefs() read it,
+// display_power.cpp acted on it, and no line in the firmware ever wrote it.
+// This is that missing half. The scale switch that shared the card moved to
+// Spools & scale, where the device has it.
+static void addWakeCard(String &h) {
   h += F("<div class='card'><h2>");
-  h += T(STR_W_C_DEVICE);
+  h += T(STR_W_C_WAKE);
   h += F("</h2>");
   addSwitch(h, "wk", g_wake_on_load, STR_W_WAKE, STR_W_WAKE_HINT);
   h += F("</div>");
   addNfcWakeSwitch(h);
-  addSwitch(h, "sf", g_scale_fitted, STR_W_SCALE_FITTED, STR_W_SCALE_FITTED_HINT);
-  h += F("<div><button class='quiet' id='sf-rb' data-ic='pw'>");
-  h += T(STR_W_RESTART);
-  h += F("</button></div></div></div>");
+  h += F("</div>");
 }
+
+// One section: the summary row with the device tile's name and what the
+// section holds, then its cards. `key` is the section's name in the address
+// (/config#scale), which a reload and a link from another page open.
+static void sectionOpen(String &h, const char *key, int title, int sub) {
+  h += F("<details class='sec' data-sec='");
+  h += key;
+  h += F("'><summary><span><b>");
+  h += T(title);
+  h += F("</b><small>");
+  h += T(sub);
+  h += F("</small></span></summary><div class='grid'>");
+}
+
+static void sectionClose(String &h) { h += F("</div></details>"); }
 
 static void addNameCard(String &h) {
   h += F("<div class='card wide'><h2>");
@@ -348,7 +326,7 @@ static void addTimeZoneCard(String &h) {
     h += F(")</option>");
   }
   h += F("</select><span class='hint' style='flex:1;margin:0'>");
-  h += T(STR_W_TZ_NOTE);
+  h += T(STR_TZ_HINT);
   h += F("</span></div><span class='msg' id='tz-s'></span></div>");
 }
 
@@ -434,28 +412,54 @@ static void addScript(String &h) {
          "if($('bp'))bindSwitch('bp','/api/batpercent');"
          "$('sf-rb').addEventListener('click',doRestart);"
          "$('ll-b').addEventListener('click',setLimits);"
+         // One section open at a time, and the open one in the address, so a
+         // reload and a link from another page land in it. replaceState adds
+         // no history entry: the back button leaves the page, as before.
+         "const secs=document.querySelectorAll('details.sec');"
+         "secs.forEach(d=>{d.addEventListener('toggle',()=>{"
+         "if(d.open){secs.forEach(o=>{if(o!==d)o.open=false;});"
+         "history.replaceState(null,'','#'+d.dataset.sec);}"
+         "else if(location.hash==='#'+d.dataset.sec)history.replaceState(null,'',location.pathname);});});"
+         "function openHash(){secs.forEach(d=>{if(location.hash==='#'+d.dataset.sec)d.open=true;});}"
+         // A link inside the page (#system from the wake switch's lock) opens
+         // its section as a reload does.
+         "openHash();window.addEventListener('hashchange',openHash);"
          "$('gn-b').addEventListener('click',setGain);"
          "load();"
          "</script>");
 }
 
-// The order is by how often someone comes for it: the tag switches first,
-// the network next, what is set once and left last.
+// The device's order of tiles. Inside a section the order is the device's
+// where it has the setting, then what only the browser has.
 static String body() {
   String h;
-  h.reserve(7400);
-  h += F("<div class='grid'>");
-  addTagFormatsCard(h);
-  addDeviceCard(h);
+  // Measured in the sim: about 30 KB in German and in French. Reserved at
+  // once rather than grown by doubling, which copies the page each time.
+  h.reserve(32768);
+  h += F("<div class='secs'>");
+  sectionOpen(h, "connection", STR_TILE_CONNECTION, STR_W_SEC_CONN_SUB);
   h += configWifiCard();
   addNameCard(h);
+  sectionClose(h);
+  sectionOpen(h, "scale", STR_TILE_SCALE, STR_W_SEC_SCALE_SUB);
+  configScaleCard(h);
   addLimitsCard(h);
+  sectionClose(h);
+  sectionOpen(h, "display", STR_TILE_DISPLAY, STR_W_SEC_DISPLAY_SUB);
+  addWakeCard(h);
   addDisplayCard(h);
   addThemeCard(h);
+  sectionClose(h);
+  sectionOpen(h, "system", STR_TILE_SYSTEM, STR_W_SEC_SYSTEM_SUB);
   addTimeZoneCard(h);
+  nfcResetCard(h);
+  sectionClose(h);
   h += F("</div>");
   h += webShellRestartUi();
   addScript(h);
+  tagOptsScript(h);
+  configScaleScript(h);
+  nfcResetScript(h);
   return h;
 }
 
@@ -474,6 +478,9 @@ static void sendTagReadMode(WebServer &srv, TagReadFamily family) {
 
 static void routes(WebServer &srv) {
   configWifiRoutes(srv);
+  tagOptsRoutes(srv);
+  configScaleRoutes(srv);
+  nfcResetRoutes(srv);
 
   srv.on("/api/hostname", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;

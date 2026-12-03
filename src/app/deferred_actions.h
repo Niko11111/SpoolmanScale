@@ -33,6 +33,14 @@ extern bool live_zone_rebuild_pending;
 // A setting from the browser changed what the header shows (the battery's
 // percent). Redrawn from the loop, not from inside the web handler.
 extern bool header_redraw_pending;
+// A switch of the weighing changed, on the scale or in the browser
+// (settings_registry.cpp): the weight button goes back to idle, the tare mark
+// follows auto-tare. Both are screen objects, so the loop does it.
+extern bool auto_weight_switched_pending;
+extern bool tare_mark_sync_pending;
+// The last used mode changed in the browser: the main screen's caption
+// ("Last used" or "Last weighed") follows from the loop.
+extern bool lu_caption_pending;
 extern bool show_lastused_pending;
 extern bool show_backend_pending;
 extern bool show_online_pending;

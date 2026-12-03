@@ -218,21 +218,15 @@ static String body() {
   // in front of the scale. The channel is the one setting behind both, so the
   // two screens cannot end up looking at different release lists.
   h += F("<div class='card wide'><h2>");
-  h += T(STR_W_C_FW_GITHUB);
+  h += T(STR_OTA_GITHUB);
   h += F("</h2><div class='rows'>"
          "<div class='row'><span class='k'>");
-  h += T(STR_W_FW_CHANNEL);
-  h += F("</span><span class='v'>"
-         "<select id='ghch' style='flex:0 0 auto' onchange='ghCheck(false)'>"
-         "<option value='0'");
-  if (!gh_prerelease) h += F(" selected");
-  h += F(">");
-  h += T(STR_W_FW_CH_STABLE);
-  h += F("</option><option value='1'");
-  if (gh_prerelease) h += F(" selected");
-  h += F(">");
-  h += T(STR_W_FW_CH_PRE);
-  h += F("</option></select></span></div>"
+  // On and off, so a switch, as on the device (GitHub Update > Pre-release).
+  h += T(STR_GH_OTA_PRERELEASE);
+  h += F("</span><span class='v'><label class='check' style='margin:0'>"
+         "<span class='switch'><input id='ghch' type='checkbox'");
+  if (gh_prerelease) h += F(" checked");
+  h += F("><i></i></span></label></span></div>"
          "<div class='row'><span class='k'>");
   h += T(STR_W_FW_LATEST);
   h += F("</span><span class='v mono' id='ghlt'>");
@@ -424,7 +418,7 @@ static String body() {
          "var b=document.getElementById('ghck');"
          "b.disabled=true;b.textContent=G.checking;ghSay('');"
          "var again=false;n=n||0;"
-         "fetch('/api/ota/check?pre='+document.getElementById('ghch').value"
+         "fetch('/api/ota/check?pre='+(document.getElementById('ghch').checked?1:0)"
          "+(auto?'&auto=1':''),"
          // 202: the device has asked GitHub and is not back yet. Asked again
          // in a second; the button stays "checking" meanwhile.
@@ -503,6 +497,7 @@ static String body() {
          "},1000);"
          "}).catch(()=>{document.getElementById('rbox').style.display='none';"
          "ghSay(G.fail,true);});}"
+         "document.getElementById('ghch').addEventListener('change',()=>ghCheck(false));"
          "fwInit();"
          "</script>");
   return h;
