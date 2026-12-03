@@ -29,6 +29,12 @@ int main() {
   // An 8 byte UID is an ISO 15693 tag (PN7160): OpenPrintTag.
   assert(is(tagFormatFor(16, false), "openprinttag"));
 
+  // A 7 byte NTAG that read as a TigerTag; the flag means nothing elsewhere.
+  assert(is(tagFormatForRecord(14, false, true), "tigertag"));
+  assert(is(tagFormatForRecord(14, false, false), "ntag"));
+  assert(is(tagFormatForRecord(8, true, true), "creality"));
+  assert(is(tagFormatForRecord(32, false, true), "bambu"));
+
   // Anything else keeps the old name.
   assert(is(tagFormatFor(0, false), "ntag"));
   assert(is(tagFormatFor(20, false), "ntag"));

@@ -23,3 +23,11 @@ inline const char* tagFormatFor(size_t hex_len, bool creality) {
   if (hex_len == TAG_HEX_LEN_4_BYTE) return "mifare";
   return "ntag";
 }
+
+// The same for a 7 byte NTAG whose record is known: "tigertag" when the tag
+// read as one (Spoolman's KNOWN_FORMATS has the name), else as above.
+constexpr size_t TAG_HEX_LEN_7_BYTE = 14;
+inline const char* tagFormatForRecord(size_t hex_len, bool creality, bool tigertag) {
+  if (tigertag && hex_len == TAG_HEX_LEN_7_BYTE) return "tigertag";
+  return tagFormatFor(hex_len, creality);
+}

@@ -2198,6 +2198,46 @@ enum StringID {
   STR_W_DRY_MODE_OFF_HINT,
   STR_W_DRY_MODE_MAT_HINT,
   STR_W_DRY_MODE_MAN_HINT,
+  // ---- TigerTag ----
+  STR_TV_MESSAGE,             // tag view: the tag's free text
+  STR_W_TAG_COLOR3,           // tag view and web: the third colour of a tricolour spool
+  STR_TW_FMT_TIGERTAG,        // write format row
+  STR_W_TAGOPT_TTW,           // web tag options: remaining weight onto a TigerTag
+  STR_TTW_OWN,                // ... only tags the scale wrote for that spool
+  STR_TTW_ALL,                // ... every TigerTag, a maker's too
+  STR_TTW_FAIL_SPOOL,         // info popup: the TigerTag belongs to no such spool
+  // ---- Tag screens: write and read, with their pickers ----
+  STR_TW_ROW_AFTER_LINK,      // value row: what happens after a link
+  STR_TWM_OFF_SUB,            // picker line under Off
+  STR_TWM_ASK_SUB,            // ... Ask
+  STR_TWM_ALWAYS_SUB,         // ... Always
+  STR_TWF_OPENSPOOL_SUB,      // format picker lines
+  STR_TWF_FILAMAN_SUB,
+  STR_TWF_TIGERTAG_SUB,
+  STR_TWF_ACE_SUB,
+  STR_TWF_FOOTER,             // format picker note
+  STR_TTW_ROW,                // value row: remaining weight onto a TigerTag
+  STR_TTW_OFF_SUB,            // its picker lines
+  STR_TTW_OWN_SUB,
+  STR_TTW_ALL_SUB,
+  STR_TTW_INFO,               // its help
+  STR_TAGS_READ_TITLE,        // the read screen and its row
+  STR_TAGS_READ_INFO,         // its header help
+  STR_TR_ROW_CREALITY,        // value rows of the read screen
+  STR_TR_ROW_SNAPMAKER,
+  STR_TRM_AUTO_UNSEEN,        // picker line under Automatic, none seen yet
+  STR_TRM_AUTO_SEEN,          // ... one seen
+  STR_TRM_ON_SUB,
+  STR_TRM_OFF_SUB,
+  STR_TR_SUMMARY_SAME,        // row subtitle "Creality, Snapmaker: %s"
+  STR_TR_SUMMARY,             // row subtitle "Creality %s, Snapmaker %s"
+  // TigerTag: what a tag that is no filament holds, and the question before
+  // overwriting or erasing a maker's TigerTag, whose signature goes with it.
+  STR_TT_TYPE_RESIN,
+  STR_TT_TYPE_OTHER,
+  STR_TT_MAKER_TITLE,
+  STR_TT_MAKER_HINT,
+  STR_TW_SECT_KEEP,          // Write tags: heading over the two remaining-weight rows
   STR_COUNT
 };
 

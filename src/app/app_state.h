@@ -61,6 +61,8 @@ extern lv_obj_t *scr_filaman_fields;
 extern lv_obj_t *scr_bambuddy_options;
 extern lv_obj_t *scr_bambuddy_dried;
 extern lv_obj_t *scr_tagwrite;   // writing a tag after a link
+extern lv_obj_t *scr_tagread;    // which MIFARE tag families are read
+extern lv_obj_t *scr_picker;     // a one-of-several picker (ui/option_picker.h)
 extern lv_obj_t *scr_timezone;
 extern lv_obj_t *scr_spoolman_options;
 extern lv_obj_t *scr_tag_comp;   // companion field beside the native tags

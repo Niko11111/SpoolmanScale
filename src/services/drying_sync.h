@@ -25,6 +25,12 @@
 //  The label prints it; More Info has no room for it.
 // ============================================================
 
+// The drying text the backend holds for a spool ("55 °C, 8 h", maybe in the
+// quotes Spoolman wraps an extra in): on the filament in Spoolman and FilaMan,
+// FilaMan 2.0's two fields included (the mapping turns them into this text),
+// on the spool in BamBuddy's own inventory. "" when there is none. Any task.
+const char* dryingTextOf(JsonObjectConst spool);
+
 // After a lookup has the spool and tagSpoolLookupNote() has judged it, on the
 // loop task. Only parks the write.
 void dryingSyncNote(JsonObjectConst spool);

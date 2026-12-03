@@ -11,6 +11,7 @@
 #include "services/mifare_data_rules.h"
 #include "services/mifare_write.h"
 #include "services/tag_pending.h"
+#include "services/tag_tiger.h"
 #include "services/tag_write.h"
 #include "services/user_options.h"
 #include "confirm_popup.h"
@@ -153,8 +154,10 @@ static bool cfsRecordOnReader() {
 }
 
 // What an erase may touch: an NTAG with a record of ours, or a CFS record.
+// Never a maker's TigerTag, whose signature an erase would destroy.
 static bool eraseWorthAsking() {
-  return (tagIsWritableNtag() && tagCachedHasRecord()) || cfsRecordOnReader();
+  return (tagIsWritableNtag() && tagCachedHasRecord() && !tagOnReaderIsMakersTiger()) ||
+         cfsRecordOnReader();
 }
 
 void requestTagEraseAsk() {
@@ -391,6 +394,8 @@ void showTagWriteAskPopupFmt(int spool_id, uint8_t fmt, uint8_t variant) {
     buildAsk(STR_TW_CFS_DATA_TITLE, STR_TW_CFS_DATA_HINT, STR_TW_BTN_OVERWRITE, STR_TW_BTN_SKIP);
   else if (fmt == TAG_FMT_CREALITY)
     buildAsk(STR_TW_CFS_ASK_TITLE, STR_TW_CFS_ASK_HINT, STR_TW_BTN_WRITE, STR_TW_BTN_SKIP);
+  else if (tagOnReaderIsMakersTiger())
+    buildAsk(STR_TT_MAKER_TITLE, STR_TT_MAKER_HINT, STR_TW_BTN_OVERWRITE, STR_TW_BTN_SKIP);
   else
     buildAsk(STR_TW_ASK_TITLE, STR_TW_ASK_HINT, STR_TW_BTN_WRITE, STR_TW_BTN_SKIP);
 }
@@ -414,7 +419,11 @@ void askTagEraseFromView() {
   snprintf(s_erase_uid, sizeof(s_erase_uid), "%s", tagCachedUid());
   s_mode = ASK_ERASE;
   logSDf("SHOW: TagEraseAskPopup from the tag view, tag holds %s", s_erase_fmt);
-  buildAsk(STR_TV_ERASE_TITLE, STR_TV_ERASE_HINT, STR_TW_BTN_ERASE, STR_TW_BTN_KEEP);
+  // A maker's signature goes with the erase and cannot be put back.
+  if (tagOnReaderIsMakersTiger())
+    buildAsk(STR_TT_MAKER_TITLE, STR_TT_MAKER_HINT, STR_TW_BTN_ERASE, STR_TW_BTN_KEEP);
+  else
+    buildAsk(STR_TV_ERASE_TITLE, STR_TV_ERASE_HINT, STR_TW_BTN_ERASE, STR_TW_BTN_KEEP);
 }
 
 // The decision was taken in tagMismatchTick(), which also built the two lines.
@@ -454,6 +463,9 @@ void tagMismatchTick() {
   if (s_watching || strcmp(tagWriteState(), "pending") == 0) return;
   if (!wifi_ok || !tag_present || !sm_found || sm_id <= 0) return;
   if (!tagIsWritableNtag() || !tagCachedHasRecord()) return;
+  // A maker's TigerTag differs from the spool by design; rewriting it would
+  // cost its signature (tag_tiger.h).
+  if (tagOnReaderIsMakersTiger()) return;
   if (scr_tag_write || erase_ask_pending || mismatch_ask_pending) return;
   // Not over somebody else's question, and not while a list is being worked
   // through: this one can wait, all of those were asked for.

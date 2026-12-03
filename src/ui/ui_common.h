@@ -240,6 +240,10 @@ struct SettingDesc;
 // The list body every settings screen uses, once instead of seven times.
 lv_obj_t* buildOptionList(lv_obj_t* parent);
 
+// A quiet heading inside such a list, over the rows that belong together
+// below it (Write tags: the two remaining-weight rows).
+lv_obj_t* addListSection(lv_obj_t* list, int text_id);
+
 // One row from its description: title, subtitle, help circle, ON/OFF and the
 // click, all decided by the descriptor. Replaces ~27 lines of hand written
 // LVGL per option, of which nine were the same arrow patch six files carried.

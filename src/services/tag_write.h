@@ -16,6 +16,9 @@ enum TagFormat : uint8_t {
   // linked while Creality tags are on, and only ever written to a tag that is
   // still on the factory key.
   TAG_FMT_CREALITY = 4,
+  // TigerTag: raw pages 4 to 0x27 of an NTAG with 144 bytes or more, read by
+  // the TigerTag apps, scales and the printers that speak it.
+  TAG_FMT_TIGERTAG = 5,
 };
 
 // True for the formats that go on the tag as an NDEF JSON record.
@@ -32,6 +35,18 @@ enum TagFormat : uint8_t {
 // NTAG215 (496) and NTAG216 (872) clear it with room to spare. Those are the
 // sizes the capability container reports, the NDEF area rather than the chip.
 #define TAGWRITE_NDEF_MIN_BYTES  176
+// A TigerTag takes pages 4 to 0x27, the whole of an NTAG213.
+#define TAGWRITE_TIGERTAG_BYTES  144
+
+// Whether a write in this format is worth offering on a tag reporting this
+// many bytes. An NDEF record needs the floor above; a tag reporting nothing
+// is not ruled out, the write says what happened. A TigerTag writes fixed
+// pages, which on a smaller chip are its configuration: no size, no offer.
+inline bool tagFormatFitsBytes(uint8_t fmt, uint16_t bytes) {
+  if (fmt == TAG_FMT_TIGERTAG) return bytes >= TAGWRITE_TIGERTAG_BYTES;
+  if (TAG_FMT_IS_NDEF(fmt)) return bytes == 0 || bytes >= TAGWRITE_NDEF_MIN_BYTES;
+  return true;
+}
 
 // The format's name for a log line or a status text. Plain ASCII and not
 // translated - these are protocol names, and this file cannot include lang.h
@@ -223,8 +238,8 @@ size_t      tagNdefSizeFor(size_t json_len);
 // them against a record built from the backend, and an ACE tag holds no more
 // than 16. Longer on one side only would call every long vendor a mismatch.
 struct TagInfo {
-  char     fmt[16];        // ACE, OpenSpool, blank, unknown; Bambu, Snapmaker,
-                           // unsupported for a MIFARE tag; OpenPrintTag
+  char     fmt[16];        // ACE, OpenSpool, TigerTag, blank, unknown; Bambu,
+                           // Snapmaker, unsupported for a MIFARE tag; OpenPrintTag
   char     tray_uuid[33];  // Bambu only, 32 hex characters
   char     prod_date[16];  // as the tag's decoder left it
   char     sku[17];
@@ -245,6 +260,11 @@ struct TagInfo {
   uint16_t dry_c, dry_h;
   bool     has_color2;
   uint8_t  r2, g2, b2;
+  // TigerTag only so far: a third colour of a tricolour spool, and the tag's
+  // free text (UTF-8, control bytes already removed).
+  bool     has_color3;
+  uint8_t  r3, g3, b3;
+  char     message[29];
   int      spool_id;      // 0 if none
   char     proto[17];     // e.g. "openspool"
   char     version[12];   // e.g. "1.0"

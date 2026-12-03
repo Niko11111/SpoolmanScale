@@ -1587,9 +1587,9 @@ const char* const STRINGS[][3] = {
   { "Einen beschreibbaren NTAG auflegen, Spule wählen, schreiben. Was auf dem Tag steht, wird ersetzt. Tags ab Werk sind meist MIFARE Classic oder gesperrt und lassen sich nur lesen.",
     "Place a writable NTAG on the reader, pick a spool, and write it. Whatever is already on the tag is replaced. Factory tags are usually MIFARE Classic or locked, and can only be read.",
     "Posez un NTAG inscriptible sur le lecteur, choisissez une bobine, puis cliquez sur Écrire le tag. Tout ce que contient déjà le tag est remplacé. Les tags posés en usine sont le plus souvent des MIFARE Classic ou sont verrouillés : ils ne peuvent qu'être lus." },  // STR_W_TAG_NOTE
-  { "<b>Welcher Tag für welches Format.</b> OpenSpool braucht rund 180 Byte und damit einen <b>NTAG215</b> (496 Byte) oder <b>NTAG216</b> (872 Byte). Auf einen NTAG213 (144 Byte) passt davon nichts, dort geht nur Anycubic ACE, das mit 112 Byte auskommt. Meldet ein Tag keine Größe, rechnet die Waage sicherheitshalber mit den 144 Byte eines NTAG213 - dann den Tag einmal mit einer NFC-App als NDEF formatieren, das trägt die Größe ein.",
-    "<b>Which tag for which format.</b> OpenSpool needs about 180 bytes, so it wants an <b>NTAG215</b> (496 bytes) or an <b>NTAG216</b> (872 bytes). None of it fits an NTAG213 (144 bytes), which leaves Anycubic ACE, and that needs only 112. A tag that reports no size at all is treated as the 144 bytes of an NTAG213 to stay safe - format such a tag as NDEF once with any NFC app and it will report its real size.",
-    "<b>Quel tag pour quel format.</b> OpenSpool a besoin d'environ 180 octets, donc d'un <b>NTAG215</b> (496 octets) ou d'un <b>NTAG216</b> (872 octets). Un NTAG213 (144 octets) est trop petit pour OpenSpool : seul le format Anycubic ACE, qui se contente de 112 octets, y tient. Si un tag n'indique pas sa taille, la balance suppose par prudence qu'il n'a que 144 octets, comme un NTAG213 - dans ce cas, formatez-le une fois en NDEF avec une application NFC, ce qui y inscrit sa taille." },  // STR_W_TAG_SIZES
+  { "<b>Welcher Tag für welches Format.</b> OpenSpool braucht rund 180 Byte und damit einen <b>NTAG215</b> (496 Byte) oder <b>NTAG216</b> (872 Byte). Auf einen NTAG213 (144 Byte) passt davon nichts, dort gehen TigerTag, der genau diese 144 Byte belegt, und Anycubic ACE, das mit 112 Byte auskommt. Meldet ein Tag keine Größe, rechnet die Waage sicherheitshalber mit den 144 Byte eines NTAG213 und schreibt keinen TigerTag - dann den Tag einmal mit einer NFC-App als NDEF formatieren, das trägt die Größe ein.",
+    "<b>Which tag for which format.</b> OpenSpool needs about 180 bytes, so it wants an <b>NTAG215</b> (496 bytes) or an <b>NTAG216</b> (872 bytes). None of it fits an NTAG213 (144 bytes), which leaves TigerTag, which takes exactly those 144 bytes, and Anycubic ACE, which needs only 112. A tag that reports no size at all is treated as the 144 bytes of an NTAG213 to stay safe and gets no TigerTag - format such a tag as NDEF once with any NFC app and it will report its real size.",
+    "<b>Quel tag pour quel format.</b> OpenSpool a besoin d'environ 180 octets, donc d'un <b>NTAG215</b> (496 octets) ou d'un <b>NTAG216</b> (872 octets). Un NTAG213 (144 octets) est trop petit pour OpenSpool : y tiennent TigerTag, qui occupe exactement ces 144 octets, et Anycubic ACE, qui se contente de 112 octets. Si un tag n'indique pas sa taille, la balance suppose par prudence qu'il n'a que 144 octets, comme un NTAG213, et n'y écrit pas de TigerTag - dans ce cas, formatez-le une fois en NDEF avec une application NFC, ce qui y inscrit sa taille." },  // STR_W_TAG_SIZES
   { "FilaMan legt beides an verschiedenen Stellen an und zeigt es jeweils nur einmal.<br><b>API-Key:</b> auf das Zahnrad neben dem Benutzernamen klicken, <b>API Keys</b> öffnen und einen Key erstellen. Oben eintragen und speichern.<br><b>Gerätecode:</b> <b>Admin-Bereich &gt; Geräte</b> öffnen und <b>Gerät erstellen</b> klicken. Den sechsstelligen Code oben eintragen und registrieren.<br>Ein Gerät anlegen kann nur ein Admin. Den Key mit demselben Konto erstellen, sonst lehnt FilaMan die AMS-Zuordnung ab.",
     "FilaMan creates the two in different places and shows each only once.<br><b>API key:</b> click the gear icon next to your user name, open <b>API Keys</b> and create a key. Enter it above and save.<br><b>Device code:</b> open <b>Admin Panel &gt; Devices</b> and click <b>Create Device</b>. Enter the six character code above and register.<br>Only an admin can create a device. Create the key with the same account, or FilaMan refuses the AMS assignment.",
     "FilaMan crée la clé et le code à deux endroits différents, et n'affiche chacun qu'une seule fois.<br><b>Clé d'API :</b> cliquez sur l'icône d'engrenage à côté de votre nom d'utilisateur, ouvrez <b>Clés API</b> (API Keys) et créez une clé. Saisissez-la ci-dessus et cliquez sur Enregistrer.<br><b>Code d'appareil :</b> ouvrez <b>Espace admin &gt; Appareils</b> (Admin Panel > Devices) et cliquez sur <b>Créer un appareil</b> (Create Device). Saisissez le code à six caractères ci-dessus, puis cliquez sur Associer l'appareil.<br>Seul un administrateur peut créer un appareil. Créez la clé avec ce même compte, sinon FilaMan refuse l'affectation AMS." },  // STR_W_FM_SETUP
@@ -1737,9 +1737,9 @@ const char* const STRINGS[][3] = {
     "Ce tag est en lecture seule" },  // STR_TW_ERR_NOT_NTAG
   { "Spule nicht abrufbar", "Spool could not be fetched",
     "Impossible de lire la bobine sur le serveur" },  // STR_TW_ERR_BACKEND
-  { "Der Tag ist zu klein für dieses Format. OpenSpool braucht einen NTAG215 mit 496 Byte, ein NTAG213 hat nur 144. Die Spule ist trotzdem mit dem Tag verknüpft - sie wird also erkannt, der Tag trägt nur keine Daten.",
-    "This tag is too small for the format. OpenSpool wants an NTAG215 with 496 bytes, an NTAG213 holds only 144. The spool is linked to the tag all the same, so it is still recognised - the tag just carries no data.",
-    "Ce tag est trop petit pour ce format. OpenSpool demande un NTAG215 de 496 octets, alors qu'un NTAG213 n'en a que 144. La bobine est tout de même liée au tag et sera donc reconnue, mais le tag ne contient aucune donnée." },  // STR_TW_ERR_SPACE
+  { "Der Tag ist zu klein für dieses Format. OpenSpool braucht einen NTAG215 mit 496 Byte, TigerTag mindestens einen NTAG213 mit 144 Byte. Die Spule ist trotzdem mit dem Tag verknüpft - sie wird also erkannt, der Tag trägt nur keine Daten.",
+    "This tag is too small for the format. OpenSpool wants an NTAG215 with 496 bytes, TigerTag at least an NTAG213 with 144. The spool is linked to the tag all the same, so it is still recognised - the tag just carries no data.",
+    "Ce tag est trop petit pour ce format. OpenSpool demande un NTAG215 de 496 octets, TigerTag au moins un NTAG213 de 144 octets. La bobine est tout de même liée au tag et sera donc reconnue, mais le tag ne contient aucune donnée." },  // STR_TW_ERR_SPACE
   { "Fehlgeschlagen - Tag still halten", "Failed - keep the tag still",
     "Échec - gardez le tag immobile" },  // STR_TW_ERR_WRITE
   { "Tag beim Trigger beschreiben", "Write tag on trigger",
@@ -1826,56 +1826,64 @@ const char* const STRINGS[][3] = {
   { "Bus neu abfragen", "Rescan bus", "Réinterroger le bus" },  // STR_W_RESCAN
 
   // ---- Writing a tag after a link ----
-  { "Tag nach Verlinken beschreiben",
-    "Write tag after linking",
-    "Écrire le tag après la liaison" },  // STR_TW_OPT_ASK
-  { "Was nach dem Verlinken einer Spule mit dem Tag geschieht. Beschrieben "
-    "wird er vollständig, sein bisheriger Inhalt ist verloren.\n\n"
-    "Aus: nur die UID wird mit der Spule verknüpft, der Tag bleibt unberührt. "
-    "Beschreiben geht weiterhin über die Tag-Seite der Weboberfläche, wo "
-    "vorher sichtbar ist, was auf den Tag geht.\n\n"
-    "Fragen: die Waage fragt jedes Mal nach.\n\n"
-    "Immer schreiben: ohne Rückfrage, nur das Ergebnis wird gemeldet.\n\n"
-    "Geschrieben wird nur ein NTAG, der gross genug ist. Ein NTAG213 mit "
-    "144 Byte ist für OpenSpool und FilaMan zu klein, NTAG215 und NTAG216 "
-    "reichen. Bambu-Tags lassen sich nicht beschreiben.",
-    "What happens to the tag once a spool is linked. Writing replaces its "
-    "contents completely; whatever is on it now is lost.\n\n"
-    "Off: only the UID is bound to the spool, the tag itself is left alone. "
-    "Writing is still available on the tag page of the web interface, where "
-    "what goes on the tag is visible beforehand.\n\n"
+  { "Tags schreiben",
+    "Write tags",
+    "Écrire les tags" },  // STR_TW_OPT_ASK
+  { "Was nach dem Verknüpfen einer Spule mit dem Tag geschieht. Beim Schreiben "
+    "wird der ganze Tag ersetzt, sein bisheriger Inhalt geht verloren.\n\n"
+    "Aus: Nur die UID wird mit der Spule verknüpft, der Tag bleibt, wie er ist. "
+    "Schreiben geht weiter über die Tag-Ansicht und die Tag-Seite im Browser.\n\n"
+    "Fragen: Die Waage fragt jedes Mal.\n\n"
+    "Immer: ohne Rückfrage, gemeldet wird nur das Ergebnis. Bei einem "
+    "Tag mit Daten eines Herstellers fragt sie trotzdem, einen TigerTag ab Werk "
+    "beschreibt sie gar nicht.\n\n"
+    "Welcher Tag für welches Format reicht, steht unter Format. Bambu-Tags lassen "
+    "sich nicht beschreiben.",
+    "What happens to the tag once a spool is linked. Writing replaces the whole "
+    "tag; whatever is on it now is lost.\n\n"
+    "Off: only the UID is bound to the spool, the tag stays as it is. Writing is "
+    "still available in the tag view and on the tag page in the browser.\n\n"
     "Ask: the scale asks every time.\n\n"
-    "Write every time: no question, only the result is reported.\n\n"
-    "Only an NTAG with room for the record is written. An NTAG213 with 144 "
-    "bytes is too small for OpenSpool and FilaMan, NTAG215 and NTAG216 are "
-    "not. Bambu tags cannot be written at all.",
-    "Ce qui arrive au tag une fois la bobine liée. L'écriture remplace tout son contenu : ce qui s'y trouve actuellement est perdu.\n\nDésactivé : seul l'UID du tag est associé à la bobine, le tag lui-même reste intact. L'écriture reste possible depuis la page Tags de l'interface web, qui montre à l'avance ce qui sera écrit.\n\nDemander : la balance demande à chaque fois.\n\nÉcrire à chaque fois : aucune question, seul le résultat est affiché.\n\nSeul un NTAG assez grand est écrit. Un NTAG213 de 144 octets est trop petit pour OpenSpool et FilaMan ; un NTAG215 ou un NTAG216 suffit. Les tags Bambu ne peuvent pas être écrits." },  // STR_TW_OPT_ASK_INFO
+    "Always: no question, only the result is reported. A tag holding a "
+    "maker's data is still asked about, and a factory TigerTag is never written.\n\n"
+    "Which tag suits which format is under Format. Bambu tags cannot be written "
+    "at all.",
+    "Ce qui arrive au tag une fois la bobine liée. L'écriture remplace tout le tag : ce qui s'y trouve actuellement est perdu.\n\nDésactivé : seul l'UID est associé à la bobine, le tag reste tel quel. L'écriture reste possible depuis la vue du tag et la page Tags dans le navigateur.\n\nDemander : la balance demande à chaque fois.\n\nToujours : aucune question, seul le résultat est affiché. Un tag contenant les données d'un fabricant fait tout de même l'objet d'une question, et un TigerTag d'usine n'est jamais écrit.\n\nQuel tag convient à quel format : voir Format. Les tags Bambu ne peuvent pas être écrits." },  // STR_TW_OPT_ASK_INFO
   { "Format", "Format", "Format" },  // STR_TW_OPT_FMT
   { "Das Format entscheidet, wer den Tag lesen kann.\n\n"
     "OpenSpool ist ein NDEF-Datensatz mit Material, Farbe, Marke, "
     "Temperaturen und der Spulen-ID, den FilaMan und OpenSpool-Leser "
-    "verstehen.\n\n"
+    "verstehen. Braucht einen NTAG215 oder NTAG216.\n\n"
     "FilaMan ist derselbe Datensatz unter dem Protokollnamen, den eine "
     "FilaMan-Installation erwartet.\n\n"
+    "TigerTag schreibt rohe Seiten nach der offenen TigerTag-Spezifikation: "
+    "Material, Marke, Farbe, Temperaturen, Gewicht und Rest. Das lesen die "
+    "TigerTag-Apps und Drucker, die TigerTag kennen. Passt auf einen NTAG213.\n\n"
     "Anycubic ACE schreibt keinen Datensatz, sondern rohe Seiten mit "
     "Artikelnummer, Marke, Material, Farbe, Düsen- und Betttemperatur, "
-    "Durchmesser, Länge und Gewicht. Das liest die ACE selbst.",
+    "Durchmesser, Länge und Gewicht. Das liest die ACE selbst. Passt auf "
+    "einen NTAG213.",
     "The format decides who can read the tag.\n\n"
     "OpenSpool is an NDEF record carrying material, colour, brand, "
     "temperatures and the spool id, which FilaMan and OpenSpool readers "
-    "understand.\n\n"
+    "understand. Needs an NTAG215 or NTAG216.\n\n"
     "FilaMan is the same record under the protocol name a FilaMan "
     "installation expects.\n\n"
+    "TigerTag writes raw pages to the open TigerTag specification: material, "
+    "brand, colour, temperatures, weight and what is left. The TigerTag apps "
+    "read it, and the printers that know TigerTag. Fits an NTAG213.\n\n"
     "Anycubic ACE writes no record at all but raw pages holding SKU, brand, "
     "material, colour, nozzle and bed temperature, diameter, length and "
-    "weight. The ACE reads those itself.",
-    "Le format décide qui pourra lire le tag.\n\nOpenSpool est un enregistrement NDEF contenant le matériau, la couleur, la marque, les températures et l'ID de la bobine ; FilaMan et les lecteurs OpenSpool savent le lire.\n\nFilaMan est le même enregistrement, sous le nom de protocole qu'attend une installation FilaMan.\n\nAnycubic ACE n'écrit aucun enregistrement, mais des pages brutes contenant la référence article, la marque, le matériau, la couleur, les températures de buse et de plateau, le diamètre, la longueur et le poids. L'ACE les lit directement." },  // STR_TW_OPT_FMT_INFO
-  { "OpenSpool",              "OpenSpool",              "OpenSpool" },  // STR_TW_FMT_OPENSPOOL
-  { "FilaMan",                "FilaMan",                "FilaMan" },  // STR_TW_FMT_FILAMAN
-  { "Anycubic ACE",           "Anycubic ACE",           "Anycubic ACE" },  // STR_TW_FMT_ACE
-  { "Automatik an der Waage", "Automatic on the scale", "Actions automatiques de la balance" },  // STR_W_C_TAGOPTS
-  { "Nach dem Verlinken",     "After linking",          "Après la liaison" },  // STR_W_TAGOPT_ASK
-  { "Format",                 "Format",                 "Format" },  // STR_W_TAGOPT_FMT
+    "weight. The ACE reads those itself. Fits an NTAG213.",
+    "Le format décide qui pourra lire le tag.\n\nOpenSpool est un enregistrement NDEF contenant le matériau, la couleur, la marque, les températures et l'ID de la bobine ; FilaMan et les lecteurs OpenSpool savent le lire. Demande un NTAG215 ou un NTAG216.\n\nFilaMan est le même enregistrement, sous le nom de protocole qu'attend une installation FilaMan.\n\nTigerTag écrit des pages brutes selon la spécification ouverte TigerTag : matériau, marque, couleur, températures, poids et reste. Les applications TigerTag le lisent, ainsi que les imprimantes qui connaissent TigerTag. Tient sur un NTAG213.\n\nAnycubic ACE n'écrit aucun enregistrement, mais des pages brutes contenant la référence article, la marque, le matériau, la couleur, les températures de buse et de plateau, le diamètre, la longueur et le poids. L'ACE les lit directement. Tient sur un NTAG213." },  // STR_TW_OPT_FMT_INFO
+  { "OpenSpool",                     "OpenSpool",                  "OpenSpool" },  // STR_TW_FMT_OPENSPOOL
+  { "FilaMan",                       "FilaMan",                    "FilaMan" },  // STR_TW_FMT_FILAMAN
+  { "Anycubic ACE",                  "Anycubic ACE",               "Anycubic ACE" },  // STR_TW_FMT_ACE
+  { "Automatik an der Waage", "Automatic on the scale",
+    "Actions automatiques de la balance" },  // STR_W_C_TAGOPTS
+  { "Tag beim Verknüpfen schreiben", "Write the tag when linking",
+    "Écrire le tag à la liaison" },  // STR_W_TAGOPT_ASK
+  { "Format",                        "Format",                     "Format" },  // STR_W_TAGOPT_FMT
   { "Gilt für das, was die Waage nach einem Verlinken selbst tut. "
     "Das Format ist dasselbe wie beim Schreiben oben.",
     "Applies to what the scale does on its own after a link. The format is the "
@@ -1927,7 +1935,7 @@ const char* const STRINGS[][3] = {
   { "Gebunden über: %s",          "Bound through: %s",         "Liée via : %s" },  // STR_UNLINK_SOURCES
   { "Aus",                        "Off",                       "Désactivé" },  // STR_TW_MODE_OFF
   { "Fragen",                     "Ask",                       "Demander" },  // STR_TW_MODE_ASK
-  { "Immer schreiben",            "Write every time",          "Écrire à chaque fois" },  // STR_TW_MODE_ALWAYS
+  { "Immer",                      "Always",                    "Toujours" },  // STR_TW_MODE_ALWAYS
 
   // ---- Hardware self diagnosis -----------------------------------------
   { "  -  antippen", "  -  tap for help", "  -  touchez ici" },  // STR_DIAG_TAP
@@ -4608,11 +4616,12 @@ const char* const STRINGS[][3] = {
   { "Die Ladung als Zahl im Akku oben rechts. Aus: nur Füllung und Blitz.",
     "The charge as a number inside the battery at the top right. Off: fill and bolt only.",
     "La charge en chiffres dans la batterie en haut à droite. Désactivé : remplissage et éclair seulement." },  // STR_W_BAT_PCT_HINT
-  { "Farbcode",              "Colour code",                 "Code hex" },  // STR_W_TAG_COLOR_HEX
-  { "Rest auf OpenPrintTag", "Remaining onto OpenPrintTag", "Reste sur l'OpenPrintTag" },  // STR_TW_OPT_OPTW
-  { "Bei „Gewicht updaten“, nur PN7160",
-    "With \"Update Weight\", PN7160 only",
-    "À l'envoi du poids, PN7160" },  // STR_TW_OPT_OPTW_SUB
+  { "Farbcode",                     "Colour code",                      "Code hex" },  // STR_W_TAG_COLOR_HEX
+  { "Restgewicht auf OpenPrintTag", "Remaining weight to OpenPrintTag",
+    "Poids restant sur OpenPrintTag" },  // STR_TW_OPT_OPTW
+  { "Nach jedem gesendeten Gewicht, nur PN7160",
+    "After every weight sent, PN7160 only",
+    "Après chaque poids envoyé, PN7160" },  // STR_TW_OPT_OPTW_SUB
   { "Nach jedem gesendeten Gewicht schreibt die Waage den Verbrauch auf einen "
     "OpenPrintTag, so wie es ein Prusa-Drucker tut: Vollgewicht laut Tag minus "
     "das, was auf der Waage liegt. Beschrieben wird nur der Bereich für "
@@ -4781,6 +4790,109 @@ const char* const STRINGS[][3] = {
     "Chaque matériau avec ses propres seuils, dans le tableau ci-dessous." },  // STR_W_DRY_MODE_MAT_HINT
   { "Zwei Schwellen für alle Spulen.", "Two thresholds for every spool.",
     "Deux seuils pour toutes les bobines." },  // STR_W_DRY_MODE_MAN_HINT
+  { "Nachricht",                       "Message",                         "Message" },  // STR_TV_MESSAGE
+  { "Dritte Farbe",                    "Third colour",                    "3e couleur" },  // STR_W_TAG_COLOR3
+  { "TigerTag",                        "TigerTag",                        "TigerTag" },  // STR_TW_FMT_TIGERTAG
+  { "Restgewicht auf TigerTag schreiben (bei „Gewicht updaten“)",
+    "Write the remaining weight onto a TigerTag (with \"Update Weight\")",
+    "Écrire le poids restant sur un TigerTag (avec « Envoyer le poids »)" },  // STR_W_TAGOPT_TTW
+  { "Nur eigene Tags", "Own tags only",  "Mes tags seuls" },  // STR_TTW_OWN
+  { "Alle TigerTags",  "Every TigerTag", "Tout TigerTag" },  // STR_TTW_ALL
+  { "Der TigerTag ist nicht mit dieser Spule verknüpft. Das Gewicht steht im "
+    "Backend, der Tag bleibt, wie er ist.",
+    "The TigerTag is not linked to this spool. The weight is in the backend; "
+    "the tag stays as it is.",
+    "Le TigerTag n'est pas lié à cette bobine. Le poids est dans le backend ; le tag reste tel quel." },  // STR_TTW_FAIL_SPOOL
+  { "Beim Verknüpfen schreiben", "Write when linking",
+    "Écrire à la liaison" },  // STR_TW_ROW_AFTER_LINK
+  { "Nur verknüpfen, der Tag bleibt, wie er ist", "Link only, the tag stays as it is",
+    "Lier seulement, le tag reste tel quel" },  // STR_TWM_OFF_SUB
+  { "Vor jedem Schreiben nachfragen", "Ask before every write",
+    "Demander avant chaque écriture" },  // STR_TWM_ASK_SUB
+  { "Sofort schreiben, ohne Rückfrage", "Write straight away, without asking",
+    "Écrire aussitôt, sans question" },  // STR_TWM_ALWAYS_SUB
+  { "FilaMan und OpenSpool-Leser, ab NTAG215", "FilaMan and OpenSpool readers, NTAG215 and up",
+    "FilaMan et lecteurs OpenSpool, dès NTAG215" },  // STR_TWF_OPENSPOOL_SUB
+  { "Wie OpenSpool, unter FilaMans Namen, ab NTAG215", "As OpenSpool, under FilaMan's name, NTAG215 and up",
+    "Comme OpenSpool, au nom de FilaMan, dès NTAG215" },  // STR_TWF_FILAMAN_SUB
+  { "TigerTag-Apps und -Drucker, ab NTAG213", "TigerTag apps and printers, NTAG213 and up",
+    "Applis et imprimantes TigerTag, dès NTAG213" },  // STR_TWF_TIGERTAG_SUB
+  { "Anycubic ACE Pro, ab NTAG213", "Anycubic ACE Pro, NTAG213 and up",
+    "Anycubic ACE Pro, dès NTAG213" },  // STR_TWF_ACE_SUB
+  { "Gilt auch, wenn in der Tag-Ansicht oder auf der Tag-Seite im Browser geschrieben wird.",
+    "Also used when writing from the tag view or from the tag page in the browser.",
+    "Vaut aussi pour l'écriture depuis la vue du tag ou depuis la page Tags du navigateur." },  // STR_TWF_FOOTER
+  { "Restgewicht auf TigerTag", "Remaining weight to TigerTag",
+    "Poids restant sur TigerTag" },  // STR_TTW_ROW
+  { "Der Tag bleibt, wie er ist", "The tag stays as it is",
+    "Le tag reste tel quel" },  // STR_TTW_OFF_SUB
+  { "Tags, die die Waage für die Spule schrieb", "Tags the scale wrote for the spool",
+    "Tags écrits par la balance pour la bobine" },  // STR_TTW_OWN_SUB
+  { "Auch Tags ab Werk, etwa von eSun oder Sunlu", "Factory tags too, from eSun or Sunlu",
+    "Aussi les tags d'usine, eSun ou Sunlu" },  // STR_TTW_ALL_SUB
+  { "Nach jedem gesendeten Gewicht schreibt die Waage das Restgewicht auf den aufgelegten "
+    "TigerTag, in das Feld, das die TigerTag-Apps als Restmenge zeigen. Nur dieses "
+    "Feld wird geschrieben, eine Echtheitssignatur des Herstellers bleibt gültig.\n\n"
+    "Nur eigene: Tags, die die Waage selbst für genau diese Spule geschrieben hat.\n\n"
+    "Alle: auch Tags ab Werk, sofern die Spule im Backend mit dem Tag verknüpft ist.\n\n"
+    "Geschrieben wird nur, wenn der Tag seine Menge in Gramm angibt und das "
+    "Leergewicht der Spule bekannt ist. Ein zweiter Tag der Spule behält seinen Wert.",
+    "After every weight it sends, the scale writes the remaining weight onto the TigerTag on "
+    "the reader, into the field the TigerTag apps show as the remaining amount. Only "
+    "that field is written; a maker's signature of authenticity stays valid.\n\n"
+    "Own tags only: tags the scale wrote itself for exactly this spool.\n\n"
+    "Every TigerTag: factory tags as well, as long as the spool is linked to the tag "
+    "in the backend.\n\n"
+    "Nothing is written unless the tag states its amount in grams and the empty spool "
+    "weight is known. A second tag of the spool keeps its value.",
+    "Après chaque poids envoyé, la balance écrit le poids restant sur le TigerTag posé sur le lecteur, dans le champ que les applications TigerTag affichent comme quantité restante. Seul ce champ est écrit ; une signature d'authenticité du fabricant reste valide.\n\nMes tags seuls : les tags que la balance a écrits elle-même pour cette bobine précise.\n\nTout TigerTag : aussi les tags d'usine, à condition que la bobine soit liée au tag dans le backend.\n\nRien n'est écrit si le tag n'indique pas sa quantité en grammes ou si le poids de la bobine vide est inconnu. Un second tag de la bobine garde sa valeur." },  // STR_TTW_INFO
+  { "Tags lesen", "Read tags", "Lire les tags" },  // STR_TAGS_READ_TITLE
+  { "OpenSpool, TigerTag, Anycubic ACE und OpenPrintTag liest die Waage immer, das "
+    "kostet nichts. Creality- und Snapmaker-Tags sind MIFARE-Tags mit eigenen "
+    "Schlüsseln. Diese an jedem unbekannten Tag auszuprobieren, verzögert neue "
+    "Bambu-Tags, darum lassen sie sich hier einstellen.\n\n"
+    "Automatisch: Die Schlüssel gehen nur an einen Tag, der die Bambu-Schlüssel "
+    "abgelehnt hat. Ab dem ersten erkannten Tag gilt An.\n\n"
+    "An: Jeder neue Tag wird damit versucht.\n\n"
+    "Aus: nie. Solche Tags lassen sich trotzdem über ihre UID verknüpfen.",
+    "OpenSpool, TigerTag, Anycubic ACE and OpenPrintTag are always read, at no cost. "
+    "Creality and Snapmaker tags are MIFARE tags with keys of their own. Trying those "
+    "on every unknown tag slows down new Bambu tags, which is why they can be set "
+    "here.\n\n"
+    "Automatic: the keys only go to a tag that has refused the Bambu keys. From the "
+    "first tag recognised on, it works as On.\n\n"
+    "On: every new tag is tried with them.\n\n"
+    "Off: never. Such tags can still be linked by their UID.",
+    "OpenSpool, TigerTag, Anycubic ACE et OpenPrintTag sont toujours lus, sans aucun coût. Les tags Creality et Snapmaker sont des tags MIFARE avec leurs propres clés. Les essayer sur chaque tag inconnu ralentit les nouveaux tags Bambu ; c'est pourquoi ils se règlent ici.\n\nAutomatique : les clés ne sont envoyées qu'à un tag qui a refusé les clés Bambu. À partir du premier tag reconnu, la balance fonctionne comme en mode Activé.\n\nActivé : chaque nouveau tag est essayé avec ces clés.\n\nDésactivé : jamais. Ces tags restent liables par leur UID." },  // STR_TAGS_READ_INFO
+  { "Creality CFS", "Creality CFS",
+    "Creality CFS" },  // STR_TR_ROW_CREALITY
+  { "Snapmaker", "Snapmaker",
+    "Snapmaker" },  // STR_TR_ROW_SNAPMAKER
+  { "Sobald einer erkannt ist, bisher keiner", "Once one is recognised, none so far",
+    "Dès qu'un tag est reconnu, aucun jusqu'ici" },  // STR_TRM_AUTO_UNSEEN
+  { "Einer wurde erkannt, liest wie An", "One was recognised, reads as On",
+    "Un tag reconnu, lit comme Activé" },  // STR_TRM_AUTO_SEEN
+  { "Immer, neue Tags brauchen etwas länger", "Always, new tags take a little longer",
+    "Toujours, les nouveaux tags sont plus lents" },  // STR_TRM_ON_SUB
+  { "Nie, nur über die UID verknüpfbar", "Never, linkable by UID only",
+    "Jamais, liable par UID seulement" },  // STR_TRM_OFF_SUB
+  { "Creality, Snapmaker: %s", "Creality, Snapmaker: %s",
+    "Creality, Snapmaker : %s" },  // STR_TR_SUMMARY_SAME
+  { "Creality %s, Snapmaker %s", "Creality %s, Snapmaker %s",
+    "Creality %s, Snapmaker %s" },  // STR_TR_SUMMARY
+  { "Harz (Resin)", "Resin",
+    "Résine" },  // STR_TT_TYPE_RESIN
+  { "Kein Filament", "Not filament",
+    "Autre type" },  // STR_TT_TYPE_OTHER
+  { "TigerTag ab Werk", "Factory TigerTag",
+    "TigerTag d'usine" },  // STR_TT_MAKER_TITLE
+  { "Dieser TigerTag trägt die Echtheitssignatur des Herstellers. Überschreiben "
+    "oder Löschen entfernt sie für immer. Verknüpfen geht auch ohne Schreiben.",
+    "This TigerTag carries the maker's signature of authenticity. Overwriting or "
+    "erasing removes it for good. Linking works without writing.",
+    "Ce TigerTag porte la signature d'authenticité du fabricant. L'écraser ou l'effacer la supprime définitivement. On peut le lier sans écrire." },  // STR_TT_MAKER_HINT
+  { "Tags auf der Spule aktuell halten", "Keep the spool's tags up to date",
+    "Garder les tags de la bobine à jour" },  // STR_TW_SECT_KEEP
 };
 
 StringID tagWriteResultString(uint8_t code) {

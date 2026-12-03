@@ -30,6 +30,7 @@
 #include "ui/main_screen_helpers.h"
 #include "ui/info_popup.h"
 #include "openprinttag/opt_write.h"
+#include "services/tag_tiger.h"
 
 
 
@@ -78,6 +79,7 @@ int patchSpoolmanWeight(float remaining, bool skip_cap_check) {
     logSDf("Weight on archived spool %d, reactivating instead", sm_id);
     if (!reactivateSpool(remaining)) return PATCH_WEIGHT_NO_TARGET;
     optWeightWritePark(remaining < 0 ? 0 : remaining);
+    tagTigerWeightPark(remaining < 0 ? 0 : remaining);
     return 200;
   }
 
@@ -122,6 +124,8 @@ int patchSpoolmanWeight(float remaining, bool skip_cap_check) {
     // The same weight onto an OpenPrintTag, when its switch is on: parked,
     // the loop writes it (opt_write.h).
     optWeightWritePark(remaining);
+    // And onto a TigerTag, when its mode allows it for this tag (tag_tiger.h).
+    tagTigerWeightPark(remaining);
     struct tm* t = nullptr;
     if (last_used_mode == 1 && lbl_last_used) {
       time_t now = time(nullptr);

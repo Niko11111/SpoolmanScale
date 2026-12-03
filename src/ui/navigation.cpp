@@ -90,6 +90,8 @@ void hideAllOverlays() {
   if (scr_bambuddy_options) lv_obj_add_flag(scr_bambuddy_options, LV_OBJ_FLAG_HIDDEN);
   if (scr_bambuddy_dried) lv_obj_add_flag(scr_bambuddy_dried, LV_OBJ_FLAG_HIDDEN);
   if (scr_tagwrite)       lv_obj_add_flag(scr_tagwrite,       LV_OBJ_FLAG_HIDDEN);
+  if (scr_tagread)        lv_obj_add_flag(scr_tagread,        LV_OBJ_FLAG_HIDDEN);
+  if (scr_picker)         lv_obj_add_flag(scr_picker,         LV_OBJ_FLAG_HIDDEN);
   if (scr_timezone)    lv_obj_add_flag(scr_timezone,    LV_OBJ_FLAG_HIDDEN);
   if (scr_spoolman_options) lv_obj_add_flag(scr_spoolman_options, LV_OBJ_FLAG_HIDDEN);
   if (scr_tag_comp)      lv_obj_add_flag(scr_tag_comp, LV_OBJ_FLAG_HIDDEN);
@@ -207,6 +209,8 @@ void showMainScreen() {
   if (scr_bambuddy_options) { lv_obj_del(scr_bambuddy_options); scr_bambuddy_options = nullptr; }
   if (scr_bambuddy_dried)  { lv_obj_del(scr_bambuddy_dried);  scr_bambuddy_dried  = nullptr; }
   if (scr_tagwrite)        { lv_obj_del(scr_tagwrite);        scr_tagwrite        = nullptr; }
+  if (scr_tagread)         { lv_obj_del(scr_tagread);         scr_tagread         = nullptr; }
+  if (scr_picker)          { lv_obj_del(scr_picker);          scr_picker          = nullptr; }
   if (scr_lastused)    { lv_obj_del(scr_lastused);    scr_lastused    = nullptr; }
   if (scr_welcome)     { lv_obj_del(scr_welcome);     scr_welcome     = nullptr; }
   if (scr_first_boot)  { lv_obj_del(scr_first_boot);  scr_first_boot  = nullptr; }

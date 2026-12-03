@@ -15,6 +15,7 @@
 #include "services/prefs_store.h"
 #include "services/tag_format_rules.h"
 #include "services/tag_uid.h"
+#include "services/tag_write.h"
 #include "services/user_options.h"
 
 // Set once the move from extra.tag to the native tags was decided, either way.
@@ -247,7 +248,12 @@ const char* tagFormatName(const char* scanned) {
   tagUidNormalize(g_tag.uid_str, on_reader, sizeof(on_reader));
   const bool creality = strcmp(g_tag.decoder, "Creality") == 0 && hex[0] &&
                         strcmp(hex, on_reader) == 0;
-  return tagFormatFor(strlen(hex), creality);
+  // A TigerTag is told by the tag cache, under the same UID.
+  char cached[sizeof(g_tag.uid_str)];
+  tagUidNormalize(tagCachedUid(), cached, sizeof(cached));
+  const bool tigertag = hex[0] && strcmp(hex, cached) == 0 &&
+                        strcmp(tagCachedInfo()->fmt, "TigerTag") == 0;
+  return tagFormatForRecord(strlen(hex), creality, tigertag);
 }
 
 // ============================================================
