@@ -1884,11 +1884,11 @@ const char* const STRINGS[][3] = {
   { "Tag beim Verknüpfen schreiben", "Write the tag when linking",
     "Écrire le tag à la liaison" },  // STR_W_TAGOPT_ASK
   { "Format",                        "Format",                     "Format" },  // STR_W_TAGOPT_FMT
-  { "Gilt für das, was die Waage nach einem Verlinken selbst tut. "
-    "Das Format ist dasselbe wie beim Schreiben oben.",
-    "Applies to what the scale does on its own after a link. The format is the "
-    "same one the write above uses.",
-    "Ces réglages concernent ce que la balance fait d'elle-même après avoir lié un tag à une bobine. Le format est le même que pour l'écriture plus haut." },  // STR_W_TAGOPT_NOTE
+  { "Gilt für das, was die Waage nach dem Verknüpfen selbst tut. "
+    "Beim Schreiben auf der Tag-Seite ist dieses Format voreingestellt.",
+    "Applies to what the scale does on its own after a link. Writing on the "
+    "tag page starts from this format.",
+    "Ces réglages concernent ce que la balance fait d'elle-même après avoir lié un tag à une bobine. L'écriture depuis la page Tags part de ce format." },  // STR_W_TAGOPT_NOTE
   { "Speichern", "Download", "Enregistrer" },  // STR_W_LOG_DOWNLOAD
   { "Kein Material passte - Filter aufgehoben",
     "No material matched - filter dropped",

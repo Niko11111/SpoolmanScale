@@ -1,9 +1,11 @@
-// The tag page's options card: what the scale does on its own after a link
-// (ask, write, the format), the mismatch question and the OpenPrintTag weight
-// switch, with its script and its two routes. Split from page_tags.cpp,
-// which stays the write itself. The same settings as Spools & scale > Write
-// tags on the device; the format chosen here is also the write's format on
-// the page.
+// The settings page's tag options card: what the scale does on its own after
+// a link (ask, write, the format), the mismatch question and the remaining
+// weight rows, with its script and its two routes. The same settings as
+// Spools & scale > Write tags on the device. It sat on the tag page once, but
+// that page is behind the maintenance gate and these routes behind the
+// settings gate, so whoever had opened only one of the two saw a card that
+// could not load or no card at all. The tag page now only starts its write
+// selector from the format chosen here.
 #include "web/pages/page_tags_opts.h"
 
 #include <Arduino.h>
@@ -28,12 +30,18 @@ static void selectBegin(String& h, const char* id, int label, bool first) {
   h += F("' style='min-width:210px'>");
 }
 
-static void selectOption(String& h, int value, const char* text) {
+static void selectOption(String& h, int value, const char* text, bool selected = false) {
   h += F("<option value='");
   h += String(value);
-  h += F("'>");
+  h += selected ? F("' selected>") : F("'>");
   h += text;
   h += F("</option>");
+}
+
+void tagFormatOptions(String& h, uint8_t selected) {
+  // The device's order (tag_settings_screen.cpp), FilaMan last.
+  for (uint8_t f : { TAG_FMT_OPENSPOOL, TAG_FMT_TIGERTAG, TAG_FMT_ACE, TAG_FMT_FILAMAN })
+    selectOption(h, f, tagFormatLabel(f), f == selected);
 }
 
 static void selectEnd(String& h) { h += F("</select></div></div>"); }
@@ -48,7 +56,7 @@ static void switchRow(String& h, const char* id, int label) {
 
 void tagOptsCard(String& h) {
   // What the scale does on its own after a link. Same settings as Spools &
-  // scale > Write tags on the device; its format is also the write's format above.
+  // scale > Write tags on the device.
   h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_TAGOPTS);
   h += F("</h2>");
@@ -60,9 +68,7 @@ void tagOptsCard(String& h) {
   selectOption(h, TAGWRITE_ALWAYS, T(STR_TW_MODE_ALWAYS));
   selectEnd(h);
   selectBegin(h, "to-fmt", STR_W_TAGOPT_FMT, false);
-  // The device's order (tag_settings_screen.cpp), FilaMan last.
-  for (uint8_t f : { TAG_FMT_OPENSPOOL, TAG_FMT_TIGERTAG, TAG_FMT_ACE, TAG_FMT_FILAMAN })
-    selectOption(h, f, tagFormatLabel(f));
+  tagFormatOptions(h, g_tagwrite_fmt);
   selectEnd(h);
   switchRow(h, "to-mism", STR_W_TAGOPT_MISM);
   h += F("<h3 style='margin:22px 0 0;font-size:13px;font-weight:600;color:var(--ink-soft)'>");
@@ -91,7 +97,7 @@ void tagOptsScript(String& h) {
   h += jsStr(T(STR_W_SAVED));
   h += F(",err:");  h += jsStr(T(STR_W_LOAD_FAIL));
   h += F("};"
-         // All values in one line, same shape as /api/tag/write above, so the
+         // All values in one line, same shape as the tag page's /api/tag/write, so the
          // route stays a handful of lines and needs no JSON parser.
          // Until the scale's options are read, a save would send the controls'
          // defaults for the settings nobody touched: no save then, the read
@@ -103,12 +109,7 @@ void tagOptsScript(String& h) {
          "const o=document.getElementById('to-optw');if(o)o.checked=!!d.optw;"
          "document.getElementById('to-ttw').value=String(d.ttw);"
          "document.getElementById('to-fmt').value=String(d.fmt);"
-         "toFmtShow();"
          "}).catch(()=>{});}"
-         // The write's selector follows the setting, and the preview with it.
-         "function toFmtShow(){const t=document.getElementById('tg-fmt');"
-         "const v=document.getElementById('to-fmt').value;"
-         "if(t&&t.value!==v){t.value=v;if(typeof loadPreview==='function')loadPreview();}}"
          "function saveTagOpts(){"
          "const s=document.getElementById('to-s');"
          "if(!toRead){s.textContent=TO.err;loadTagOpts();return;}"
@@ -128,10 +129,6 @@ void tagOptsScript(String& h) {
          ".catch(()=>{s.textContent=TO.err;loadTagOpts();});}"
          "['to-ask','to-mism','to-fmt','to-optw','to-ttw'].forEach(function(id){"
          "const e=document.getElementById(id);if(e)e.addEventListener('change',saveTagOpts);});"
-         "document.getElementById('to-fmt').addEventListener('change',toFmtShow);"
-         // A format picked for the write is the scale's format from then on.
-         "document.getElementById('tg-fmt').addEventListener('change',function(){"
-         "document.getElementById('to-fmt').value=this.value;if(toRead)saveTagOpts();});"
          "loadTagOpts();"
          "</script>");
 }

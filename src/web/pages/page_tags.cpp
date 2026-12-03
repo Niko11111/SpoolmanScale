@@ -83,16 +83,14 @@ static String body() {
   h += T(STR_W_TAG_SPOOL);
   h += F("</label><div class='inrow'>"
          "<input id='tg-id' type='number' min='1' oninput='loadPreview()'>"
-         "<select id='tg-pick' onchange='pickSpool()' style='min-width:210px'></select>"
-         // The scale's own format setting, the same value as the selector in
-         // the options card below: loadTagOpts() fills both, and a change in
-         // either is saved and shown in the other. OpenSpool until it is read.
-         "<select id='tg-fmt' onchange='loadPreview()' style='flex:0 0 auto'>"
-         "<option value='1' selected>OpenSpool</option>"
-         "<option value='5'>TigerTag</option>"
-         "<option value='0'>Anycubic ACE</option>"
-         "<option value='3'>FilaMan</option>"
-         "</select></div></div>"
+         "<select id='tg-pick' onchange='pickSpool()' style='min-width:210px'></select>");
+  // Starts from the scale's own format (tag options on the settings page),
+  // the one it would write after a link. A change here is for this write
+  // only: that setting sits behind the settings gate, this page behind
+  // maintenance.
+  h += F("<select id='tg-fmt' onchange='loadPreview()' style='flex:0 0 auto'>");
+  tagFormatOptions(h, g_tagwrite_fmt);
+  h += F("</select></div></div>"
          "<label class='check' style='margin-top:14px'><span class='switch'>"
          "<input id='tg-link' type='checkbox' checked><i></i></span>");
   h += T(STR_W_TAG_LINK);
@@ -127,8 +125,6 @@ static String body() {
   h += T(STR_W_TAG_COMPARE);
   h += F("</p></div>");
 
-  // What the scale does on its own after a link (page_tags_opts.cpp).
-  tagOptsCard(h);
   bambuCatalogCard(h);
   h += F("</div>"
          "<div id='tg-modal' style='display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;align-items:center;justify-content:center;padding:16px'>"
@@ -186,8 +182,6 @@ static String body() {
          ".t2cnt{font-family:var(--mono);font-size:12px;color:var(--warn)}"
          "@keyframes tgsp{to{transform:rotate(360deg)}}"
          "@keyframes tgind{0%{left:-35%}100%{left:100%}}</style>");
-
-  tagOptsScript(h);
 
   h += tagLinkScript();
   h += F("<script>const M={cur:");
@@ -780,8 +774,6 @@ static void routes(WebServer &srv) {
     srv.send(200, "application/json", j);
   });
 
-  // The options card's two routes (page_tags_opts.cpp).
-  tagOptsRoutes(srv);
 
   // Link, move and unlink.
   tagLinkRoutes(srv);

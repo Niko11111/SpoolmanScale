@@ -30,6 +30,7 @@
 #include "services/time_service.h"
 #include "services/wifi_manager.h"
 #include "web/pages/page_config_wifi.h"
+#include "web/pages/page_tags_opts.h"
 #include "web/web_access.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
@@ -439,12 +440,14 @@ static void addScript(String &h) {
          "</script>");
 }
 
-// The order is by how often someone comes for it: the tag switches first,
-// the network next, what is set once and left last.
+// The order is by how often someone comes for it: the tag settings first,
+// writing before reading as on the device, the network next, what is set
+// once and left last.
 static String body() {
   String h;
-  h.reserve(7400);
+  h.reserve(10400);
   h += F("<div class='grid'>");
+  tagOptsCard(h);
   addTagFormatsCard(h);
   addDeviceCard(h);
   h += configWifiCard();
@@ -456,6 +459,7 @@ static String body() {
   h += F("</div>");
   h += webShellRestartUi();
   addScript(h);
+  tagOptsScript(h);
   return h;
 }
 
@@ -474,6 +478,7 @@ static void sendTagReadMode(WebServer &srv, TagReadFamily family) {
 
 static void routes(WebServer &srv) {
   configWifiRoutes(srv);
+  tagOptsRoutes(srv);
 
   srv.on("/api/hostname", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
