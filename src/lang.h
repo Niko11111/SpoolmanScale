@@ -2230,6 +2230,13 @@ enum StringID {
   STR_W_SEC_DISPLAY_SUB,     // Web settings: what the section Display/Sound holds
   STR_W_SEC_SYSTEM_SUB,      // Web settings: what the section System holds
   STR_W_C_WAKE,              // Web settings: card title over the two wake switches
+  STR_W_NFCRST_NOTE,         // Web settings: what the NFC reset check does
+  STR_W_NFCRST_RUN,          // Web settings: button that starts the NFC reset check
+  STR_W_NFCRST_PN7160,       // Web settings: the check does not apply to a PN7160
+  STR_W_LOG_SHOW,            // Web logs: caption of the filter over the log list
+  STR_W_LOG_LVL_MIN_SUB,     // Web logs: what the scope Minimal holds
+  STR_W_LOG_LVL_NORM_SUB,    // Web logs: what the scope Normal holds
+  STR_W_LOG_LVL_VERB_SUB,    // Web logs: what the scope Verbose adds
   STR_COUNT
 };
 

@@ -39,44 +39,66 @@ static void ringOutLine(const char *line, void *ctx) {
   }
 }
 
+// One choice as a settings row: the caption on the left, the select on the
+// right, as on the settings page. A phone gives the select a line of its own
+// (.orow.w). The options follow; selectRowEnd() closes the row. With sub_id
+// the row gets a line under its caption that the script fills.
+static void selectRowStart(String &h, const char *id, int caption, const char *sub_id = nullptr) {
+  h += F("<div class='orow w'><div class='ol'><span class='on'>");
+  h += T(caption);
+  h += F("</span>");
+  if (sub_id) {
+    h += F("<span class='os' id='");
+    h += sub_id;
+    h += F("'></span>");
+  }
+  // One width for all three, so they line up down the card whatever the
+  // longest option of each.
+  h += F("</div><div class='ov'><select style='min-width:170px' id='");
+  h += id;
+  h += F("'>");
+}
+
+static void selectOption(String &h, const char *value, int label) {
+  h += F("<option value='");
+  h += value;
+  h += F("'>");
+  h += T(label);
+  h += F("</option>");
+}
+
+static void selectRowEnd(String &h) { h += F("</select></div></div>"); }
+
 static String body() {
   String h;
   h.reserve(7000);
   h += F("<div class='grid'><div class='card wide'><h2>");
   h += T(STR_W_C_LOGS);
   h += F("</h2>");
-  // The two settings first, then what came out of them. Both are a strip of
-  // buttons rather than a switch: the destination has three states now, and
-  // two controls that look the same read better than one switch beside one
-  // strip.
-  h += F("<div class='k' style='margin-bottom:6px'>");
-  h += T(STR_W_R_LOGDEST);
-  h += F("</div><div class='btabs' id='dst' style='margin-bottom:16px'>"
-         "<button class='btab' data-d='0'>");
-  h += T(STR_W_S_DEST_OFF);
-  h += F("</button><button class='btab' data-d='1'>");
-  h += T(STR_W_S_DEST_SD);
-  h += F("</button><button class='btab' data-d='2'>");
-  h += T(STR_W_S_DEST_INT);
-  h += F("</button></div><div class='k' style='margin-bottom:6px'>");
-  h += T(STR_W_R_LOGLVL);
-  h += F("</div><div class='btabs' id='lvl' style='margin-bottom:6px'>"
-         "<button class='btab' data-l='0'>");
-  h += T(STR_W_S_LVL_MIN);
-  h += F("</button><button class='btab' data-l='1'>");
-  h += T(STR_W_S_LVL_NORM);
-  h += F("</button><button class='btab' data-l='2'>");
-  h += T(STR_W_S_LVL_VERB);
-  h += F("</button></div><p class='note'>");
+  // The two settings first, then what came out of them. Selects rather than
+  // strips of buttons: this is a page for a mouse, and three strips of three
+  // made a touch panel of it (Nikolai, 03.12.2026).
+  selectRowStart(h, "dst", STR_W_R_LOGDEST);
+  selectOption(h, "0", STR_W_S_DEST_OFF);
+  selectOption(h, "1", STR_W_S_DEST_SD);
+  selectOption(h, "2", STR_W_S_DEST_INT);
+  selectRowEnd(h);
+  // The chosen scope says what it holds, since the three names alone do not
+  // tell what "verbose" adds or what "minimal" leaves out.
+  selectRowStart(h, "lvl", STR_W_R_LOGLVL, "lvl-d");
+  selectOption(h, "0", STR_W_S_LVL_MIN);
+  selectOption(h, "1", STR_W_S_LVL_NORM);
+  selectOption(h, "2", STR_W_S_LVL_VERB);
+  selectRowEnd(h);
+  h += F("<p class='note' style='margin:0 0 4px'>");
   h += T(STR_W_LOG_INT_NOTE);
-  h += F("</p><div class='btabs' id='flt' style='margin:16px 0 12px'>"
-         "<button class='btab on' data-f='all'>");
-  h += T(STR_W_LOG_SRC_ALL);
-  h += F("</button><button class='btab' data-f='int'>");
-  h += T(STR_W_S_DEST_INT);
-  h += F("</button><button class='btab' data-f='sd'>");
-  h += T(STR_W_S_DEST_SD);
-  h += F("</button></div><div id='lg'></div>"
+  h += F("</p>");
+  selectRowStart(h, "flt", STR_W_LOG_SHOW);
+  selectOption(h, "all", STR_W_LOG_SRC_ALL);
+  selectOption(h, "int", STR_W_S_DEST_INT);
+  selectOption(h, "sd", STR_W_S_DEST_SD);
+  selectRowEnd(h);
+  h += F("<div id='lg' style='margin-top:12px'></div>"
          "<div class='rows' style='margin-top:16px'><div class='row' id='darow'>"
          "<span class='k' id='dsum'></span>"
          "<span class='v'>"
@@ -95,6 +117,11 @@ static String body() {
 
   h += F("<script>const M={view:");
   h += jsStr(T(STR_W_LOG_VIEW));
+  // By scope, in the order of LogLevel (hardware/sd_logger.h).
+  h += F(",lv:[");     h += jsStr(T(STR_W_LOG_LVL_MIN_SUB));
+  h += F(",");         h += jsStr(T(STR_W_LOG_LVL_NORM_SUB));
+  h += F(",");         h += jsStr(T(STR_W_LOG_LVL_VERB_SUB));
+  h += F("]");
   h += F(",dl:");      h += jsStr(T(STR_W_LOG_DOWNLOAD));
   h += F(",del:");     h += jsStr(T(STR_W_LOG_DELETE));
   h += F(",ask:");     h += jsStr(T(STR_W_LOG_DELETE_ASK));
@@ -116,21 +143,17 @@ static String body() {
          "function say(t){document.getElementById('lg').innerHTML="
          "'<div class=\"note\">'+t+'</div>';}"
          "var flt='all',last=null;"
-         // The active choice is the one that is disabled, the way the backend
-         // page marks its tabs. A destination the device cannot reach - no
-         // card in, or no data partition - is dimmed and refuses the press
-         // rather than being hidden: it says the option exists.
+         // The selects show where the lines really go. A destination the
+         // device cannot reach - no card in, or no data partition - stays in
+         // the list but cannot be picked: it says the option exists.
+         "function lvlSay(l){document.getElementById('lvl-d').textContent=M.lv[l]||'';}"
          "function paint(d){"
-         "document.querySelectorAll('#dst .btab').forEach(function(b){"
-         "var v=+b.dataset.d,na=(v===1&&!d.sd)||(v===2&&!d.int_ready);"
-         "b.classList.toggle('on',v===d.dest);"
-         "b.disabled=na||v===d.dest;b.style.opacity=na?'0.45':'';});"
-         "document.querySelectorAll('#lvl .btab').forEach(function(b){"
-         "var v=+b.dataset.l;b.classList.toggle('on',v===d.lvl);"
-         "b.disabled=v===d.lvl;});"
-         "document.querySelectorAll('#flt .btab').forEach(function(b){"
-         "b.classList.toggle('on',b.dataset.f===flt);"
-         "b.disabled=b.dataset.f===flt;});}"
+         "var dst=document.getElementById('dst');"
+         "Array.prototype.forEach.call(dst.options,function(o){var v=+o.value;"
+         "o.disabled=v!==d.dest&&((v===1&&!d.sd)||(v===2&&!d.int_ready));});"
+         "dst.value=String(d.dest);"
+         "document.getElementById('lvl').value=String(d.lvl);lvlSay(d.lvl);"
+         "document.getElementById('flt').value=flt;}"
          // One row for the ring in flash, then the files on the card. The
          // ring has no name and no date, so it carries its fill instead.
          // The three actions of a row as icons with their word in title and
@@ -224,12 +247,10 @@ static String body() {
          "function setDest(v){post('/api/logdest?d='+v,'').then(loadLogs);}"
          "function setLvl(v){post('/api/loglevel?l='+v,'').then(loadLogs);}"
          "function bind(){"
-         "document.querySelectorAll('#dst .btab').forEach(function(b){"
-         "b.addEventListener('click',function(){setDest(+b.dataset.d);});});"
-         "document.querySelectorAll('#lvl .btab').forEach(function(b){"
-         "b.addEventListener('click',function(){setLvl(+b.dataset.l);});});"
-         "document.querySelectorAll('#flt .btab').forEach(function(b){"
-         "b.addEventListener('click',function(){flt=b.dataset.f;render();});});"
+         "document.getElementById('dst').addEventListener('change',function(e){setDest(+e.target.value);});"
+         "document.getElementById('lvl').addEventListener('change',function(e){"
+         "lvlSay(+e.target.value);setLvl(+e.target.value);});"
+         "document.getElementById('flt').addEventListener('change',function(e){flt=e.target.value;render();});"
          "var da=document.getElementById('da');"
          "if(da)da.addEventListener('click',delAll);}"
          "bind();loadLogs();"

@@ -318,6 +318,8 @@ static const char APP_CSS[] PROGMEM =
       "[data-ic=re]{--ic:" WEB_ICON("M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5") "}"
       "[data-ic=pr]{--ic:" WEB_ICON("M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14"
                                     "a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z") "}"
+      "[data-ic=cam]{--ic:" WEB_ICON("M3 8a2 2 0 0 1 2-2h2.5l2-2h5l2 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5"
+                                     "a2 2 0 0 1-2-2zM12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z") "}"
       "[data-ic=add]{--ic:" WEB_ICON("M12 5v14M5 12h14") "}"
       "[data-ic=scale]{--ic:" WEB_ICON("M5 7h14M12 7v3M4 10h16l-1.5 10h-13zM10 15h4") "}"
       "[data-ic=x]{--ic:" WEB_ICON("M6 6l12 12M18 6L6 18") "}"

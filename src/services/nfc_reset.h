@@ -28,6 +28,10 @@ int8_t nfcResetPinForBoot();
 
 bool nfcResetVerified();
 
+// How many probes have run since boot, skipped ones included. The web page
+// asks for a probe, which the loop runs later, and waits for this to move.
+uint32_t nfcResetProbeRuns();
+
 // Drives the candidate line open drain for a few milliseconds and asks the
 // reader whether it noticed, then puts it back. Open drain only sinks, so on
 // unmodified hardware it cannot fight the module's output - which is the whole

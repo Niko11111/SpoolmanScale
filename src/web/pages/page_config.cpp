@@ -34,6 +34,7 @@
 #include "services/user_options.h"
 #include "services/time_service.h"
 #include "services/wifi_manager.h"
+#include "web/pages/page_config_nfc.h"
 #include "web/pages/page_config_scale.h"
 #include "web/pages/page_config_wifi.h"
 #include "web/pages/page_tags_opts.h"
@@ -148,6 +149,12 @@ static void addNfcWakeSwitch(String &h) {
   h += T(STR_W_NFC_WAKE);
   h += F("</label><span class='hint'>");
   h += T(available ? STR_W_NFC_WAKE_HINT : STR_W_NFC_WAKE_LOCKED);
+  // The check is on this page too now, in System: the link opens it there.
+  if (!available) {
+    h += F(" <a class='go' href='#system'>");
+    h += T(STR_NFCRST_ROW);
+    h += F(" &rarr;</a>");
+  }
   h += F("</span><span class='msg' id='nw-s'></span><details class='more'><summary>");
   h += T(STR_BTN_MORE_INFO);
   h += F("</summary><p class='hint'>");
@@ -413,7 +420,10 @@ static void addScript(String &h) {
          "if(d.open){secs.forEach(o=>{if(o!==d)o.open=false;});"
          "history.replaceState(null,'','#'+d.dataset.sec);}"
          "else if(location.hash==='#'+d.dataset.sec)history.replaceState(null,'',location.pathname);});});"
-         "secs.forEach(d=>{if(location.hash==='#'+d.dataset.sec)d.open=true;});"
+         "function openHash(){secs.forEach(d=>{if(location.hash==='#'+d.dataset.sec)d.open=true;});}"
+         // A link inside the page (#system from the wake switch's lock) opens
+         // its section as a reload does.
+         "openHash();window.addEventListener('hashchange',openHash);"
          "$('gn-b').addEventListener('click',setGain);"
          "load();"
          "</script>");
@@ -442,12 +452,14 @@ static String body() {
   sectionClose(h);
   sectionOpen(h, "system", STR_TILE_SYSTEM, STR_W_SEC_SYSTEM_SUB);
   addTimeZoneCard(h);
+  nfcResetCard(h);
   sectionClose(h);
   h += F("</div>");
   h += webShellRestartUi();
   addScript(h);
   tagOptsScript(h);
   configScaleScript(h);
+  nfcResetScript(h);
   return h;
 }
 
@@ -468,6 +480,7 @@ static void routes(WebServer &srv) {
   configWifiRoutes(srv);
   tagOptsRoutes(srv);
   configScaleRoutes(srv);
+  nfcResetRoutes(srv);
 
   srv.on("/api/hostname", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;

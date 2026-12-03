@@ -29,6 +29,7 @@ static bool     s_recovery = false;
 static bool     s_never    = false;
 static uint32_t s_boots    = 0;
 static uint32_t s_due_at   = 0;
+static uint32_t s_probe_runs = 0;   // this boot, for the web page's answer
 
 void nfcResetLoad() {
   s_verified = prefsGetBool(KEY_VERIFIED, false);
@@ -45,7 +46,10 @@ int8_t nfcResetPinForBoot() {
 
 bool nfcResetVerified() { return s_verified; }
 
+uint32_t nfcResetProbeRuns() { return s_probe_runs; }
+
 bool nfcResetSelfTest() {
+  s_probe_runs++;
   // Pin 7 is the PN7160's VEN: holding it low switches the reader off, and the
   // verdict would be written for a PN532 that is not there.
   if (nfcChip() == NFC_CHIP_PN7160) {

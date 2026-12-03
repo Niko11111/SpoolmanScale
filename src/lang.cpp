@@ -4865,9 +4865,26 @@ const char* const STRINGS[][3] = {
     "Tags | Balance | Listes" },  // STR_W_SEC_SCALE_SUB
   { "Aufwachen | Anzeige | Theme", "Waking | Display | Theme",
     "Réveil | Affichage | Thème" },  // STR_W_SEC_DISPLAY_SUB
-  { "Zeitzone", "Time zone",
-    "Fuseau horaire" },  // STR_W_SEC_SYSTEM_SUB
+  { "Zeitzone | NFC-Reset", "Time zone | NFC reset",
+    "Fuseau horaire | Réinit. NFC" },  // STR_W_SEC_SYSTEM_SUB
   { "Aufwachen",                         "Waking",                           "Réveil" },  // STR_W_C_WAKE
+  { "Prüft, ob der Reset-Draht des PN532 an Pin 7 (RSTPDN) sitzt. Der Leser ist dabei einen Moment aus, die Waage zeigt das Ergebnis ebenfalls.",
+    "Checks whether the PN532's reset wire sits on pin 7 (RSTPDN). The reader is off for a moment, and the scale shows the result as well.",
+    "Vérifie si le fil de réinitialisation du PN532 est sur la broche 7 (RSTPDN). Le lecteur est éteint un instant, et la balance affiche aussi le résultat." },  // STR_W_NFCRST_NOTE
+  { "Jetzt prüfen", "Check now", "Vérifier maintenant" },  // STR_W_NFCRST_RUN
+  { "Nur für einen PN532. Dieser Leser ist ein PN7160, den Pin 7 ein- und ausschaltet.",
+    "Only for a PN532. This reader is a PN7160, which pin 7 switches on and off.",
+    "Uniquement pour un PN532. Ce lecteur est un PN7160, que la broche 7 allume et éteint." },  // STR_W_NFCRST_PN7160
+  { "Anzeigen", "Show", "Afficher" },  // STR_W_LOG_SHOW
+  { "Alles für eine Fehlersuche, auch jeder Knopfdruck. Ohne die Spur, welcher Bildschirm wann aufging.",
+    "Everything a fault report needs, every button press included. Without the trace of which screen opened when.",
+    "Tout ce qu'il faut pour un rapport d'erreur, chaque appui sur un bouton compris. Sans la trace des écrans ouverts." },  // STR_W_LOG_LVL_MIN_SUB
+  { "Wie Minimal, dazu welcher Bildschirm wann aufging. Reicht für fast jede Fehlermeldung.",
+    "As Minimal, plus which screen opened when. Enough for almost every bug report.",
+    "Comme Minimal, plus la trace des écrans ouverts. Suffit pour presque tout rapport de bug." },  // STR_W_LOG_LVL_NORM_SUB
+  { "Dazu Einzelschritte und Speicherstände, rund vier von fünf Zeilen. Nur, wenn danach gefragt wird: füllt den Speicher schnell.",
+    "Adds single steps and memory readings, about four lines in five. Only when asked for: it fills the storage fast.",
+    "Ajoute les étapes détaillées et l'état de la mémoire, environ quatre lignes sur cinq. Seulement sur demande : remplit vite le stockage." },  // STR_W_LOG_LVL_VERB_SUB
 };
 
 StringID tagWriteResultString(uint8_t code) {
