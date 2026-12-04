@@ -528,6 +528,14 @@ static bool mifareResultReported(MifareWriteResult r, uint8_t fmt) {
   }
 }
 
+// The target armed for this job, given up when the job ends before the write:
+// left standing, it would bind the next MIFARE job to this job's tag and answer.
+static void dropMifareTarget() {
+  s_mf_has_expect = false;
+  s_mf_wait = nullptr;
+  s_mf_overwrite = false;
+}
+
 static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_len) {
   name[0] = 0;
   const MifareFormat* mf = mifareFormatFor(fmt);
@@ -537,6 +545,7 @@ static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_le
     char m[96];
     snprintf(m, sizeof(m), "Spool %d not found on %s (HTTP %d)",
              spool_id, backendName(), code);
+    dropMifareTarget();
     finish("error", m, TW_ERR_BACKEND);
     return false;
   }
@@ -544,6 +553,7 @@ static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_le
   MifareWriteJob job;
   char text[MIFARE_RECORD_TEXT_BYTES];
   if (!mf || !mf->build(sp, spool_id, &job, text, sizeof(text))) {
+    dropMifareTarget();
     finish("error", "Could not build a record for this spool", TW_ERR_WRITE);
     return false;
   }
@@ -554,9 +564,7 @@ static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_le
                                           s_mf_wait, s_mf_overwrite);
   if (r == MIFARE_WRITE_OK) tagPendingDone(uid, 4);
   tagPendingDisarm();
-  s_mf_has_expect = false;
-  s_mf_wait = nullptr;
-  s_mf_overwrite = false;
+  dropMifareTarget();
   tagCacheMarkDirty();
   if (!mifareResultReported(r, fmt)) return false;
   mf->written(uid, text);
@@ -652,6 +660,9 @@ void tagWriteTick() {
       snprintf(report.name, sizeof(report.name), "%s", cname);
       char m[128];
       snprintf(m, sizeof(m), "Wrote spool %d (%s) as %s", pending_id, cname, tagFormatLabel(pending_fmt));
+      // The page's bind came first; the scale shows the spool, and offers a
+      // second tag, once the tag carries it, as after an NTAG write.
+      if (pending_web_cfs && pending_linked) linked_spool = pending_id;
       finish("ok", m, TW_OK);
     }
     return;

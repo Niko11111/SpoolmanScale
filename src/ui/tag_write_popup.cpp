@@ -493,7 +493,9 @@ int tagWriteAskSpool() {
 bool tagWriteAskIsRewrite() { return s_mode == ASK_REWRITE; }
 
 int tagWriteAskCfsVariant() {
-  if (!tagWriteAskSpool() || s_write_fmt != TAG_FMT_CREALITY) return -1;
+  // Only the write question has the CFS wording; an unfinished write asks
+  // about finishing, which the page's generic card says.
+  if (!tagWriteAskSpool() || s_mode != ASK_WRITE || s_write_fmt != TAG_FMT_CREALITY) return -1;
   return s_cfs_variant;
 }
 

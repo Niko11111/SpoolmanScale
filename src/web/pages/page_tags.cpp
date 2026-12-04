@@ -409,7 +409,7 @@ static String body() {
          "renderCurTag(document.getElementById('tg-cur'));"
          "renderMatchedSpool(document.getElementById('tg-matched'));"
          "renderNewPreview(document.getElementById('tg-new'));}"
-         "function tgSync(){tgDraw();tlSync();const b=document.getElementById('tg-btn');if(!b)return;"
+         "function tgSync(){tgDraw();tlSync();cfsLink();const b=document.getElementById('tg-btn');if(!b)return;"
          // Said before the write, not after it. The capacity check inside the
          // firmware refuses the same tag, but only once the user has already
          // pressed the button and put the tag on the reader.

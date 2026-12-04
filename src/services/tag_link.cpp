@@ -316,6 +316,9 @@ static uint8_t cfsBindThenWrite(int holder, const char* value) {
   if (holder != s_spool_id) {
     const uint8_t r = finishBind(value);
     if (r != TL_OK) return r;
+    // Shown, and a second tag offered, by the write once it worked, not now
+    // with the tag still unwritten (tagWriteTakeLinkedSpool()).
+    s_linked_spool = 0;
   }
   if (!tagWriteRequestCfs(s_spool_id, s_uid, cfsAskOverwrites(ask), true)) return TL_WRITE_REFUSED;
   logSDf("TagLink: tag %s bound to spool %d, CFS write handed on", s_uid, s_spool_id);

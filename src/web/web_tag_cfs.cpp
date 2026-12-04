@@ -36,7 +36,12 @@ static bool cfsOnlySwitchedOff() {
 String tagCfsPollJson() {
   // The question standing on the device, and what the tag holds for HELD.
   const int asked = tagWriteAskCfsVariant();
+  // The page's last CFS write was turned down for its answer: the question
+  // is asked again, or the next click would send the same stale answer.
+  const uint8_t lc = tagLinkReportData()->code;
+  const bool stale = lc == TL_CFS_CHANGED || lc == TL_CFS_REFUSED;
   return String("\"cfs\":{\"ok\":") + jsBool(cfsWritableOnReader()) +
+         ",\"stale\":" + jsBool(stale) +
          ",\"rec\":"   + jsBool(cfsErasableOnReader()) +
          ",\"blank\":" + jsBool(cfsReaderShowsBlank()) +
          ",\"off\":"   + jsBool(cfsOnlySwitchedOff()) +
@@ -137,12 +142,12 @@ String tagCfsScript() {
          // From the poll. The question depends on the tag, so another tag, or
          // the same one read differently, asks the preview again.
          "function cfsPoll(c){tgCfs=c||{};const ch=cfsOpt();cfsLink();"
-         "const i=tgCurI||{},k=[tgUid,i.fmt||'',i.serial||'',tgCfs.blank?1:0].join('|');"
+         "const i=tgCurI||{},k=[tgUid,i.fmt||'',i.serial||'',tgCfs.blank?1:0,tgCfs.stale?1:0].join('|');"
          "const again=ch||(cfsOn()&&k!==tgCfsKey);tgCfsKey=k;if(again)loadPreview();}"
          // From the preview's answer, kept with the spool and the tag it is for.
          "function cfsPreview(d,v){tgCfsPrev=(d&&d.cfs&&d.cfs.ok)"
          "?{id:v,uid:d.cfs.uid,v:d.cfs.v,held:d.cfs.held||''}:null;}"
-         "function cfsQ(v,held){const q=CF.q[v]||CF.q[0];return q[0]+' '+q[1].replace('%s',held||'');}"
+         "function cfsQ(v,held){const q=CF.q[v]||CF.q[0];return q[0]+' '+q[1].replace('%s',()=>held||'');}"
          // The spool, the tag and the answer are taken before the question and
          // sent as they were; the scale asks again before it binds and writes.
          "async function cfsWrite(){const v=parseInt(document.getElementById('tg-id').value),u=tgUid,p=tgCfsPrev;"
@@ -161,7 +166,7 @@ String tagCfsScript() {
          // here the way the page answers the device's other write question.
          "function cfsAskCard(c){const q=CF.q[c.ask]||CF.q[0];"
          "return '<div class=\"t2'+(c.ask>0?' warn':'')+'\"><h3>'+esc(q[0])+'</h3>'"
-         "+'<p>'+esc(q[1].replace('%s',c.askheld||''))+'</p>'"
+         "+'<p>'+esc(q[1].replace('%s',()=>c.askheld||''))+'</p>'"
          "+'<div class=\"inrow\"><button type=\"button\" data-ans=\"1\" data-ic=\"wr\">'+esc(CF.b[c.ask]||CF.b[0])+'</button>'"
          "+'<button type=\"button\" class=\"quiet\" data-ans=\"0\" data-ic=\"x\">'+esc(M.cancel)+'</button></div></div>';}"
          "</script>");
