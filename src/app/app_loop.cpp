@@ -38,6 +38,7 @@
 #include "hardware/flash_log.h"
 #include "services/nfc_reset.h"
 #include "ui/reboot_popup.h"
+#include "ui/settings_refresh.h"
 #include "ui/info_popup.h"
 #include "ui/nfc_reset_popup.h"
 #include "services/auto_weight_state.h"
@@ -876,6 +877,12 @@ void appLoop() {
       buildScaleSubScreen();
       lv_obj_clear_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN);
     }
+  }
+  // After the scale menu's own rebuild: a tap and a browser change in the same
+  // pass then rebuild it twice, but never show it when it was closed.
+  if (web_settings_refresh_pending) {
+    web_settings_refresh_pending = false;
+    refreshOpenSettingsScreen();
   }
   if (live_zone_rebuild_pending) {
     live_zone_rebuild_pending = false;

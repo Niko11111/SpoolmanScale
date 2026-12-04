@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <WebServer.h>
 
+#include "app/deferred_actions.h"
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
 #include "services/prefs_store.h"
@@ -133,6 +134,8 @@ void tagOptsScript(String& h) {
          "fetch('/api/tagopts',{method:'POST',body:a+','+f+','+m+','+(o?(o.checked?1:0):'')+','+w})"
          // A refusal (400, 403) is not a save, so it goes the failure way.
          ".then(r=>{if(!r.ok)throw r;return r.json();}).then(()=>{s.textContent=TO.saved;"
+         // The fold's summary says the mode (scRows(), page_config_scale.cpp).
+         "if(window.scRows)scRows();"
          "setTimeout(()=>{s.textContent='';},4000);})"
          // The controls already show what was asked for, so a failed write has
          // to put them back rather than leave a switch claiming a state the
@@ -204,6 +207,8 @@ void tagOptsRoutes(WebServer& srv) {
     if (!webRequire(srv, GATE_CONFIG, T(STR_TW_OPT_ASK))) return;
     if (!srv.hasArg("plain")) { srv.send(400, "application/json", "{\"error\":\"no body\"}"); return; }
     applyTagOpts(srv.arg("plain"));
+    // The Write tags row of the scale menu says the mode in its subtitle.
+    web_settings_refresh_pending = true;
     logSDf("Web: tag write mode=%d mismatch ask=%d OpenPrintTag weight=%d TigerTag weight=%d format=%s",
            (int)g_tagwrite_mode, (int)g_tagmismatch_ask, (int)g_opt_write_weight,
            (int)g_tiger_write_weight, tagFormatLabel(g_tagwrite_fmt));

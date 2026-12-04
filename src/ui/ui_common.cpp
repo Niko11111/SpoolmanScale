@@ -533,6 +533,7 @@ lv_obj_t* buildOptionList(lv_obj_t *parent) {
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_clear_flag(list, LV_OBJ_FLAG_SCROLL_ELASTIC);
+  lv_obj_add_flag(list, UI_FLAG_OPTION_LIST);
   return list;
 }
 

@@ -302,11 +302,13 @@ static void applyMaterials(JsonArray arr) {
 }
 
 // The scale's drying screen, when it is the one on display, is rebuilt from
-// the loop so it does not show the old mode or switch.
+// the loop so it does not show the old mode or switch; the scale menu's drying
+// row says the mode as well (web_settings_refresh_pending).
 static void redrawOpenScreen() {
   if (scr_drying_reminder && !lv_obj_has_flag(scr_drying_reminder, LV_OBJ_FLAG_HIDDEN)) {
     show_drying_reminder_pending = true;
   }
+  web_settings_refresh_pending = true;
 }
 
 static void routes(WebServer &srv) {

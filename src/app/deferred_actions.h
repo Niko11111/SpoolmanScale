@@ -21,6 +21,11 @@ extern bool cal_reset_pending;
 // Deferred rather than rebuilt on the spot: the rebuild deletes the screen the
 // button that set it sits on, which the house rules rule out.
 extern bool scale_sub_rebuild_pending;
+// The browser changed a setting a screen of the scale shows. Only the one
+// open right now is rebuilt, in place (ui/settings_refresh.h); a closed one
+// is built fresh when it opens. Not scale_sub_rebuild_pending, which shows the
+// scale menu whether or not it was open.
+extern bool web_settings_refresh_pending;
 // A setting changed that is only read while the interface is built, so it
 // takes a restart to show. Its own flag rather than a call from the callback:
 // the same tap also schedules a screen rebuild, and that one runs

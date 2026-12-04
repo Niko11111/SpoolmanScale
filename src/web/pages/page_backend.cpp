@@ -601,8 +601,10 @@ static void routes(WebServer &srv) {
   // "<id>=<value>", the same plain text body every other setting route on this
   // page takes. settingSet() is the only thing that writes an option, so this
   // cannot forget what a device callback does - it runs the same code.
+  // Named after the settings page: the switches of its Spools & scale section
+  // (page_config_scale.cpp) write here as well as the backend's own options.
   srv.on("/api/settings", HTTP_POST, [&srv]() {
-    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_BACKEND))) return;
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
     String body = srv.arg("plain");
     const int eq = body.indexOf('=');
     if (eq <= 0) { srv.send(400, "text/plain", T(STR_W_ERROR)); return; }
@@ -624,6 +626,8 @@ static void routes(WebServer &srv) {
     }
 
     settingSet(*s, (uint8_t)v);
+    // The scale menu or More options, if open on the scale, shows it at once.
+    web_settings_refresh_pending = true;
     logSDf("Web: %s -> %ld", s->id, v);
     srv.send(200, "text/plain", T(STR_W_SAVED));
   });
