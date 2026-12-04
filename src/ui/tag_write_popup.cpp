@@ -525,11 +525,15 @@ void tagWriteAskAnswer(bool yes) {
 
 // The agreed write as a request. Finishing a cut write goes to that tag and no
 // other: the question may have stood while the spools were swapped.
+// The CFS target is armed only once the request is parked. Armed before a
+// request the writer turned down, it stayed standing and the next MIFARE job,
+// whoever parked it, ran with this question's tag, wait notice and overwrite.
 static bool requestWrite() {
-  armCfsTarget();
-  if (s_mode == ASK_UNFINISHED)
-    return tagWriteRequestFor(s_spool_id, (TagFormat)s_write_fmt, s_unf_uid);
-  return tagWriteRequest(s_spool_id, (TagFormat)s_write_fmt, false);
+  const bool queued = (s_mode == ASK_UNFINISHED)
+    ? tagWriteRequestFor(s_spool_id, (TagFormat)s_write_fmt, s_unf_uid)
+    : tagWriteRequest(s_spool_id, (TagFormat)s_write_fmt, false);
+  if (queued) armCfsTarget();
+  return queued;
 }
 
 // Hands the agreed write or erase to the writer and puts up the busy card.
@@ -541,11 +545,12 @@ static void queueTagJob() {
   // OpenSpool with no way to say otherwise, which left an ACE user no path at
   // all from the device.
   // A 4 byte UID is a MIFARE tag: its erase waits for the tag like a CFS write.
+  // Armed after it is parked, for the reason requestWrite() gives.
   const bool mifare_erase = (s_mode == ASK_ERASE) && strlen(s_erase_uid) == TAG_UID_STR_LEN_MIFARE;
-  if (mifare_erase) tagWriteMifareTarget(s_erase_uid, cfsWaitNotice, true);
   const bool queued = (s_mode == ASK_ERASE)
                         ? tagWriteRequestErase(s_erase_uid)
                         : requestWrite();
+  if (queued && mifare_erase) tagWriteMifareTarget(s_erase_uid, cfsWaitNotice, true);
   if (queued) {
     s_watching = true;
     // From here to the result the loop is busy with the tag and the screen
