@@ -473,6 +473,9 @@ static const char APP_CSS[] PROGMEM =
       ".oi{font-size:12.5px;color:var(--ink-soft);line-height:1.55;"
       "padding:0 0 12px;display:none}"
       ".oi.open{display:block}"
+      // A row of Spools & scale that does not apply right now (scRows()): after
+      // .orow and .oi.open, which would otherwise show it.
+      "[data-row][hidden]{display:none}"
       // A row the device owns. Says so instead of showing a control that
       // cannot work here.
       ".od{font-size:12px;color:var(--ink-3);white-space:nowrap}"

@@ -393,19 +393,20 @@ static void addScript(String &h) {
          // Same shape as the mDNS switch for the four below: the box already
          // shows what was asked for, so a failure has to put it back.
          // doRestart() comes from webShellRestartUi().
-         "function bindSwitch(id,url){$(id).addEventListener('change',()=>{"
+         // `rows`: a switch of Spools & scale, whose rows follow it (scRows()).
+         "function bindSwitch(id,url,rows){$(id).addEventListener('change',()=>{"
          "const want=$(id).checked;"
          "post(url,want?'1':'0').then(r=>{"
-         "if(!r.ok)$(id).checked=!want;"
+         "if(!r.ok)$(id).checked=!want;else if(rows)scRows();"
          "flash(id+'-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          "bindSwitch('wk','/api/wakeload');"
          "if(!$('nw').disabled)bindSwitch('nw','/api/nfcwake');"
-         "bindSwitch('sf','/api/scalefitted');"
+         "bindSwitch('sf','/api/scalefitted',1);"
          // The two tag families pick a mode; the select already shows the
          // one asked for, so a failure puts the previous one back.
          "function bindMode(id,url){const el=$(id);let was=el.value;"
          "el.addEventListener('change',()=>{const want=el.value;"
-         "post(url,want).then(r=>{if(r.ok)was=want;else el.value=was;"
+         "post(url,want).then(r=>{if(r.ok){was=want;scRows();}else el.value=was;"
          "flash(id+'-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          "bindMode('sn','/api/snapmaker');"
          "bindMode('cr','/api/creality');"
@@ -472,6 +473,8 @@ static void sendTagReadMode(WebServer &srv, TagReadFamily family) {
     srv.send(400, "application/json", "{\"ok\":false,\"error\":\"mode 0, 1 or 2\"}");
     return;
   }
+  // The Read tags row of the scale menu says the mode in its subtitle.
+  web_settings_refresh_pending = true;
   srv.send(200, "application/json",
            String("{\"ok\":true,\"v\":") + String((unsigned)tagReadModeOf(family)) + "}");
 }
@@ -591,6 +594,8 @@ static void routes(WebServer &srv) {
     // Same one writer as the row on the device, so the clean-up that drops the
     // readings happens whichever switch was used.
     setScaleFitted(on);
+    // The scale menu shows or drops its load cell rows right away, as on a tap.
+    web_settings_refresh_pending = true;
     logSDf("Web: scale fitted -> %s", on ? "ON" : "OFF");
     srv.send(200, "application/json", on ? "{\"ok\":true,\"v\":1}"
                                          : "{\"ok\":true,\"v\":0}");

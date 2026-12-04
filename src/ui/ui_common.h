@@ -238,6 +238,9 @@ void markListBtnChosen(lv_obj_t* btn, bool active);
 struct SettingDesc;
 
 // The list body every settings screen uses, once instead of seven times.
+// Marked with UI_FLAG_OPTION_LIST, so a screen rebuilt in place can find it
+// and keep its scroll offset (ui/settings_refresh.cpp).
+#define UI_FLAG_OPTION_LIST LV_OBJ_FLAG_USER_1
 lv_obj_t* buildOptionList(lv_obj_t* parent);
 
 // A quiet heading inside such a list, over the rows that belong together

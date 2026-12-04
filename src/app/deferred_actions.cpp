@@ -11,6 +11,7 @@ bool show_bag_pending = false;
 bool show_factor_pending = false;
 bool cal_reset_pending = false;
 bool scale_sub_rebuild_pending = false;
+bool web_settings_refresh_pending = false;
 bool show_reboot_pending = false;
 bool live_zone_rebuild_pending = false;
 bool auto_weight_switched_pending = false;
