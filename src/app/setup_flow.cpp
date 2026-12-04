@@ -17,7 +17,8 @@ void setSetupActive(bool active, const char *reason) {
   setup_active = active;
   logSDf("SETUP: %s (%s)", active ? "active" : "ended", reason ? reason : "?");
   Serial.printf("SETUP: %s (%s)\n", active ? "active" : "ended", reason ? reason : "?");
-  // Finished, skipped or closed, the setup no longer has anything to resume.
+  // Finished, skipped or closed: neither a first setup nor anything to resume.
+  if (!active) setupForgetFresh();
   if (!active && cfg_setup_resume) {
     cfg_setup_resume = false;
     prefsPutBool("setup_resume", false);
@@ -97,13 +98,22 @@ bool setupServerLater()                   { return s_server_later; }
 void setupNoteKeyRequired(bool required) { s_key_required = required; }
 bool setupKeyRequired()                   { return s_key_required; }
 
-static bool s_fresh = false;
+// In flash, not in RAM: first_boot goes off at the same Start, so a power cut
+// before the WiFi is stored brings the setup back through the WiFi branch,
+// and it is still the first one.
+#define PREF_SETUP_FRESH "setup_fresh"   // bool, only while a first setup runs
 
-void setupNoteFresh() { s_fresh = true; }
+void setupNoteFresh() { prefsPutBool(PREF_SETUP_FRESH, true); }
+
+void setupForgetFresh() {
+  if (prefsHasKey(PREF_SETUP_FRESH)) prefsRemoveKey(PREF_SETUP_FRESH);
+}
 
 // Only once per setup, and never over a choice stored before: in the browser
 // while the setup ran, or on a scale set up earlier.
-static bool setupAdoptsFollow() { return s_fresh && !uiThemeFollowChosen(); }
+static bool setupAdoptsFollow() {
+  return prefsGetBool(PREF_SETUP_FRESH, false) && !uiThemeFollowChosen();
+}
 
 const char *setupColoursFrom() {
   if (!setupAdoptsFollow()) return nullptr;
@@ -115,14 +125,14 @@ const char *setupColoursFrom() {
 void setupFinishColours() {
   if (!setupAdoptsFollow()) return;
   const char *from = setupColoursFrom();
-  s_fresh = false;
   if (!uiThemeFollowStore(true)) {
     logSD("Theme: storing follow-the-backend at the end of the setup failed, colours stay");
     return;
   }
   if (!from) return;
   // first_boot went off at the welcome screen's Start; ending the setup here
-  // clears setup_resume, so the restart boots into the normal branch.
+  // clears setup_resume and setup_fresh, so the restart boots into the normal
+  // branch and nothing is adopted twice.
   setSetupActive(false, "finished, restart for the backend's colours");
   logSDf("Theme: the first setup takes the colours of %s, restarting", from);
   prefsFlush();

@@ -53,6 +53,9 @@ bool setupKeyRequired();
 // 04.12.2026): the welcome screen's Start notes it, a skipped setup and a
 // scale that already made the choice keep their colours.
 void setupNoteFresh();
+// Drops that note: the setup ended, or the scale booted past it (a restart
+// after the WiFi was stored ends the setup without its closing screen).
+void setupForgetFresh();
 // The backend whose colours the closing Start restarts into, for the closing
 // summary; nullptr when nothing changes. Asked and acted on with the same
 // answer, the screen never promises a restart that does not come.

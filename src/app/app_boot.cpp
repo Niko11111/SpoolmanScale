@@ -327,6 +327,7 @@ void appSetup() {
     showWifiSetupScreen();
   } else {
     logSetupBootState("normal");
+    setupForgetFresh();
     wifiConnect();
   }
 
