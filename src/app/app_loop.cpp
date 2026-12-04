@@ -16,6 +16,7 @@
 #include "app/app_boot.h"
 #include "app/app_state.h"
 #include "app/app_loop_shared.h"
+#include "app/setup_flow.h"
 #include "app/tag_scan.h"
 #include "app/backend_switch.h"
 #include "app/deferred_actions.h"
@@ -957,6 +958,7 @@ void appLoop() {
     if (scr_backend && !lv_obj_has_flag(scr_backend, LV_OBJ_FLAG_HIDDEN)) {
       show_backend_pending = true;
     }
+    otaBrowserFollowBackendSwitch();
   }
   if (backend_profile_change_pending) {
     backend_profile_change_pending = false;
@@ -964,6 +966,7 @@ void appLoop() {
     if (scr_backend && !lv_obj_has_flag(scr_backend, LV_OBJ_FLAG_HIDDEN)) {
       show_backend_pending = true;
     }
+    otaBrowserFollowBackendSwitch();
   }
   // A row of the online page: the switch, then the browser for the key, in one
   // pass so the home screen does not flash in between.
@@ -971,6 +974,12 @@ void appLoop() {
     online_pick_pending = false;
     const bool palette_moves = !setup_active && uiThemeFollowMoves(BACKEND_SPOOLMAN, pending_backend_profile);
     backendApplyProfile(pending_backend_profile);
+    // What the address step noted belongs to a server that is no longer the
+    // one, and an online service skips that step: the summary would show it.
+    if (setup_active) {
+      setupNoteServerLater(false);
+      setupNoteKeyRequired(false);
+    }
     showOtaBrowserScreen(setup_active ? WEB_CTX_SETUP : WEB_CTX_BACKEND);
     if (palette_moves) {
       logSD("Theme: the backend switch moves the palette, restart offered");

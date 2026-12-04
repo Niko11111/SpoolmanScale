@@ -12,6 +12,7 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/backend.h"
+#include "services/backend_profiles.h"
 #include "services/user_options.h"
 #include "setup_frame.h"
 #include "ui_common.h"
@@ -90,6 +91,8 @@ static int addDoneRow(lv_obj_t *card, int y, const DoneRow &r, bool last) {
 // empty - an instance without authentication answers without it - unless
 // the address test met one that asked for it.
 static bool credentialsMissing() {
+  // An online service answers nothing without its key.
+  if (backendProfileIsOnline()) return !spoolmanAuthActive();
   if (backendIsFilaMan())
     return filamanApiKey()[0] == '\0' || filamanDeviceToken()[0] == '\0';
   return backendIsBamBuddy() && setupKeyRequired() && bambuddyApiKey()[0] == '\0';

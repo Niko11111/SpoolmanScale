@@ -55,7 +55,10 @@ void buildOnlineScreen() {
   });
 
   lv_obj_t *list = buildOptionList(scr_online);
-  for (size_t i = 0; i < BACKEND_ONLINE_COUNT; i++) addServiceRow(list, BACKEND_ONLINE_ORDER[i]);
+  // A partner has its own button on the backend page; this page holds the rest.
+  for (size_t i = 0; i < BACKEND_ONLINE_COUNT; i++) {
+    if (!backendProfileIsPartner(BACKEND_ONLINE_ORDER[i])) addServiceRow(list, BACKEND_ONLINE_ORDER[i]);
+  }
 
   lv_obj_t *note = lv_label_create(list);
   lv_obj_set_width(note, ONLINE_NOTE_W);

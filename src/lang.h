@@ -1830,11 +1830,6 @@ enum StringID {
   STR_WIFI_FAIL_HINT,
   STR_WIFI_PASS_AGAIN,
   STR_SETUP_NO_SERVER,
-  STR_HOSTING_SELF,
-  STR_HOSTING_ONLINE,
-  STR_BACKEND_DESC_SPOOLMAN,
-  STR_BACKEND_DESC_FILAMAN,
-  STR_BACKEND_DESC_BAMBUDDY,
   STR_SP_EXAMPLE,
   STR_SP_CONNECT,
   STR_SP_IN_BROWSER,
@@ -1897,7 +1892,6 @@ enum StringID {
   STR_WEIGHT_NOT_SAVED,
   STR_WEIGHT_NOT_SAVED_TEXT,
   STR_BACKEND_INTERNET,
-  STR_BACKEND_DESC_INTERNET,
   STR_ONLINE_TITLE,
   STR_ONLINE_OTHER,
   STR_ONLINE_SPOOLY_SUB,
@@ -2251,6 +2245,19 @@ enum StringID {
   STR_W_TAG_FMT_ONCE,        // Web tags: the format list is for this write only, link follows
   STR_W_TAG_CODE_CR,         // Web tags: caption of Creality's material number on a CFS tag
   STR_W_TAG_CATALOG_NOTE,    // Web tags: CFS and TigerTag keep brand and material as catalogue numbers
+  STR_W_BACKEND_ROW_LOCAL,   // Web backend choice: caption over the local backends
+  STR_W_BACKEND_ROW_ONLINE,  // Web backend choice: caption over the online services
+  STR_W_SPOOLY_KEY_STEP1,    // Web backend: Spooly key, step 1 (sign in)
+  STR_W_SPOOLY_KEY_STEP2,    // Web backend: Spooly key, step 2 (Spooly's menu path)
+  STR_W_SPOOLY_KEY_STEP3,    // Web backend: Spooly key, step 3 (create and paste)
+  STR_BACKEND_ROW_LOCAL,     // Backend choice: caption over the local backends (setup)
+  STR_BACKEND_ROW_ONLINE,    // Backend choice: caption of the online services' row
+  STR_BACKEND_PRO_PLAN,      // Backend choice: under a partner's name, what it costs
+  STR_SETUP_KEY_MAKE,        // Setup credentials, partner: step 1, %s = the service
+  STR_SETUP_SPOOLY_PATH,     // Setup credentials, Spooly: its menu path to the keys
+  STR_SETUP_SPOOLY_KIND,     // Setup credentials, Spooly: which kind of key
+  STR_SETUP_KEY_ENTER,       // Setup credentials, partner: step 2
+  STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
   STR_COUNT
 };
 

@@ -7,6 +7,7 @@
 #include "app/app_state.h"
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
+#include "services/backend_profiles.h"
 #include "services/prefs_store.h"
 #include "services/user_options.h"
 
@@ -48,16 +49,24 @@ static bool setupHasCredentialStep() {
   return backendAuthInBrowser();
 }
 
-#define SETUP_FIXED_STEPS 3   // WiFi, backend, server
+// A partner's tile leads straight on to its key: its address is built in, so
+// neither the server step nor the online page comes in between.
+static bool setupHasAddressStep() {
+  return !(backendProfileIsOnline() && backendProfileIsPartner(backendProfileId()));
+}
+
+#define SETUP_FIXED_STEPS 2   // WiFi, backend
 
 // Without a load cell the scale step is never shown, so it is not counted.
 int setupStepCount() {
-  return SETUP_FIXED_STEPS + (setupHasCredentialStep() ? 1 : 0) + (g_scale_fitted ? 1 : 0);
+  return SETUP_FIXED_STEPS + (setupHasAddressStep() ? 1 : 0) + (setupHasCredentialStep() ? 1 : 0)
+       + (g_scale_fitted ? 1 : 0);
 }
 
+// The online page, then the key of the service picked there.
 int setupStepTotal(SetupStep step) {
   if (step != SETUP_STEP_ONLINE) return setupStepCount();
-  return SETUP_FIXED_STEPS + 1 + (g_scale_fitted ? 1 : 0);
+  return SETUP_FIXED_STEPS + 2 + (g_scale_fitted ? 1 : 0);
 }
 
 int setupStepNumber(SetupStep step) {
@@ -66,10 +75,17 @@ int setupStepNumber(SetupStep step) {
     case SETUP_STEP_BACKEND:     return 2;
     case SETUP_STEP_SERVER:      return 3;
     case SETUP_STEP_ONLINE:      return 3;
-    case SETUP_STEP_CREDENTIALS: return setupHasCredentialStep() ? 4 : 0;
+    case SETUP_STEP_CREDENTIALS:
+      if (!setupHasCredentialStep()) return 0;
+      return setupHasAddressStep() ? 4 : 3;
     case SETUP_STEP_SCALE:       return setupStepCount();
     default:                     return 0;
   }
+}
+
+SetupStep setupStepAfterBackend() {
+  if (!backendProfileIsOnline()) return SETUP_STEP_SERVER;
+  return setupHasAddressStep() ? SETUP_STEP_ONLINE : SETUP_STEP_CREDENTIALS;
 }
 
 static bool s_server_later = false;

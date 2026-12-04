@@ -21,6 +21,15 @@ void buildOtaBrowserScreen();
 // that hides or deletes it; does nothing when the visit opened nothing.
 void otaBrowserEndVisit();
 
+// True while the setup's credentials step stands on the display. The web page
+// asks it before telling the browser to go on at the scale.
+bool otaBrowserSetupStepShown();
+
+// The browser switched the backend while the setup's credentials step stood on
+// the display: that step belonged to the old one. Moves the scale on to the
+// step that follows the backend choice for the new one. Loop only.
+void otaBrowserFollowBackendSwitch();
+
 // The firmware row after an upload or a GitHub install asked from the browser
 // failed: the status in red, what to do under it. Does nothing off screen.
 void otaBrowserShowUploadFailed();

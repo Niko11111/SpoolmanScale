@@ -73,6 +73,10 @@ const char* backendProfileBadge();
 // the two are told apart. nullptr for an address the user entered.
 const char* backendProfileHeaderName();
 bool    backendProfileFixedTags();   // see BackendProfile::fixed_tags, no network
+// A partner: a service with its own name and its address in the table. It has
+// a button of its own beside "Internet", on the device and in the browser, and
+// the setup goes from it straight to its key; behind "Internet" is the rest.
+bool backendProfileIsPartner(uint8_t id);
 // The display name of a profile that may not be the active one.
 const char* backendProfileNameOf(uint8_t id);
 

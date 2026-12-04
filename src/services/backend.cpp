@@ -402,9 +402,9 @@ bool backendAuthInBrowser() {
 }
 
 static const BackendInfo BACKEND_INFO[] = {
-  { BACKEND_SPOOLMAN, STR_BACKEND_DESC_SPOOLMAN, BACKEND_SELF_HOSTED, false, "7912" },
-  { BACKEND_FILAMAN,  STR_BACKEND_DESC_FILAMAN,  BACKEND_SELF_HOSTED, true,  "8083" },
-  { BACKEND_BAMBUDDY, STR_BACKEND_DESC_BAMBUDDY, BACKEND_SELF_HOSTED, true,  "8000" },
+  { BACKEND_SPOOLMAN, false, "7912" },
+  { BACKEND_FILAMAN,  true,  "8083" },
+  { BACKEND_BAMBUDDY, true,  "8000" },
 };
 
 const BackendInfo* backendInfoList(size_t* count) {

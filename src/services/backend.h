@@ -144,11 +144,8 @@ const char* backendModeName(BackendMode mode);
 // backend, or later a hosted one, is a row here: the setup's tiles and its
 // step count are read from it. The field names follow the backend profile
 // plan, which is to grow this into its profile table.
-enum BackendHosting : uint8_t { BACKEND_SELF_HOSTED, BACKEND_ONLINE };
 struct BackendInfo {
   BackendMode    mode;
-  int            desc_str;          // the line under the name, a StringID
-  BackendHosting hosting;
   bool           auth_in_browser;   // credentials typed in the browser: a setup step of their own
   const char*    default_port;      // for the address example; "" for a hosted service
 };

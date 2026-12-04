@@ -19,8 +19,10 @@
 #include "services/wifi_manager.h"
 #include "ui_common.h"
 #include "setup_frame.h"
+#include "app/setup_flow.h"
 #include "theme.h"
 #include "icons.h"
+#include "backend_mark_images.h"
 #include "extra/libs/qrcode/lv_qrcode.h"
 
 // The address card under the step line: the QR button on its left, the
@@ -54,6 +56,24 @@
 #define WEB_QR_URL_Y    262
 #define WEB_QR_HINT_Y   290
 #define WEB_URL_MAX      96
+// The setup with a partner picked on the backend step: two numbered cards,
+// where the key is made and where it goes (Variante A, Nikolai 04.12.2026).
+#define WEB_KS_CARD1_Y   50
+#define WEB_KS_CARD1_H   76
+#define WEB_KS_CARD2_Y  134
+#define WEB_KS_CARD2_H  118
+#define WEB_KS_INSET     12
+#define WEB_KS_LINE1_Y   34
+#define WEB_KS_LINE2_Y   53
+#define WEB_KS_TITLE_Y    8
+#define WEB_KS_NUM_PX    22
+#define WEB_KS_GAP        8
+#define WEB_KS_MARK_ZOOM 128   // the 32 px mark at half size, beside font 16
+#define WEB_KS_STATE_Y   11
+#define WEB_KS_QR_PX     72
+#define WEB_KS_QR_Y      38
+#define WEB_KS_TEXT_X    96
+#define WEB_KS_TEXT_W   346
 
 // Which entry point brought the user here. Kept between show and build
 // because buildOtaBrowserScreen() is also reached through the generic
@@ -286,10 +306,10 @@ static void webShowQrPage(lv_event_t *e) {
   lv_obj_align(webLabel(s_qr_page, T(STR_WEB_QR_HINT), UI_FONT_CAPTION, UI_COL_CAPTION), LV_ALIGN_TOP_MID, 0, WEB_QR_HINT_Y);
 }
 
-static void webBuildQrButton(lv_obj_t *card) {
+static void webBuildQrButton(lv_obj_t *card, int px, int y) {
   lv_obj_t *b = lv_btn_create(card);
-  lv_obj_set_size(b, WEB_QR_BTN_PX, WEB_QR_BTN_PX);
-  lv_obj_set_pos(b, WEB_QR_BTN_INSET, WEB_QR_BTN_INSET);
+  lv_obj_set_size(b, px, px);
+  lv_obj_set_pos(b, WEB_QR_BTN_INSET, y);
   lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_ACCENT_CHIP), 0);
   lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_GO_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_border_width(b, 1, 0);
@@ -313,7 +333,17 @@ static void webBuildQrButton(lv_obj_t *card) {
 // Android versions still will not resolve a .local name, a DNS name only
 // works where the network serves it, and the person at the scale cannot know
 // which before trying.
-static void webBuildAddress(lv_obj_t *card, const char *path) {
+struct WebAddressLayout {
+  int x;
+  int w;
+  int scheme_y;   // below 0: no scheme line
+  int name_y;
+  int ip_y;
+};
+static const WebAddressLayout WEB_ADDR_CARD = { WEB_TEXT_X, WEB_TEXT_W, 16, 36, 78 };
+static const WebAddressLayout WEB_ADDR_KEYS = { WEB_KS_TEXT_X, WEB_KS_TEXT_W, -1, 44, 80 };
+
+static void webBuildAddress(lv_obj_t *card, const char *path, const WebAddressLayout &at) {
   char base[DEVICE_FQDN_MAX + 16];
   deviceBrowserUrl(base, sizeof(base));
   char alt[48] = "";
@@ -328,29 +358,29 @@ static void webBuildAddress(lv_obj_t *card, const char *path) {
 
   char scheme[16];
   snprintf(scheme, sizeof(scheme), "%.*s", scheme_end ? (int)(scheme_end - base + 3) : 0, base);
-  lv_obj_set_pos(webLabel(card, scheme, UI_FONT_SMALL, UI_COL_CAPTION), WEB_TEXT_X, 16);
+  if (at.scheme_y >= 0) lv_obj_set_pos(webLabel(card, scheme, UI_FONT_SMALL, UI_COL_CAPTION), at.x, at.scheme_y);
 
   // A long device name drops a size rather than run past the card.
   const lv_font_t *font = UI_FONT_HEADLINE;
-  if (lv_txt_get_width(big, strlen(big), font, 0, LV_TEXT_FLAG_NONE) > WEB_TEXT_W) font = UI_FONT_BODY;
+  if (lv_txt_get_width(big, strlen(big), font, 0, LV_TEXT_FLAG_NONE) > at.w) font = UI_FONT_BODY;
   lv_obj_t *name = webLabel(card, big, font, UI_COL_ACCENT);
   lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(name, WEB_TEXT_W);
-  lv_obj_set_pos(name, WEB_TEXT_X, 36);
+  lv_obj_set_width(name, at.w);
+  lv_obj_set_pos(name, at.x, at.name_y);
   if (!alt[0]) return;
 
   char ip[WEB_URL_MAX];
   snprintf(ip, sizeof(ip), "%s%s", alt, path);
   lv_obj_t *or_lbl = webLabel(card, T(STR_WEB_OR), UI_FONT_SMALL, UI_COL_CAPTION);
-  lv_obj_set_pos(or_lbl, WEB_TEXT_X, 78);
+  lv_obj_set_pos(or_lbl, at.x, at.ip_y);
   lv_obj_t *ip_lbl = webLabel(card, ip, UI_FONT_TITLE, UI_COL_INK_2);
   lv_obj_align_to(ip_lbl, or_lbl, LV_ALIGN_OUT_RIGHT_BOTTOM, 8, 2);
 }
 
-static void webBuildCard(lv_obj_t *scr, const char *path) {
+static lv_obj_t *webCard(lv_obj_t *scr, int y, int h) {
   lv_obj_t *card = lv_obj_create(scr);
-  lv_obj_set_size(card, WEB_CARD_W, WEB_CARD_H);
-  lv_obj_set_pos(card, WEB_CARD_X, WEB_CARD_Y);
+  lv_obj_set_size(card, WEB_CARD_W, h);
+  lv_obj_set_pos(card, WEB_CARD_X, y);
   lv_obj_set_style_bg_color(card, lv_color_hex(UI_COL_SURFACE), 0);
   lv_obj_set_style_border_width(card, 1, 0);
   lv_obj_set_style_border_color(card, lv_color_hex(UI_COL_LINE_SOFT), 0);
@@ -358,8 +388,13 @@ static void webBuildCard(lv_obj_t *scr, const char *path) {
   lv_obj_set_style_pad_all(card, 0, 0);
   lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
-  webBuildQrButton(card);
-  webBuildAddress(card, path);
+  return card;
+}
+
+static void webBuildCard(lv_obj_t *scr, const char *path) {
+  lv_obj_t *card = webCard(scr, WEB_CARD_Y, WEB_CARD_H);
+  webBuildQrButton(card, WEB_QR_BTN_PX, WEB_QR_BTN_INSET);
+  webBuildAddress(card, path, WEB_ADDR_CARD);
 }
 
 // Says what just happened, right under the address it made reachable, in the
@@ -374,6 +409,101 @@ static void webBuildGatePill(lv_obj_t *scr) {
   lv_obj_set_style_pad_hor(pill, 12, 0);
   lv_obj_set_style_pad_ver(pill, 4, 0);
   lv_obj_align(pill, LV_ALIGN_TOP_MID, 0, WEB_PILL_Y);
+}
+
+// The setup step's bar: later, or on - both lead to the scale, the rows only
+// say what is still missing.
+static void webBuildSetupBar(lv_obj_t *scr) {
+  // Deferred: the next step deletes this very screen, which must not happen
+  // while its own button callback is still running.
+  char next_buf[32];
+  snprintf(next_buf, sizeof(next_buf), "%s  " LV_SYMBOL_RIGHT, T(STR_BTN_NEXT));
+  setupActionBar(scr,
+    T(STR_SETUP_LATER), [](lv_event_t *e){
+      logSD("BTN: Web interface -> Setup: credentials later");
+      cal_reminder_pending = true;
+    },
+    next_buf, [](lv_event_t *e){
+      logSD("BTN: Web interface -> Setup: next");
+      cal_reminder_pending = true;
+    });
+}
+
+// ---- the setup with a partner: where the key is made, where it goes -------
+// Spooly is the one partner so far; its menu names are Spooly's own (Tobi,
+// 02.12.2026). A further partner brings its own two lines here.
+static bool showsKeySteps() {
+  return s_web_ctx == WEB_CTX_SETUP && backendProfileIsOnline() && backendProfileId() == BP_SPOOLY;
+}
+
+// A card's numbered title: the number in a small disc, an optional mark, the text.
+static void webStepTitle(lv_obj_t *card, int number, const lv_img_dsc_t *mark, const char *text) {
+  lv_obj_t *row = lv_obj_create(card);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_pos(row, WEB_KS_INSET, WEB_KS_TITLE_Y);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(row, WEB_KS_GAP, 0);
+  lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+
+  lv_obj_t *disc = lv_obj_create(row);
+  lv_obj_remove_style_all(disc);
+  lv_obj_set_size(disc, WEB_KS_NUM_PX, WEB_KS_NUM_PX);
+  lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(disc, lv_color_hex(UI_COL_ACCENT_CHIP), 0);
+  char digit[4];
+  snprintf(digit, sizeof(digit), "%d", number);
+  lv_obj_center(webLabel(disc, digit, UI_FONT_CAPTION, UI_COL_ACCENT));
+
+  if (mark) {
+    lv_obj_t *img = lv_img_create(row);
+    lv_img_set_src(img, mark);
+    lv_img_set_zoom(img, WEB_KS_MARK_ZOOM);
+    // Zoom draws smaller but keeps the layout size: shrink that too.
+    lv_img_set_size_mode(img, LV_IMG_SIZE_MODE_REAL);
+  }
+  webLabel(row, text, UI_FONT_BODY, UI_COL_INK);
+}
+
+// Card 1: where in the partner's own pages the key is made, in its menu names.
+static void webBuildKeyMake(lv_obj_t *scr) {
+  lv_obj_t *card = webCard(scr, WEB_KS_CARD1_Y, WEB_KS_CARD1_H);
+  char title[64];
+  snprintf(title, sizeof(title), T(STR_SETUP_KEY_MAKE), backendName());
+  webStepTitle(card, 1, backendMarkImage(backendProfileMark(backendProfileId())), title);
+  lv_obj_set_pos(webLabel(card, T(STR_SETUP_SPOOLY_PATH), UI_FONT_SMALL, UI_COL_INK_2), WEB_KS_INSET + 2, WEB_KS_LINE1_Y);
+  lv_obj_set_pos(webLabel(card, T(STR_SETUP_SPOOLY_KIND), UI_FONT_SMALL, UI_COL_INK_SOFT), WEB_KS_INSET + 2, WEB_KS_LINE2_Y);
+}
+
+// Card 2: the scale's page for the key, with the key's state at its top right,
+// refreshed by refreshWebCredentialRows() as with the rows elsewhere.
+static void webBuildKeyEnter(lv_obj_t *scr) {
+  lv_obj_t *card = webCard(scr, WEB_KS_CARD2_Y, WEB_KS_CARD2_H);
+  webStepTitle(card, 2, nullptr, T(STR_SETUP_KEY_ENTER));
+
+  lv_obj_t *state = lv_obj_create(card);
+  lv_obj_remove_style_all(state);
+  lv_obj_set_size(state, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(state, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(state, WEB_KS_GAP / 2, 0);
+  lv_obj_align(state, LV_ALIGN_TOP_RIGHT, -WEB_KS_INSET - 2, WEB_KS_STATE_Y);
+  lv_obj_clear_flag(state, LV_OBJ_FLAG_CLICKABLE);
+  webLabel(state, T(STR_BACKEND_APIKEY), UI_FONT_SMALL, UI_COL_INK_2);
+  s_key_shown = activeKeyPresent();
+  s_lbl_key_val = webLabel(state, "", UI_FONT_SMALL, UI_COL_WARN);
+  setCredentialRow(s_lbl_key_val, s_key_shown);
+
+  webBuildQrButton(card, WEB_KS_QR_PX, WEB_KS_QR_Y);
+  webBuildAddress(card, webTargetFor(s_web_ctx).path, WEB_ADDR_KEYS);
+}
+
+static void webBuildKeySteps(lv_obj_t *scr) {
+  s_lbl_token_val = nullptr;
+  webBuildKeyMake(scr);
+  webBuildKeyEnter(scr);
+  webBuildSetupBar(scr);
 }
 
 // FilaMan's two credentials in halves, BamBuddy's one across. During the
@@ -391,21 +521,7 @@ static void webBuildCredentials(lv_obj_t *scr) {
     lv_obj_t *token_box = webRowBox(scr, WEB_HALF_X2, WEB_HALF_W);
     s_lbl_token_val = addCredentialLine(token_box, 0, STR_BACKEND_DEVICE_TOKEN, s_token_shown);
   }
-  if (s_web_ctx != WEB_CTX_SETUP) return;
-
-  // Deferred: the next step deletes this very screen, which must not happen
-  // while its own button callback is still running.
-  char next_buf[32];
-  snprintf(next_buf, sizeof(next_buf), "%s  " LV_SYMBOL_RIGHT, T(STR_BTN_NEXT));
-  setupActionBar(scr,
-    T(STR_SETUP_LATER), [](lv_event_t *e){
-      logSD("BTN: Web interface -> Setup: credentials later");
-      cal_reminder_pending = true;
-    },
-    next_buf, [](lv_event_t *e){
-      logSD("BTN: Web interface -> Setup: next");
-      cal_reminder_pending = true;
-    });
+  if (s_web_ctx == WEB_CTX_SETUP) webBuildSetupBar(scr);
 }
 
 // The upload's status on the left, written by the web upload from the loop,
@@ -444,12 +560,16 @@ static void webBuildDryingRow(lv_obj_t *scr) {
 
 static void webBuildHeader(lv_obj_t *scr, const char *title) {
   if (s_web_ctx == WEB_CTX_SETUP) {
-    // A step of the setup: back to the address it follows on from.
+    // A step of the setup: back to the step it follows on from - the address,
+    // the online page, or for a partner, whose address is built in, the
+    // backend step with its tile.
     setupHeader(scr, T(STR_SETUP_CREDS_TITLE), SETUP_STEP_CREDENTIALS, [](lv_event_t *e){
-      logSD("BTN: Web interface -> Setup: back to the address");
-      // An online service has no address step, its page came before this one.
-      if (backendProfileIsOnline()) show_online_pending = true;
-      else                          show_spoolman_pending = true;
+      logSD("BTN: Web interface -> Setup: back");
+      switch (setupStepAfterBackend()) {
+        case SETUP_STEP_SERVER: show_spoolman_pending = true; break;
+        case SETUP_STEP_ONLINE: show_online_pending   = true; break;
+        default:                show_backend_pending  = true; break;
+      }
     });
     return;
   }
@@ -497,6 +617,10 @@ void buildOtaBrowserScreen() {
     return;
   }
   webWaitForIp();
+  if (showsKeySteps()) {
+    webBuildKeySteps(scr_ota_browser);
+    return;
+  }
 
   const int step_id = !showsCredentials() ? STR_OTA_OPEN_BROWSER
                     : oneKeyOnly()         ? STR_WEB_STEP_CREDS_BB
@@ -517,6 +641,21 @@ void buildOtaBrowserScreen() {
 // Called wherever this screen is hidden or deleted. Ends the visit and lets
 // the socket follow at once, as showing the screen does. An upload cannot be
 // cut off by it: the upload holds the loop, touch included, until it is over.
+bool otaBrowserSetupStepShown() {
+  return s_web_ctx == WEB_CTX_SETUP && scr_ota_browser &&
+         !lv_obj_has_flag(scr_ota_browser, LV_OBJ_FLAG_HIDDEN);
+}
+
+void otaBrowserFollowBackendSwitch() {
+  if (!setup_active || !otaBrowserSetupStepShown()) return;
+  logSD("Setup: backend switched in the browser, credentials step follows");
+  switch (setupStepAfterBackend()) {
+    case SETUP_STEP_SERVER: show_spoolman_pending = true; break;
+    case SETUP_STEP_ONLINE: show_online_pending = true;   break;
+    default:                showOtaBrowserScreen(WEB_CTX_SETUP); break;
+  }
+}
+
 void otaBrowserEndVisit() {
   if (webVisitEnd()) webServerSyncState();
 }

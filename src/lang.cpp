@@ -4020,15 +4020,7 @@ const char* const STRINGS[][3] = {
   { "Noch keinen Server? Zur Anleitung", "No server yet? See the guide",
     "Pas encore de serveur ? Le guide" },  // STR_SETUP_NO_SERVER
   // The outline beside a backend's name, f12: what it asks of the user.
-  { "Eigener Server nötig",      "Needs your own server", "Serveur personnel requis" },  // STR_HOSTING_SELF
-  { "Kein eigener Server nötig", "No server of your own", "Sans serveur personnel" },  // STR_HOSTING_ONLINE
   // One line under a backend's name, f12 in 350 px.
-  { "Weit verbreitet, für Klipper und OctoPrint", "Widely used, works with Klipper and OctoPrint",
-    "Très répandu, pour Klipper et OctoPrint" },  // STR_BACKEND_DESC_SPOOLMAN
-  { "Filamentverwaltung mit Plugins", "Filament manager with plugins",
-    "Gestion de filament avec plugins" },  // STR_BACKEND_DESC_FILAMAN
-  { "Bambu-Lab-Druckerverwaltung mit Inventar", "Bambu Lab printer manager with inventory",
-    "Gestion Bambu Lab avec inventaire" },  // STR_BACKEND_DESC_BAMBUDDY
   // Address step: the example under the field, f12 in 200 px, %s the port.
   { "z. B. 192.168.1.20:%s", "e.g. 192.168.1.20:%s", "ex. 192.168.1.20:%s" },  // STR_SP_EXAMPLE
   // The bar: main f16, quiet f16 in 150 px.
@@ -4157,8 +4149,6 @@ const char* const STRINGS[][3] = {
   // The online services: the Internet button, its page, the web cards.
   { "Internet", "Internet",
     "Internet" },  // STR_BACKEND_INTERNET
-  { "Online-Dienste wie Spooly", "Online services such as Spooly",
-    "Services en ligne comme Spooly" },  // STR_BACKEND_DESC_INTERNET
   { "Online-Dienst wählen", "Choose online service",
     "Choisir le service en ligne" },  // STR_ONLINE_TITLE
   { "Anderer Dienst", "Other service",
@@ -4181,14 +4171,14 @@ const char* const STRINGS[][3] = {
     "%s est actif. Spoolman, FilaMan ou BamBuddy ramènent en arrière, rien n'y est perdu." },  // STR_W_ONLINE_ACTIVE
   { "Die Schnittstelle läuft bei Spooly nur mit einem Pro-Konto.", "Spooly offers this interface with a Pro account only.",
     "Spooly ne propose cette interface qu'avec un compte Pro." },  // STR_W_ONLINE_PRO
-  { "Den Schlüssel erstellst du in deinem Spooly-Konto.", "You create the key in your Spooly account.",
-    "La clé se crée dans votre compte Spooly." },  // STR_W_ONLINE_KEY_HINT
+  { "So bekommst du den Schlüssel:", "How to get the key:",
+    "Pour obtenir la clé :" },  // STR_W_ONLINE_KEY_HINT
   { "Konto anlegen", "Create an account",
     "Créer un compte" },  // STR_W_ONLINE_ACCOUNT
   { "Prüfen und verbinden", "Check and connect",
     "Vérifier et connecter" },  // STR_W_ONLINE_CONNECT
-  { "Jeder Dienst, der die Spoolman-Schnittstelle spricht. Der Name kommt vom Dienst selbst.", "Any service that speaks Spoolman's interface. The name comes from the service itself.",
-    "Tout service qui parle l'interface de Spoolman. Le nom vient du service lui-même." },  // STR_W_ONLINE_OTHER_HINT
+  { "Für Online-Dienste mit Spoolman-Schnittstelle. Adresse und Schlüssel bekommst du vom Anbieter.", "For online services with Spoolman's interface. The provider gives you the address and key.",
+    "Pour les services en ligne avec l'interface de Spoolman. Le fournisseur vous donne l'adresse et la clé." },  // STR_W_ONLINE_OTHER_HINT
   { "Komplette Adresse", "Full address",
     "Adresse complète" },  // STR_W_ONLINE_ADDR
   { "Ohne https:// geht der Schlüssel unverschlüsselt durchs Internet.", "Without https:// the key crosses the internet unencrypted.",
@@ -4922,6 +4912,34 @@ const char* const STRINGS[][3] = {
   { "Dieses Format speichert Marke und Material nur als Nummer aus seinem eigenen Katalog. Steht die Spule dort nicht drin, kommt ein allgemeiner Eintrag auf den Tag, etwa „Generic PETG“ oder keine Marke.",
     "This format keeps brand and material only as a number from its own catalogue. A spool missing there goes onto the tag as a generic entry, such as \"Generic PETG\" or no brand.",
     "Ce format ne conserve la marque et le matériau que sous forme de numéro de son propre catalogue. Une bobine absente de celui-ci est écrite comme une entrée générique, par exemple « Generic PETG » ou sans marque." },  // STR_W_TAG_CATALOG_NOTE
+  { "Im eigenen Netz, kostenlos", "On your own network, free",
+    "Sur votre réseau, gratuit" },  // STR_W_BACKEND_ROW_LOCAL
+  { "Online, ohne eigenen Server", "Online, no server of your own",
+    "En ligne, sans votre serveur" },  // STR_W_BACKEND_ROW_ONLINE
+  { "Auf spooly.eu anmelden.", "Sign in on spooly.eu.",
+    "Connectez-vous sur spooly.eu." },  // STR_W_SPOOLY_KEY_STEP1
+  { "Einstellungen › Drucker & Geräte › Geräte & Schlüssel öffnen.",
+    "Open Settings › Printers & devices › Devices & keys.",
+    "Ouvrez Paramètres › Imprimantes et appareils › Appareils et clés." },  // STR_W_SPOOLY_KEY_STEP2
+  { "Einen neuen Schlüssel der Art „Waage“ anlegen und hier einfügen.",
+    "Create a new key of the type “Scale” and paste it here.",
+    "Créez une nouvelle clé de type « Balance » et collez-la ici." },  // STR_W_SPOOLY_KEY_STEP3
+  { "Im eigenen Netz, kostenlos", "On your own network, free",
+    "Sur votre réseau, gratuit" },  // STR_BACKEND_ROW_LOCAL
+  { "Online, ohne eigenen Server", "Online, no server of your own",
+    "En ligne, sans votre serveur" },  // STR_BACKEND_ROW_ONLINE
+  { "Pro-Abo",                     "Pro plan",                      "Offre Pro" },  // STR_BACKEND_PRO_PLAN
+  { "Schlüssel in %s anlegen",     "Create a key in %s",            "Créer une clé dans %s" },  // STR_SETUP_KEY_MAKE
+  { "Einstellungen " LV_SYMBOL_RIGHT " Drucker & Geräte " LV_SYMBOL_RIGHT " Geräte & Schlüssel",
+    "Settings " LV_SYMBOL_RIGHT " Printers & devices " LV_SYMBOL_RIGHT " Devices & keys",
+    "Paramètres  Imprimantes et appareils  Appareils et clés" },  // STR_SETUP_SPOOLY_PATH
+  { "Neuer Schlüssel der Art \"Waage\"", "New key of the type \"Scale\"",
+    "Nouvelle clé de type « Balance »" },  // STR_SETUP_SPOOLY_KIND
+  { "Im Browser eintragen", "Enter it in the browser",
+    "La saisir dans le navigateur" },  // STR_SETUP_KEY_ENTER
+  { "Einrichtung der Waage, Schritt %d von %d: Trag unten die Zugangsdaten ein und tippe danach an der Waage auf Weiter.",
+    "Setting up the scale, step %d of %d: enter the credentials below, then tap Next on the scale.",
+    "Configuration de la balance, étape %d sur %d : saisissez les identifiants ci-dessous, puis touchez Suivant sur la balance." },  // STR_W_SETUP_BANNER
 };
 
 StringID tagWriteResultString(uint8_t code) {

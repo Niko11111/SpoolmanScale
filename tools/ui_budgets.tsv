@@ -462,11 +462,6 @@ STR_WIFI_NO_LINK	16	420	DOT	src/ui/wifi_connect_view.cpp card title with the SSI
 STR_WIFI_FAIL_HINT	12	420	NEVER	src/ui/wifi_connect_view.cpp card line
 STR_WIFI_PASS_AGAIN	16	290	NEVER	src/ui/wifi_connect_view.cpp main bar button
 STR_SETUP_NO_SERVER	16	440	NEVER	src/ui/backend_screen.cpp bar button
-STR_HOSTING_SELF	12	210	NEVER	src/ui/backend_screen.cpp pill beside the name
-STR_HOSTING_ONLINE	12	210	NEVER	src/ui/backend_screen.cpp pill beside the name
-STR_BACKEND_DESC_SPOOLMAN	12	350	NEVER	src/ui/backend_screen.cpp tile line
-STR_BACKEND_DESC_FILAMAN	12	350	NEVER	src/ui/backend_screen.cpp tile line
-STR_BACKEND_DESC_BAMBUDDY	12	350	NEVER	src/ui/backend_screen.cpp tile line
 STR_SP_EXAMPLE	12	196	NEVER	src/ui/spoolman_screen.cpp example under the field
 STR_SP_CONNECT	16	290	NEVER	src/ui/setup_frame.cpp main bar button
 STR_SP_IN_BROWSER	16	134	NEVER	src/ui/setup_frame.cpp quiet bar button
@@ -507,15 +502,14 @@ STR_ID_PAD_COPY_TITLE	18	330	NEVER	src/ui/num_pad.cpp header title between back 
 STR_DENSITY_TAKE	18	120	NEVER	src/ui/tag_create_popup.cpp 140 px answer button (TCP_ANSWER_W), 10 px air each side
 STR_DENSITY_CHANGE	14	200	NEVER	src/ui/spool_options_popup.cpp value of the density row
 # --- the online services -----------------------------------------------------
-STR_BACKEND_INTERNET	16	84	NEVER	src/ui/backend_screen.cpp 108 px segment, -4 border, -20 for " >"
-STR_BACKEND_DESC_INTERNET	12	350	NEVER	src/ui/backend_screen.cpp line under the name on the tile
+STR_BACKEND_INTERNET	16	84	NEVER	src/ui/backend_screen.cpp 146 px button, centred with its arrow
 STR_ONLINE_TITLE	18	340	NEVER	src/ui/online_screen.cpp sub header between back and close
 STR_ONLINE_OTHER	16	320	NEVER	src/ui/online_screen.cpp row title
 STR_ONLINE_SPOOLY_SUB	14	320	NEVER	src/ui/online_screen.cpp row, second line
 STR_ONLINE_OTHER_SUB	14	320	NEVER	src/ui/online_screen.cpp row, second line
 STR_ONLINE_SERVICE	16	380	NEVER	src/ui/backend_screen.cpp address row title
-STR_ONLINE_ACCOUNT	16	200	NEVER	src/ui/backend_screen.cpp second credential column
-STR_ONLINE_PRO	14	200	NEVER	src/ui/backend_screen.cpp second credential column
+STR_ONLINE_ACCOUNT	14	64	NEVER	src/ui/backend_screen.cpp credential line from x 250 to the 466 px edge: label 64 + 6 + value 146
+STR_ONLINE_PRO	14	146	NEVER	src/ui/backend_screen.cpp credential line, the value beside STR_ONLINE_ACCOUNT
 STR_IDPAD_NEW	16	136	NEVER	src/ui/spool_id_pad.cpp action button after a plus sign, 168 px
 STR_COPY_CTX_TAGLESS	14	450	NEVER	src/ui/copy_flow.cpp New / Copy context line
 STR_NEWSPOOL_HINT_WRITE	16	360	WRAP:3	src/ui/new_spool_done_popup.cpp card sentence
@@ -574,3 +568,6 @@ STR_TR_SUMMARY_SAME	12	320	NEVER	src/ui/scale_menu.cpp makeListBtn sub, text_w 3
 STR_TAGS_READ_TITLE	16	290	NEVER	src/ui/scale_menu.cpp row title
 STR_TAGS_READ_TITLE	18	300	NEVER	src/ui/tag_settings_screen.cpp header title with help
 STR_TW_SECT_KEEP	14	452	NEVER	src/ui/ui_common.cpp addListSection, list width less its padding
+STR_BACKEND_PRO_PLAN	12	100	NEVER	src/ui/backend_screen.cpp addChoiceButton sub line: 146 px button less the 38 px mark and 4 px a side
+STR_SETUP_SPOOLY_PATH	14	428	NEVER	src/ui/ota_browser.cpp webBuildKeySteps card 1, 456 px card less 14 px a side
+STR_SETUP_KEY_ENTER	16	250	NEVER	src/ui/ota_browser.cpp webBuildKeySteps card 2 title, from x 42 to the key state on the right

@@ -328,6 +328,10 @@ static const char APP_CSS[] PROGMEM =
       "[data-ic=x]{--ic:" WEB_ICON("M6 6l12 12M18 6L6 18") "}"
       "[data-ic=wifi]{--ic:" WEB_ICON("M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0"
                                       "M8.5 16a5 5 0 0 1 7 0M12 19.5h.01") "}"
+      // The globe on the backend page's Internet button: any other online service.
+      "[data-ic=net]{--ic:" WEB_ICON("M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM2.5 12h19"
+                                     "M12 2.5c2.6 2.6 3.9 5.8 3.9 9.5s-1.3 6.9-3.9 9.5"
+                                     "c-2.6-2.6-3.9-5.8-3.9-9.5s1.3-6.9 3.9-9.5z") "}"
       "[data-ic=back]{--ic:" WEB_ICON("M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3") "}"
       "[data-ic=eye]{--ic:" WEB_ICON("M2 12c2.5-4.5 6-7 10-7s7.5 2.5 10 7c-2.5 4.5-6 7-10 7"
                                      "s-7.5-2.5-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z") "}"
@@ -486,17 +490,27 @@ static const char APP_CSS[] PROGMEM =
       // line of its own under the name; a switch stays beside it.
       "@media(max-width:500px){.orow.w{flex-wrap:wrap}.orow.w .ov{width:100%;justify-content:flex-end}"
       ".orow.w select{flex:1;min-width:0}}"
-      // Which backend. Three segments side by side, the same shape the device
-      // shows them in - and the active one is disabled rather than merely
-      // highlighted, because there is nothing to switch to there.
-      ".btabs{display:flex;gap:8px;flex-wrap:wrap}"
-      ".btab{flex:1 1 0;min-width:104px;justify-content:center;"
+      // Which backend. Two rows of segments, the local backends over the
+      // online services - and the active one is disabled rather than merely
+      // highlighted, because there is nothing to switch to there. Both rows
+      // share one grid of at most three columns, so the online row's two
+      // buttons line up under the first two local ones; a narrow phone gets
+      // two columns, never a button under 104 px.
+      ".btabs{display:grid;gap:8px;"
+      "grid-template-columns:repeat(auto-fill,minmax(max(104px,calc((100% - 16px) / 3)),1fr))}"
+      ".brow{font-size:12.5px;color:var(--ink-soft);margin:0 0 8px}"
+      ".btabs+.brow{margin-top:14px}"
+      ".btab{min-width:0;justify-content:center;"
       "background:var(--quiet);color:var(--ink-2);border-color:var(--line)}"
       ".btab:hover{background:var(--quiet-hover)}"
       ".btab.on{background:var(--btn);color:var(--accent);"
       "border-color:var(--accent-line);opacity:1;cursor:default}"
-      // Internet, open but not yet the active one.
+      // An online service whose card is open, not yet the active one.
       ".btab.open{color:var(--accent);border-color:var(--accent-line)}"
+      // Where an online service hands out its key: a short numbered list under
+      // the key field, in the hint's colour.
+      ".ksteps{font-size:12.5px;color:var(--ink-soft);line-height:1.55;margin:10px 0 16px}"
+      ".ksteps ol{margin:4px 0 0;padding-left:20px}"
       // The question ask() puts, in the page's own look instead of the
       // browser's box at the top of the window. Centred in the part of the
       // page that is on screen: inside a backend's frame --vis-top and

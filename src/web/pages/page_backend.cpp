@@ -20,6 +20,7 @@
 
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
+#include "app/setup_flow.h"
 #include "hardware/sd_logger.h"
 #include "services/ams_source.h"
 #include "services/backend_http.h"
@@ -37,6 +38,7 @@
 #include "web/pages/page_backend_sets.h"
 #include "web/web_shell.h"
 #include "ui/theme.h"
+#include "ui/ota_browser.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
 #include "lang.h"
@@ -69,6 +71,20 @@ static String body() {
   h.reserve(5900);
   h += F("<div class='grid'>");
 
+  // During the setup the scale waits on its credentials step while this page
+  // is open on a phone: which step it is, and that the setup goes on there.
+  // Only while that step is on the display: from the address step the same
+  // page is opened too, and there is no Next to tap on it.
+  const bool on_key_step = setup_active && otaBrowserSetupStepShown();
+  const int setup_step = on_key_step ? setupStepNumber(SETUP_STEP_CREDENTIALS) : 0;
+  if (setup_step > 0) {
+    char line[240];
+    snprintf(line, sizeof(line), T(STR_W_SETUP_BANNER), setup_step, setupStepCount());
+    h += F("<div class='card wide wr'>");
+    h += htmlEsc(line);
+    h += F("</div>");
+  }
+
   // ---- which backend ----------------------------------------------------
   // Above the address, because the address only means something once it is
   // known which server it points at - the same order the device setup asks in.
@@ -77,7 +93,12 @@ static String body() {
   // loses nothing and switching back finds everything where it was.
   h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_BACKEND);
-  h += F("</h2><div class='btabs'>");
+  // Two rows, each under a caption: what runs on the user's own network, then
+  // what runs on the internet. The captions say the difference once, so a
+  // button stays a mark and a name.
+  h += F("</h2><p class='brow'>");
+  h += T(STR_W_BACKEND_ROW_LOCAL);
+  h += F("</p><div class='btabs'>");
   for (uint8_t m = 0; m < 3; m++) {
     const bool on = !online && backendMode() == (BackendMode)m;
     h += F("<button class='btab");
@@ -91,7 +112,10 @@ static String body() {
     h += backendModeName((BackendMode)m);
     h += F("</button>");
   }
-  h += backendOnlineTab();
+  h += F("</div><p class='brow'>");
+  h += T(STR_W_BACKEND_ROW_ONLINE);
+  h += F("</p><div class='btabs'>");
+  h += backendOnlineTabs();
   h += F("</div><span class='msg' id='bm-s'></span>"
          "<p class='note' id='bm-n'>");
   h += backendOnlineNote();

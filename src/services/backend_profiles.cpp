@@ -73,6 +73,11 @@ const BackendProfileKeys& backendProfileKeys(uint8_t id) {
 uint8_t backendProfileId()       { return s_profile; }
 bool    backendProfileIsOnline() { return s_profile != BP_SPOOLMAN; }
 
+bool backendProfileIsPartner(uint8_t id) {
+  const BackendProfile &p = backendProfile(id);
+  return p.fixed_url[0] && p.name;
+}
+
 const char* backendProfileNameOf(uint8_t id) {
   const BackendProfile& p = backendProfile(id);
   if (p.name) return p.name;

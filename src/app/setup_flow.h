@@ -36,6 +36,10 @@ int setupStepCount();
 // and whichever service is picked has the credentials step.
 int setupStepTotal(SetupStep step);
 int setupStepNumber(SetupStep step);
+// The step that follows the backend choice for the backend now set: the
+// address for a local one, the list for an online service, the key for a
+// partner, whose address is built in.
+SetupStep setupStepAfterBackend();
 
 // What the server step found, for the closing summary: the address test got
 // no usable answer and the user went on with Later, or the server asked for

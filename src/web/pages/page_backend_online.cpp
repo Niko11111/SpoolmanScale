@@ -16,12 +16,30 @@
 
 static bool isActive(uint8_t id) { return backendProfileId() == id; }
 
-String backendOnlineTab() {
-  String h = F("<button class='btab");
-  if (backendProfileIsOnline()) h += F(" on");
-  h += F("' id='bt-on' type='button'>");
-  h += T(STR_BACKEND_INTERNET);
-  h += F(" &rsaquo;</button>");
+// One button per online service, in BACKEND_ONLINE_ORDER: a service with its
+// address in the table shows its mark and name; the free entry is the globe
+// with "Internet", the way to any other service.
+String backendOnlineTabs() {
+  String h;
+  for (size_t i = 0; i < BACKEND_ONLINE_COUNT; i++) {
+    const BackendProfile &p = backendProfile(BACKEND_ONLINE_ORDER[i]);
+    const bool partner = backendProfileIsPartner(p.id);
+    h += F("<button class='btab");
+    if (isActive(p.id)) h += F(" on");
+    h += F("' data-o='");
+    h += p.id;
+    h += F("' type='button'");
+    if (!partner) h += F(" data-ic='net'");
+    h += F(">");
+    if (partner) {
+      addProfileMark(h, p.id);
+      h += p.name;
+    } else {
+      h += T(STR_BACKEND_INTERNET);
+      h += F(" &rsaquo;");
+    }
+    h += F("</button>");
+  }
   return h;
 }
 
@@ -32,7 +50,7 @@ String backendOnlineNote() {
   return htmlEsc(line);
 }
 
-static void addKeyField(String &h, uint8_t id, int hint_str = 0) {
+static void addKeyField(String &h, uint8_t id) {
   const bool stored = isActive(id) ? spoolmanAuthActive() : backendProfileHasSecret(id);
   h += F("<div class='field'><label>");
   h += T(STR_W_APIKEY);
@@ -42,13 +60,7 @@ static void addKeyField(String &h, uint8_t id, int hint_str = 0) {
   h += id;
   h += F("' type='password' autocomplete='new-password' value='");
   h += stored ? F("________________") : F("");
-  h += F("'></div>");
-  if (hint_str) {
-    h += F("<span class='hint'>");
-    h += T(hint_str);
-    h += F("</span>");
-  }
-  h += F("</div>");
+  h += F("'></div></div>");
 }
 
 static void addSendRow(String &h, uint8_t id) {
@@ -61,12 +73,27 @@ static void addSendRow(String &h, uint8_t id) {
   h += F("'></span></div>");
 }
 
+// Where Spooly hands out a key, in Spooly's own menu names (Tobi, 02.12.2026).
+static void addSpoolyKeySteps(String &h) {
+  static const int STEPS[] = { STR_W_SPOOLY_KEY_STEP1, STR_W_SPOOLY_KEY_STEP2, STR_W_SPOOLY_KEY_STEP3 };
+  h += F("<div class='ksteps'><p>");
+  h += T(STR_W_ONLINE_KEY_HINT);
+  h += F("</p><ol>");
+  for (int step : STEPS) {
+    h += F("<li>");
+    h += htmlEsc(T(step));
+    h += F("</li>");
+  }
+  h += F("</ol></div>");
+}
+
 // A service with its address in the table: what it asks for first, then the key.
 static void addFixedCard(String &h, const BackendProfile &p) {
   h += F("<p class='hint' style='color:var(--warn)'>");
   h += T(STR_W_ONLINE_PRO);
   h += F("</p>");
-  addKeyField(h, p.id, STR_W_ONLINE_KEY_HINT);
+  addKeyField(h, p.id);
+  if (p.id == BP_SPOOLY) addSpoolyKeySteps(h);
   addSendRow(h, p.id);
   if (isActive(p.id)) return;
   h += F("<div class='inrow'><button class='quiet on-a' type='button' data-ic='add' data-u='");
@@ -126,12 +153,13 @@ static void addOtherCard(String &h, const BackendProfile &p) {
 String backendOnlineCards() {
   String h;
   h.reserve(2400);
-  // Hidden until the tab opens them, the rest of the page stays as it was.
-  const char *hidden = backendProfileIsOnline() ? "" : " style='display:none'";
+  // Only the active service's card shows; the others wait for their button.
   for (size_t i = 0; i < BACKEND_ONLINE_COUNT; i++) {
     const BackendProfile &p = backendProfile(BACKEND_ONLINE_ORDER[i]);
-    h += F("<div class='card wide op'");
-    h += hidden;
+    h += F("<div class='card wide op' data-o='");
+    h += p.id;
+    h += F("'");
+    if (!isActive(p.id)) h += F(" style='display:none'");
     h += F("><h2>");
     addProfileMark(h, p.id);
     h += p.name ? p.name : T(STR_ONLINE_OTHER);
@@ -152,12 +180,13 @@ String backendOnlineScript() {
   h += jsStr(keeps);
   h += F(",http:");
   h += jsStr(T(STR_W_ONLINE_HTTP_ASK));
-  h += F("};"
-         // The tab opens the cards and changes nothing; only a card connects.
-         "$('bt-on').addEventListener('click',function(){"
-         "document.querySelectorAll('.op').forEach(c=>{c.style.display='';});"
-         "if(!this.classList.contains('on')){this.classList.add('open');"
-         "$('bm-n').textContent=OM.keeps;}});"
+  h += F("};OM.note=$('bm-n').textContent;"
+         // A button opens its own card and changes nothing; only a card connects.
+         "document.querySelectorAll('.btab[data-o]').forEach(b=>{b.addEventListener('click',()=>{"
+         "const id=b.dataset.o;"
+         "document.querySelectorAll('.op').forEach(c=>{c.style.display=c.dataset.o===id?'':'none';});"
+         "document.querySelectorAll('.btab[data-o]').forEach(o=>{o.classList.toggle('open',o===b&&!o.classList.contains('on'));});"
+         "$('bm-n').textContent=b.classList.contains('on')?OM.note:OM.keeps;});});"
          "document.querySelectorAll('.on-a').forEach(b=>{b.addEventListener('click',()=>{"
          "window.open(b.dataset.u,'_blank','noopener');});});"
          // A key sent without https is the user's call, asked before it goes. A
