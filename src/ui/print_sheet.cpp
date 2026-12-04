@@ -139,13 +139,14 @@ static void renderPreview() {
   if (s_waiting) label_dates_pending = true;
   const LabelLayout layout = labelLayoutLoad(s_kind);
   LabelRaster r{};
-  const bool ok = s_kind == LABEL_KIND_FILAMENT ? labelRenderFilament(c, layout, spool, &r)
-                                               : labelRenderSpool(c, layout, spool, &r);
+  LabelPrintResult result;
+  const bool ok = s_kind == LABEL_KIND_FILAMENT ? labelRenderFilament(c, layout, spool, &r, &result)
+                                               : labelRenderSpool(c, layout, spool, &r, &result);
   if (ok) showPicture(r, LabelThumbSpec{ labelPrinterContentX(c), r.content_width,
                                          labelLayoutOption(layout, LO_PORTRAIT) ||
                                              labelPrinterIsTape(c.model),
                                          PS_THUMB_MAX_W, PS_THUMB_MAX_H });
-  else showMessage(T(STR_W_L_PREVIEW_FAIL));
+  else showMessage(T(result == LP_QR_NO_FIT ? STR_PRN_ERR_QR_FIT : STR_W_L_PREVIEW_FAIL));
   labelRasterFree(&r);
 }
 
