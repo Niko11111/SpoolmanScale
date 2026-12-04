@@ -187,6 +187,9 @@ static const char APP_CSS[] PROGMEM =
       ".card.w2{grid-column:1/-1}"
       ".card h2{font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;"
       "color:var(--ink-3);margin-bottom:14px}"
+      // A backend's mark in front of its name, in a heading or on a tab.
+      ".pmark{width:16px;height:18px;vertical-align:middle;margin:-4px 8px 0 0;flex:none}"
+      ".btab .pmark{margin-top:-2px}"
       ".note{font-size:12.5px;color:var(--ink-soft);line-height:1.55;margin-top:12px}"
       // A card that folds away: the whole heading is the handle, a chevron
       // on the right says which way it goes.

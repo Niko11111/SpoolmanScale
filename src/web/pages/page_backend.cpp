@@ -32,6 +32,7 @@
 #include "web/web_access.h"
 #include "web/web_jobs.h"
 #include "web/pages/page_backend_embed.h"
+#include "web/pages/page_backend_marks.h"
 #include "web/pages/page_backend_online.h"
 #include "web/pages/page_backend_sets.h"
 #include "web/web_shell.h"
@@ -86,6 +87,7 @@ static String body() {
     h += F("'");
     if (on) h += F(" disabled");
     h += F(">");
+    addModeMark(h, (BackendMode)m);
     h += backendModeName((BackendMode)m);
     h += F("</button>");
   }

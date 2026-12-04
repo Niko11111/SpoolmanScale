@@ -7,6 +7,7 @@
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
 #include "services/backend_profiles.h"
+#include "web/pages/page_backend_marks.h"
 #include "web/web_access.h"
 #include "web/web_jobs.h"
 #include "web/web_shell.h"
@@ -132,6 +133,7 @@ String backendOnlineCards() {
     h += F("<div class='card wide op'");
     h += hidden;
     h += F("><h2>");
+    addProfileMark(h, p.id);
     h += p.name ? p.name : T(STR_ONLINE_OTHER);
     h += F("</h2>");
     if (p.fixed_url[0]) addFixedCard(h, p);
