@@ -63,6 +63,7 @@
 #define WEB_KS_CARD2_Y  134
 #define WEB_KS_CARD2_H  118
 #define WEB_KS_INSET     12
+#define WEB_KS_TEXT_INSET 14   // the card's lines, under the title's text
 #define WEB_KS_LINE1_Y   34
 #define WEB_KS_LINE2_Y   53
 #define WEB_KS_TITLE_Y    8
@@ -473,8 +474,8 @@ static void webBuildKeyMake(lv_obj_t *scr) {
   char title[64];
   snprintf(title, sizeof(title), T(STR_SETUP_KEY_MAKE), backendName());
   webStepTitle(card, 1, backendMarkImage(backendProfileMark(backendProfileId())), title);
-  lv_obj_set_pos(webLabel(card, T(STR_SETUP_SPOOLY_PATH), UI_FONT_SMALL, UI_COL_INK_2), WEB_KS_INSET + 2, WEB_KS_LINE1_Y);
-  lv_obj_set_pos(webLabel(card, T(STR_SETUP_SPOOLY_KIND), UI_FONT_SMALL, UI_COL_INK_SOFT), WEB_KS_INSET + 2, WEB_KS_LINE2_Y);
+  lv_obj_set_pos(webLabel(card, T(STR_SETUP_SPOOLY_PATH), UI_FONT_SMALL, UI_COL_INK_2), WEB_KS_TEXT_INSET, WEB_KS_LINE1_Y);
+  lv_obj_set_pos(webLabel(card, T(STR_SETUP_SPOOLY_KIND), UI_FONT_SMALL, UI_COL_INK_SOFT), WEB_KS_TEXT_INSET, WEB_KS_LINE2_Y);
 }
 
 // Card 2: the scale's page for the key, with the key's state at its top right,
@@ -488,7 +489,7 @@ static void webBuildKeyEnter(lv_obj_t *scr) {
   lv_obj_set_size(state, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(state, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(state, WEB_KS_GAP / 2, 0);
-  lv_obj_align(state, LV_ALIGN_TOP_RIGHT, -WEB_KS_INSET - 2, WEB_KS_STATE_Y);
+  lv_obj_align(state, LV_ALIGN_TOP_RIGHT, -WEB_KS_TEXT_INSET, WEB_KS_STATE_Y);
   lv_obj_clear_flag(state, LV_OBJ_FLAG_CLICKABLE);
   webLabel(state, T(STR_BACKEND_APIKEY), UI_FONT_SMALL, UI_COL_INK_2);
   s_key_shown = activeKeyPresent();
@@ -638,24 +639,31 @@ void buildOtaBrowserScreen() {
   else if (s_web_ctx == WEB_CTX_DRYING) webBuildDryingRow(scr_ota_browser);
 }
 
+static bool shownWithContext(WebScreenContext ctx) {
+  return s_web_ctx == ctx && scr_ota_browser && !lv_obj_has_flag(scr_ota_browser, LV_OBJ_FLAG_HIDDEN);
+}
+
+bool otaBrowserSetupStepShown() { return shownWithContext(WEB_CTX_SETUP); }
+
+// The browser is open on /backend, so the scale stays with it: a backend
+// with a key becomes the credentials step at once, rebuilt for it in this
+// pass so the page's reload finds the server open again. Its address was
+// at hand on the same page; Back on the scale still leads to it. Only
+// Spoolman, with nothing to enter in the browser, goes to its address step.
+// What the address step noted belonged to the old server.
+void otaBrowserFollowBackendSwitch() {
+  if (!setup_active) return;
+  if (!shownWithContext(WEB_CTX_SETUP) && !shownWithContext(WEB_CTX_ADDRESS)) return;
+  logSD("Setup: backend switched in the browser, the scale follows");
+  setupNoteServerLater(false);
+  setupNoteKeyRequired(false);
+  if (backendAuthInBrowser()) showOtaBrowserScreen(WEB_CTX_SETUP);
+  else                        show_spoolman_pending = true;
+}
+
 // Called wherever this screen is hidden or deleted. Ends the visit and lets
 // the socket follow at once, as showing the screen does. An upload cannot be
 // cut off by it: the upload holds the loop, touch included, until it is over.
-bool otaBrowserSetupStepShown() {
-  return s_web_ctx == WEB_CTX_SETUP && scr_ota_browser &&
-         !lv_obj_has_flag(scr_ota_browser, LV_OBJ_FLAG_HIDDEN);
-}
-
-void otaBrowserFollowBackendSwitch() {
-  if (!setup_active || !otaBrowserSetupStepShown()) return;
-  logSD("Setup: backend switched in the browser, credentials step follows");
-  switch (setupStepAfterBackend()) {
-    case SETUP_STEP_SERVER: show_spoolman_pending = true; break;
-    case SETUP_STEP_ONLINE: show_online_pending = true;   break;
-    default:                showOtaBrowserScreen(WEB_CTX_SETUP); break;
-  }
-}
-
 void otaBrowserEndVisit() {
   if (webVisitEnd()) webServerSyncState();
 }

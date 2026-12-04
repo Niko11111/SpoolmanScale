@@ -30,10 +30,9 @@ static void onServiceRow(lv_event_t *e) {
 static void addServiceRow(lv_obj_t *list, uint8_t id) {
   const BackendProfile &p = backendProfile(id);
   const bool chosen = backendProfileId() == id;
-  // The first letter until the services have icons, as on the setup's tiles.
-  char letter[2] = { p.name ? p.name[0] : '\0', '\0' };
-  lv_obj_t *row = makeListBtn(list, p.name ? letter : LV_SYMBOL_EDIT,
-                              p.name ? p.name : T(STR_ONLINE_OTHER), T(p.sub_str), chosen);
+  // Only services without a button of their own come here, entered by hand.
+  lv_obj_t *row = makeListBtn(list, LV_SYMBOL_EDIT, p.name ? p.name : T(STR_ONLINE_OTHER),
+                              T(p.sub_str), chosen);
   if (backendProfileIsOnline()) markListBtnChosen(row, chosen);
   lv_obj_add_event_cb(row, onServiceRow, LV_EVENT_CLICKED, (void *)(intptr_t)id);
 

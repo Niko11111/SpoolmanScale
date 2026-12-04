@@ -4019,8 +4019,6 @@ const char* const STRINGS[][3] = {
   // Backend step. The docs button across the bar f16.
   { "Noch keinen Server? Zur Anleitung", "No server yet? See the guide",
     "Pas encore de serveur ? Le guide" },  // STR_SETUP_NO_SERVER
-  // The outline beside a backend's name, f12: what it asks of the user.
-  // One line under a backend's name, f12 in 350 px.
   // Address step: the example under the field, f12 in 200 px, %s the port.
   { "z. B. 192.168.1.20:%s", "e.g. 192.168.1.20:%s", "ex. 192.168.1.20:%s" },  // STR_SP_EXAMPLE
   // The bar: main f16, quiet f16 in 150 px.
@@ -4153,8 +4151,6 @@ const char* const STRINGS[][3] = {
     "Choisir le service en ligne" },  // STR_ONLINE_TITLE
   { "Anderer Dienst", "Other service",
     "Autre service" },  // STR_ONLINE_OTHER
-  { "Konto mit Spooly Pro nötig", "Needs an account with Spooly Pro",
-    "Compte Spooly Pro requis" },  // STR_ONLINE_SPOOLY_SUB
   { "Adresse und Schlüssel im Browser", "Address and key in the browser",
     "Adresse et clé dans le navigateur" },  // STR_ONLINE_OTHER_SUB
   { "Die Auswahl stellt um. Adresse und Schlüssel deines lokalen Backends bleiben gespeichert.", "Choosing one switches over. The address and key of your local backend stay stored.",

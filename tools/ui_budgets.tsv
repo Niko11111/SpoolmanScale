@@ -505,7 +505,6 @@ STR_DENSITY_CHANGE	14	200	NEVER	src/ui/spool_options_popup.cpp value of the dens
 STR_BACKEND_INTERNET	16	84	NEVER	src/ui/backend_screen.cpp 146 px button, centred with its arrow
 STR_ONLINE_TITLE	18	340	NEVER	src/ui/online_screen.cpp sub header between back and close
 STR_ONLINE_OTHER	16	320	NEVER	src/ui/online_screen.cpp row title
-STR_ONLINE_SPOOLY_SUB	14	320	NEVER	src/ui/online_screen.cpp row, second line
 STR_ONLINE_OTHER_SUB	14	320	NEVER	src/ui/online_screen.cpp row, second line
 STR_ONLINE_SERVICE	16	380	NEVER	src/ui/backend_screen.cpp address row title
 STR_ONLINE_ACCOUNT	14	64	NEVER	src/ui/backend_screen.cpp credential line from x 250 to the 466 px edge: label 64 + 6 + value 146

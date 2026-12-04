@@ -25,9 +25,9 @@ void otaBrowserEndVisit();
 // asks it before telling the browser to go on at the scale.
 bool otaBrowserSetupStepShown();
 
-// The browser switched the backend while the setup's credentials step stood on
-// the display: that step belonged to the old one. Moves the scale on to the
-// step that follows the backend choice for the new one. Loop only.
+// The browser switched the backend while the setup's browser screen stood on
+// the display (credentials or address step): that step belonged to the old
+// one. Moves the scale to the step that fits the new one. Loop only.
 void otaBrowserFollowBackendSwitch();
 
 // The firmware row after an upload or a GitHub install asked from the browser

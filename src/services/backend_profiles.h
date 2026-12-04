@@ -36,7 +36,7 @@ struct BackendProfile {
   const char* fixed_url;     // "" when the user enters the address
   uint8_t     auth_default;  // SpoolmanAuth a new key is stored as
   const char* account_url;   // where an account is made, "" when there is no such page
-  int         sub_str;       // the second line on the online page, a StringID
+  int         sub_str;       // the second line on the online page, a StringID; 0 for a partner, which is not listed there
   // The service keeps tags in its own relation and no tool reads fields beside
   // it: the choice of tag field, the companion field and the chip uid for
   // Happy Hare do not apply there. Their stored values stay for the other

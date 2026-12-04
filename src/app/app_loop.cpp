@@ -1112,10 +1112,12 @@ void appLoop() {
     hideAllOverlays();
     lv_obj_clear_flag(scr_filaman_fields, LV_OBJ_FLAG_HIDDEN);
   }
-  // An online service has its address on its own page, never on the pad.
+  // An online service has its address on its own page, never on the pad; a
+  // partner's is built in, so it goes back to the backend page with its button.
   if (show_spoolman_pending && backendProfileIsOnline()) {
     show_spoolman_pending = false;
-    show_online_pending = true;
+    if (backendProfileIsPartner(backendProfileId())) show_backend_pending = true;
+    else                                             show_online_pending  = true;
   }
   if (show_spoolman_pending) {
     show_spoolman_pending = false;

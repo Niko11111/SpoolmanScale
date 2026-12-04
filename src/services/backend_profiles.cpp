@@ -23,7 +23,7 @@
 static const BackendProfile PROFILES[BP_COUNT] = {
   { BP_SPOOLMAN, "spoolman", "Spoolman", "SPM",   "",         SM_AUTH_NONE, "",                 0,                    false },
   { BP_OTHER,    "other",    nullptr,    nullptr, "",         SM_AUTH_KEY,  "",                 STR_ONLINE_OTHER_SUB, false },
-  { BP_SPOOLY,   "spooly",   "Spooly",   "SPY",   SPOOLY_URL, SM_AUTH_KEY,  SPOOLY_ACCOUNT_URL, STR_ONLINE_SPOOLY_SUB, true },
+  { BP_SPOOLY,   "spooly",   "Spooly",   "SPY",   SPOOLY_URL, SM_AUTH_KEY,  SPOOLY_ACCOUNT_URL, 0,                    true },
 };
 
 static const BackendProfileKeys KEYS[BP_COUNT] = {
