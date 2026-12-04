@@ -172,8 +172,10 @@ static bool fetchLocations(const char* base_url, const char* api_key, bool force
   for (JsonObjectConst l : items) {
     if (s_loc_count >= FILAMAN_LOC_MAX) break;
     s_loc_id[s_loc_count] = l["id"] | 0;
-    strncpy(s_loc_name[s_loc_count], l["name"] | "", FILAMAN_LOC_NAME_LEN - 1);
-    s_loc_name[s_loc_count][FILAMAN_LOC_NAME_LEN - 1] = '\0';
+    // Cut on a character boundary: strncpy could split an umlaut and leave a
+    // box at the end of a long name.
+    utf8Cut(l["name"] | "", FILAMAN_LOC_NAME_LEN - 1,
+            s_loc_name[s_loc_count], FILAMAN_LOC_NAME_LEN);
     if (s_loc_id[s_loc_count] > 0 && s_loc_name[s_loc_count][0]) s_loc_count++;
   }
   s_loc_fetched_ms = millis();
