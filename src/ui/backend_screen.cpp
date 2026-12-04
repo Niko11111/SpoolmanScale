@@ -272,11 +272,21 @@ static void onLocalSegment(lv_event_t *e) {
   show_backend_pending = true;                  // rebuild from appLoop()
 }
 
-// A partner switches at once and opens the browser for its key, as a pick on
+// A partner with its key switches at once and opens the browser, as a pick on
 // the online page always did. In the setup that browser is the next step.
+// Without its key it would answer nothing but errors: the active backend
+// stays, the key cards show where the key is made and entered, and the
+// browser's "Check and connect" switches (Nikolai, 04.12.2026).
 static void onPartnerButton(lv_event_t *e) {
   const uint8_t id = (uint8_t)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
   if (!setup_active && backendProfileId() == id) return;   // already active
+  if (!setup_active && !backendProfileHasSecret(id)) {
+    logSDf("BTN: Backend -> %s, no key yet: key steps", backendProfile(id).key);
+    // Safe to call directly, as for the browser button: this only hides the
+    // backend screen.
+    showPartnerKeyScreen(id);
+    return;
+  }
   logSDf("BTN: Backend -> %s", backendProfile(id).key);
   pending_backend_profile = id;
   online_pick_pending = true;   // the switch and the browser run on the loop

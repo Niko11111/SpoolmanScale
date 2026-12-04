@@ -15,6 +15,9 @@ enum WebScreenContext : uint8_t {
 };
 
 void showOtaBrowserScreen(WebScreenContext ctx = WEB_CTX_FIRMWARE);
+// The backend context with a partner's key cards, before the switch to it:
+// the active backend stays until the browser connects the partner.
+void showPartnerKeyScreen(uint8_t id);
 void buildOtaBrowserScreen();
 
 // Closes again what showing the screen had to switch on. Called by every path
@@ -25,9 +28,14 @@ void otaBrowserEndVisit();
 // asks it before telling the browser to go on at the scale.
 bool otaBrowserSetupStepShown();
 
+// The partner whose key cards stand on the display before the switch, for the
+// web page to open its card; BP_COUNT when there is none.
+uint8_t otaBrowserKeyProfile();
+
 // The browser switched the backend while the setup's browser screen stood on
 // the display (credentials or address step): that step belonged to the old
-// one. Moves the scale to the step that fits the new one. Loop only.
+// one. Moves the scale to the step that fits the new one. Outside the setup,
+// a partner connected from its key cards returns to the backend page. Loop only.
 void otaBrowserFollowBackendSwitch();
 
 // The firmware row after an upload or a GitHub install asked from the browser

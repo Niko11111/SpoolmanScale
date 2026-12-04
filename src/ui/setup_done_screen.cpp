@@ -123,9 +123,15 @@ static lv_obj_t *buildDoneCard(lv_obj_t *scr) {
   snprintf(factor, sizeof(factor), T(STR_CAL_FACTOR_SHORT), cal_factor);
   const bool calibrated = cal_factor != CAL_FACTOR_DEFAULT;
 
+  // An online service by its short host, as on the backend settings page:
+  // "spooly.eu", not a cut "https://spool...".
+  char host[48];
+  if (backendProfileIsOnline()) backendProfileShortHost(backendHost(), host, sizeof(host));
+  else                          snprintf(host, sizeof(host), "%s", backendHost());
+
   int y = 0;
   y = addDoneRow(card, y, { wifi_ok, T(STR_SETUP_TILE_WIFI), cfg_wifi_ssid, nullptr }, false);
-  y = addDoneRow(card, y, { backendRowSub() == nullptr, backendName(), backendHost(),
+  y = addDoneRow(card, y, { backendRowSub() == nullptr, backendName(), host,
                             backendRowSub() },
                  !g_scale_fitted);
   if (g_scale_fitted) {

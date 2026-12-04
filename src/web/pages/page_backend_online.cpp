@@ -11,10 +11,18 @@
 #include "web/web_access.h"
 #include "web/web_jobs.h"
 #include "web/web_shell.h"
+#include "ui/ota_browser.h"
 // Last on purpose: T() is a macro, see page_backend.cpp.
 #include "lang.h"
 
 static bool isActive(uint8_t id) { return backendProfileId() == id; }
+
+// The card that is open when the page loads: the partner whose key cards the
+// scale shows before switching to it, else the active service's.
+static uint8_t openCard() {
+  const uint8_t shown = otaBrowserKeyProfile();
+  return shown < BP_COUNT ? shown : backendProfileId();
+}
 
 // One button per online service, in BACKEND_ONLINE_ORDER: a service with its
 // address in the table shows its mark and name; the free entry is the globe
@@ -26,6 +34,7 @@ String backendOnlineTabs() {
     const bool partner = backendProfileIsPartner(p.id);
     h += F("<button class='btab");
     if (isActive(p.id)) h += F(" on");
+    else if (openCard() == p.id) h += F(" open");
     h += F("' data-o='");
     h += p.id;
     h += F("' type='button'");
@@ -153,13 +162,13 @@ static void addOtherCard(String &h, const BackendProfile &p) {
 String backendOnlineCards() {
   String h;
   h.reserve(2400);
-  // Only the active service's card shows; the others wait for their button.
+  // Only one card shows (openCard()); the others wait for their button.
   for (size_t i = 0; i < BACKEND_ONLINE_COUNT; i++) {
     const BackendProfile &p = backendProfile(BACKEND_ONLINE_ORDER[i]);
     h += F("<div class='card wide op' data-o='");
     h += p.id;
     h += F("'");
-    if (!isActive(p.id)) h += F(" style='display:none'");
+    if (openCard() != p.id) h += F(" style='display:none'");
     h += F("><h2>");
     addProfileMark(h, p.id);
     h += p.name ? p.name : T(STR_ONLINE_OTHER);

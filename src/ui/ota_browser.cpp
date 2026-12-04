@@ -81,6 +81,11 @@
 // rebuild path and has no argument of its own.
 static WebScreenContext s_web_ctx = WEB_CTX_FIRMWARE;
 
+// A partner whose key cards are shown before it is switched to (from the
+// backend page, while it has no key); BP_COUNT for none. Kept for the generic
+// rebuild path like s_web_ctx, set only by showing the screen.
+static uint8_t s_key_profile = BP_COUNT;
+
 // Value labels of the two credential rows, refreshed while the user types on
 // the other side. Null whenever the rows are not on screen.
 static lv_obj_t *s_lbl_key_val   = nullptr;
@@ -108,7 +113,10 @@ static bool showsCredentials() {
 // BamBuddy and an online service ask for a single key, FilaMan for two.
 static bool oneKeyOnly() { return backendIsBamBuddy() || backendProfileIsOnline(); }
 
-static bool activeKeyPresent() {
+// The key of the service the screen is about: the partner it shows before the
+// switch, else the active backend.
+static bool shownKeyPresent() {
+  if (s_key_profile < BP_COUNT) return backendProfileHasSecret(s_key_profile);
   if (backendProfileIsOnline()) return spoolmanAuthActive();
   return backendIsBamBuddy() ? bambuddyApiKey()[0] != '\0' : filamanApiKey()[0] != '\0';
 }
@@ -137,10 +145,11 @@ static WebTarget webTargetFor(WebScreenContext ctx) {
   }
 }
 
-void showOtaBrowserScreen(WebScreenContext ctx) {
+static void openWebScreen(WebScreenContext ctx, uint8_t key_profile) {
   logSD("SHOW: OtaBrowserScreen");
   logSDf("UI: Screen -> Web interface (ctx=%d)", (int)ctx);
   s_web_ctx = ctx;
+  s_key_profile = key_profile;
 
   // First, because hiding the overlays ends any visit still open - this
   // screen's own included, when it is shown again from itself.
@@ -172,6 +181,10 @@ void showOtaBrowserScreen(WebScreenContext ctx) {
   // second, so the address on screen is reachable the moment it appears.
   webServerSyncState();
 }
+
+void showOtaBrowserScreen(WebScreenContext ctx) { openWebScreen(ctx, BP_COUNT); }
+
+void showPartnerKeyScreen(uint8_t id) { openWebScreen(WEB_CTX_BACKEND, id); }
 
 
 // The address the QR page encodes, set while the card is built. The IP when
@@ -248,7 +261,7 @@ void refreshWebCredentialRows() {
   // BamBuddy has a single key and no second row at all, so the token half
   // stays untouched there.
   const bool bb = oneKeyOnly();
-  bool key_now   = activeKeyPresent();
+  bool key_now   = shownKeyPresent();
   bool token_now = bb ? false : (filamanDeviceToken()[0] != '\0');
 
   if (key_now != s_key_shown) {
@@ -430,10 +443,16 @@ static void webBuildSetupBar(lv_obj_t *scr) {
     });
 }
 
-// ---- the setup with a partner: where the key is made, where it goes -------
-// Spooly is the one partner so far; its menu names are Spooly's own (Tobi,
-// 02.12.2026). A further partner brings its own two lines here.
+// ---- a partner's key: where it is made, where it goes ----------------------
+// In the setup once the partner is picked, and from the backend page before
+// it is switched to. Spooly is the one partner so far; its menu names are
+// Spooly's own (Tobi, 02.12.2026). A further partner brings its own lines here.
+static uint8_t keyStepsProfile() {
+  return s_key_profile < BP_COUNT ? s_key_profile : backendProfileId();
+}
+
 static bool showsKeySteps() {
+  if (s_key_profile == BP_SPOOLY) return true;
   return s_web_ctx == WEB_CTX_SETUP && backendProfileIsOnline() && backendProfileId() == BP_SPOOLY;
 }
 
@@ -472,8 +491,9 @@ static void webStepTitle(lv_obj_t *card, int number, const lv_img_dsc_t *mark, c
 static void webBuildKeyMake(lv_obj_t *scr) {
   lv_obj_t *card = webCard(scr, WEB_KS_CARD1_Y, WEB_KS_CARD1_H);
   char title[64];
-  snprintf(title, sizeof(title), T(STR_SETUP_KEY_MAKE), backendName());
-  webStepTitle(card, 1, backendMarkImage(backendProfileMark(backendProfileId())), title);
+  const uint8_t id = keyStepsProfile();
+  snprintf(title, sizeof(title), T(STR_SETUP_KEY_MAKE), backendProfile(id).name);
+  webStepTitle(card, 1, backendMarkImage(backendProfileMark(id)), title);
   lv_obj_set_pos(webLabel(card, T(STR_SETUP_SPOOLY_PATH), UI_FONT_SMALL, UI_COL_INK_2), WEB_KS_TEXT_INSET, WEB_KS_LINE1_Y);
   lv_obj_set_pos(webLabel(card, T(STR_SETUP_SPOOLY_KIND), UI_FONT_SMALL, UI_COL_INK_SOFT), WEB_KS_TEXT_INSET, WEB_KS_LINE2_Y);
 }
@@ -492,7 +512,7 @@ static void webBuildKeyEnter(lv_obj_t *scr) {
   lv_obj_align(state, LV_ALIGN_TOP_RIGHT, -WEB_KS_TEXT_INSET, WEB_KS_STATE_Y);
   lv_obj_clear_flag(state, LV_OBJ_FLAG_CLICKABLE);
   webLabel(state, T(STR_BACKEND_APIKEY), UI_FONT_SMALL, UI_COL_INK_2);
-  s_key_shown = activeKeyPresent();
+  s_key_shown = shownKeyPresent();
   s_lbl_key_val = webLabel(state, "", UI_FONT_SMALL, UI_COL_WARN);
   setCredentialRow(s_lbl_key_val, s_key_shown);
 
@@ -504,7 +524,7 @@ static void webBuildKeySteps(lv_obj_t *scr) {
   s_lbl_token_val = nullptr;
   webBuildKeyMake(scr);
   webBuildKeyEnter(scr);
-  webBuildSetupBar(scr);
+  if (s_web_ctx == WEB_CTX_SETUP) webBuildSetupBar(scr);
 }
 
 // FilaMan's two credentials in halves, BamBuddy's one across. During the
@@ -512,7 +532,7 @@ static void webBuildKeySteps(lv_obj_t *scr) {
 // scale, the rows only say what is still missing.
 static void webBuildCredentials(lv_obj_t *scr) {
   const bool bb = oneKeyOnly();
-  s_key_shown   = activeKeyPresent();
+  s_key_shown   = shownKeyPresent();
   s_token_shown = !bb && (filamanDeviceToken()[0] != '\0');
   s_lbl_token_val = nullptr;
 
@@ -645,6 +665,20 @@ static bool shownWithContext(WebScreenContext ctx) {
 
 bool otaBrowserSetupStepShown() { return shownWithContext(WEB_CTX_SETUP); }
 
+uint8_t otaBrowserKeyProfile() {
+  return shownWithContext(WEB_CTX_BACKEND) ? s_key_profile : BP_COUNT;
+}
+
+// Outside the setup: the partner whose key cards stand on the display was
+// connected in the browser, so the scale goes back to the backend page,
+// where it now shows as the active one.
+static void followToPartner() {
+  if (otaBrowserKeyProfile() >= BP_COUNT) return;
+  if (!backendProfileIsOnline() || backendProfileId() != s_key_profile) return;
+  logSD("Web: partner connected in the browser, back to the backend page");
+  show_backend_pending = true;
+}
+
 // The browser is open on /backend, so the scale stays with it: a backend
 // with a key becomes the credentials step at once, rebuilt for it in this
 // pass so the page's reload finds the server open again. Its address was
@@ -652,7 +686,10 @@ bool otaBrowserSetupStepShown() { return shownWithContext(WEB_CTX_SETUP); }
 // Spoolman, with nothing to enter in the browser, goes to its address step.
 // What the address step noted belonged to the old server.
 void otaBrowserFollowBackendSwitch() {
-  if (!setup_active) return;
+  if (!setup_active) {
+    followToPartner();
+    return;
+  }
   if (!shownWithContext(WEB_CTX_SETUP) && !shownWithContext(WEB_CTX_ADDRESS)) return;
   logSD("Setup: backend switched in the browser, the scale follows");
   setupNoteServerLater(false);
