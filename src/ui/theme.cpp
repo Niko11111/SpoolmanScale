@@ -165,6 +165,16 @@ const char* uiThemeKey(UiThemeId id) {
   return THEMES[id < UI_THEME_COUNT ? id : UI_THEME_DARK].key;
 }
 
+const char* uiThemeFamilyName(UiThemeId id) {
+  switch (uiThemeInFamily(id, true)) {
+    case UI_THEME_SPOOLMAN_DARK: return "Spoolman";
+    case UI_THEME_FILAMAN_DARK:  return "FilaMan";
+    case UI_THEME_BAMBUDDY_DARK: return "BamBuddy";
+    case UI_THEME_SPOOLY_DARK:   return "Spooly";
+    default:                     return nullptr;
+  }
+}
+
 UiThemeId uiThemeInFamily(UiThemeId id, bool dark) {
   const uint8_t first = (uint8_t)(id < UI_THEME_COUNT ? id : UI_THEME_DARK) & ~1u;
   return (UiThemeId)(dark ? first : first + 1);

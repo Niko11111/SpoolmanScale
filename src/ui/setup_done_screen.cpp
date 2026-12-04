@@ -154,8 +154,14 @@ void showSetupDoneScreen() {
   setupHeader(scr_setup_done, T(STR_SETUP_DONE_TITLE), SETUP_STEP_NONE, nullptr);
   buildDoneCard(scr_setup_done);
 
-  lv_obj_t *hint = setupCenteredLabel(scr_setup_done, T(STR_SETUP_DONE_HINT), UI_FONT_SMALL,
-                                      DONE_CARD_W);
+  // A first setup restarts into the backend's colours: then that is what Start
+  // does, and the spool hint would only show for the moment before it.
+  const char *colours_from = setupColoursFrom();
+  char colours[96];
+  if (colours_from) snprintf(colours, sizeof(colours), T(STR_SETUP_DONE_COLOURS), colours_from);
+  lv_obj_t *hint = setupCenteredLabel(scr_setup_done,
+                                      colours_from ? colours : T(STR_SETUP_DONE_HINT),
+                                      UI_FONT_SMALL, DONE_CARD_W);
   lv_obj_set_style_text_color(hint, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_pos(hint, DONE_CARD_X, DONE_HINT_Y);
 

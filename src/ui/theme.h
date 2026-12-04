@@ -79,6 +79,9 @@ bool uiThemeFromKey(const char* key, UiThemeId* out);
 
 // The same family in the other lightness: palettes come in pairs, dark first.
 UiThemeId uiThemeInFamily(UiThemeId id, bool dark);
+// The backend a palette takes its colours from, "Spoolman" or "FilaMan";
+// nullptr for the house palette.
+const char* uiThemeFamilyName(UiThemeId id);
 
 // Whether the web pages take light or dark from the browser instead of from
 // the scale. Theirs only: the panel keeps its palette, so this needs no
@@ -123,6 +126,12 @@ bool uiThemeFollowMoves(BackendMode to, uint8_t to_profile);
 // from the palette running: a restart would change the colours. Only with
 // follow on, for the note after a backend switch.
 bool uiThemeFollowWaits();
+// Whether "follow the backend" was ever stored, on or off: by the user, or by
+// the end of a first setup. A getter cannot tell that from the default.
+bool uiThemeFollowChosen();
+// Stores "follow the backend" alone, leaving accent, tone and strength as they
+// are. For the next boot, like every other choice here.
+bool uiThemeFollowStore(bool on);
 // Own colours set beyond the palette: an accent, a tone or a strength.
 bool uiThemeCustomIsSet(const UiThemeCustom& c);
 // Over the palette that was just applied. Nothing to do for a default.

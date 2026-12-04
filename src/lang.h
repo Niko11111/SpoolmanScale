@@ -2257,6 +2257,7 @@ enum StringID {
   STR_SETUP_KEY_ENTER,       // Setup credentials, partner: step 2
   STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
   STR_W_SEC_THEME_SUB,       // Web settings: the theme row, what the theme covers
+  STR_SETUP_DONE_COLOURS,    // Setup summary: Start restarts into %s = the backend's colours
   STR_COUNT
 };
 

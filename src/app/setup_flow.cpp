@@ -10,6 +10,7 @@
 #include "services/backend_profiles.h"
 #include "services/prefs_store.h"
 #include "services/user_options.h"
+#include "ui/theme.h"
 
 void setSetupActive(bool active, const char *reason) {
   if (setup_active == active) return;
@@ -95,3 +96,35 @@ void setupNoteServerLater(bool later)    { s_server_later = later; }
 bool setupServerLater()                   { return s_server_later; }
 void setupNoteKeyRequired(bool required) { s_key_required = required; }
 bool setupKeyRequired()                   { return s_key_required; }
+
+static bool s_fresh = false;
+
+void setupNoteFresh() { s_fresh = true; }
+
+// Only once per setup, and never over a choice stored before: in the browser
+// while the setup ran, or on a scale set up earlier.
+static bool setupAdoptsFollow() { return s_fresh && !uiThemeFollowChosen(); }
+
+const char *setupColoursFrom() {
+  if (!setupAdoptsFollow()) return nullptr;
+  const UiThemeId next = uiThemeResolve(uiThemeStored(), true);
+  if (next == uiThemeActive()) return nullptr;
+  return uiThemeFamilyName(next);
+}
+
+void setupFinishColours() {
+  if (!setupAdoptsFollow()) return;
+  const char *from = setupColoursFrom();
+  s_fresh = false;
+  if (!uiThemeFollowStore(true)) {
+    logSD("Theme: storing follow-the-backend at the end of the setup failed, colours stay");
+    return;
+  }
+  if (!from) return;
+  // first_boot went off at the welcome screen's Start; ending the setup here
+  // clears setup_resume, so the restart boots into the normal branch.
+  setSetupActive(false, "finished, restart for the backend's colours");
+  logSDf("Theme: the first setup takes the colours of %s, restarting", from);
+  prefsFlush();
+  ESP.restart();
+}

@@ -1435,6 +1435,7 @@ void appLoop() {
   }
   if (finish_setup_pending) {
     finish_setup_pending = false;
+    setupFinishColours();   // restarts when a first setup moves the palette
     showMainScreen();
   }
   // Hide tare confirmation

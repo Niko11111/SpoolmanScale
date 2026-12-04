@@ -277,6 +277,7 @@ void buildFirstBootScreen() {
       logSD("BTN: Welcome -> Start");
       prefsPutBool("first_boot", false);
       cfg_first_boot = false;
+      setupNoteFresh();
       // A link the web flasher already brought up is shown with the choice to
       // keep or change it. A scan would drop it before the user decided.
       if (wifiManagerIsConnected()) showWifiConnectedScreen();

@@ -227,6 +227,10 @@ bool uiThemeFollowWaits() {
   return uiThemeResolve(uiThemeStored(), true) != uiThemeActive();
 }
 
+bool uiThemeFollowChosen() { return prefsHasKey(PREF_FOLLOW); }
+
+bool uiThemeFollowStore(bool on) { return prefsPutBool(PREF_FOLLOW, on); }
+
 bool uiThemeCustomIsSet(const UiThemeCustom& c) {
   return c.has_accent || c.tone != UI_TONE_NONE || c.strength != UI_TONE_STRENGTH_SAME;
 }

@@ -4937,6 +4937,9 @@ const char* const STRINGS[][3] = {
     "Configuration de la balance, étape %d sur %d : saisissez les identifiants ci-dessous, puis touchez Suivant sur la balance." },  // STR_W_SETUP_BANNER
   { "Farben der Waage und dieser Weboberfläche", "Colours of the scale and this web interface",
     "Couleurs de la balance et de cette interface web" },  // STR_W_SEC_THEME_SUB
+  { "Die Waage startet neu in den Farben von %s.",
+    "The scale restarts in the colours of %s.",
+    "La balance redémarre aux couleurs de %s." },  // STR_SETUP_DONE_COLOURS
 };
 
 StringID tagWriteResultString(uint8_t code) {

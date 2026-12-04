@@ -48,3 +48,16 @@ void setupNoteServerLater(bool later);
 bool setupServerLater();
 void setupNoteKeyRequired(bool required);
 bool setupKeyRequired();
+
+// A first setup ends with the colours following the backend (Nikolai,
+// 04.12.2026): the welcome screen's Start notes it, a skipped setup and a
+// scale that already made the choice keep their colours.
+void setupNoteFresh();
+// The backend whose colours the closing Start restarts into, for the closing
+// summary; nullptr when nothing changes. Asked and acted on with the same
+// answer, the screen never promises a restart that does not come.
+const char *setupColoursFrom();
+// Called by the closing Start before the main screen: stores the choice and,
+// when the palette moves, ends the setup, writes everything and restarts. A
+// palette is read once at boot, LVGL copies its colours as screens are built.
+void setupFinishColours();
