@@ -20,6 +20,7 @@
 #include "services/prefs_store.h"
 #include "services/tag_field.h"
 #include "services/tag_link.h"
+#include "services/tag_tiger.h"
 #include "services/tag_write.h"
 #include "services/user_options.h"
 #include "web/web_access.h"
@@ -197,6 +198,8 @@ static String body() {
   h += F(",over:");    h += jsStr(T(STR_W_TAG_OVERWRITE));
   h += F(",match:");   h += jsStr(T(STR_W_TAG_MATCHES));
   h += F(",eraseq:");  h += jsStr(T(STR_W_TAG_ERASE_ASK));
+  // The device's question before a maker's TigerTag loses its signature.
+  h += F(",maker:");   h += jsStr(T(STR_TT_MAKER_HINT));
   h += F(",erase:");   h += jsStr(T(STR_W_TAG_ERASE));
   h += F(",lnk:");     h += jsStr(T(STR_REMOTE_LINK_CONFIRM));
   h += F(",relink:");  h += jsStr(T(STR_W_TAG_RELINK));
@@ -263,7 +266,7 @@ static String body() {
   h += F(",yesw:");    h += jsStr(T(STR_W_ASK_YES_WRITE));
   h += F(",cancel:");  h += jsStr(T(STR_CANCEL));
   h += F("};"
-         "let tgCur='',tgRaw='',tgNew='',tgLinked='',tgUid='',tgBackend='',tgCurI=null,tgNewI=null,tgMatched=null,"
+         "let tgMaker=false,tgCur='',tgRaw='',tgNew='',tgLinked='',tgUid='',tgBackend='',tgCurI=null,tgNewI=null,tgMatched=null,"
          "tgBytes=0,tgNeed=0,tgKindCode=0,tgAdds=false,tgState='idle',"
          // The question about a Bambu tag that does not match the spool, asked
          // once per answer the scale gives.
@@ -461,7 +464,7 @@ static String body() {
          "document.getElementById('tg-uid').textContent="
          "d.uid?(M.onread+' '+d.uid+' ('+d.kind+')'):M.notag;"
          "tgUid=d.uid||'';tgCurI=d.uid?d.info:null;tgBytes=d.bytes||0;tgKindCode=d.kindcode||0;"
-         "tgBackend=d.backend||'';tgCur=d.content||'';tgRaw=d.raw||'';tgMatched=d.matched;tgAdds=!!d.linkadds;"
+         "tgBackend=d.backend||'';tgCur=d.content||'';tgRaw=d.raw||'';tgMatched=d.matched;tgAdds=!!d.linkadds;tgMaker=!!d.maker;"
          "tgState=d.state||'idle';tgSync();tlNoWrite(d);"
          // A running write first. Then the link's answer: one stands only
          // after the last write, which the scale clears it for, while the
@@ -526,12 +529,14 @@ static String body() {
          "if(t.st==1&&!tgT2Tick)tgT2Tick=setTimeout(()=>{tgT2Tick=0;tgPoll();},1000);"
          "if(el.innerHTML!==h)el.innerHTML=h;}"
          "function after(){setTimeout(tgPoll,700);setTimeout(tgPoll,1500);setTimeout(tgPoll,4000);}"
-         "function eraseTag(){ask(M.eraseq,M.erase,true,'rm').then(ok=>{if(!ok)return;"
+         "function eraseTag(){ask(tgMaker?M.maker:M.eraseq,M.erase,true,'rm').then(ok=>{if(!ok)return;"
          "fetch('/api/tag/write',{method:'POST',body:'0,2,0'})"
          ".then(r=>r.json()).then(d=>{if(d.ok)stat('busy',M.queued,M.keep,true);else stat('bad',M.twref,'');})"
          ".catch(()=>{});after();});}"
-         "function writeTag(){tlAsked='';const v=parseInt(document.getElementById('tg-id').value);"
+         "async function writeTag(){tlAsked='';const v=parseInt(document.getElementById('tg-id').value);"
          "if(!v){stat('bad',M.pickf,'');return;}"
+         // Same question as the device: a maker's signature cannot be put back.
+         "if(tgMaker&&!await ask(M.maker,M.over,true,'wr'))return;"
          "const f=document.getElementById('tg-fmt').value;"
          "const l=document.getElementById('tg-link').checked?1:0;"
          "tgWroteId=l?v:0;tgWroteAt=Date.now();tgT2Off=false;"
@@ -768,6 +773,7 @@ static void routes(WebServer &srv) {
                "\",\"raw\":\""     + jsonEsc(tagCachedRaw()) +
                "\"," + tagLinkPollJson() +
                ",\"linkadds\":" + (tagLinkKeepsOtherTags() ? "true" : "false") +
+               ",\"maker\":" + (tagOnReaderIsMakersTiger() ? "true" : "false") +
                ",\"matched\":" + spoolJson() +
                ",\"t2can\":" + (backendSecondTagKnown() == 1 ? "true" : "false") +
                ",\"t2\":" + secondTagJson() +

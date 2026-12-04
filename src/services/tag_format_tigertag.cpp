@@ -189,7 +189,8 @@ void tagw::buildTiger(JsonObjectConst sp, int spool_id, TigerTag* t) {
   t->product_id = TIGER_PRODUCT_NONE;   // official product ids are TigerTag's to give
   materialFor(f.material, t);
   t->type_id = TIGER_TYPE_FILAMENT;
-  t->diameter_id = TIGER_DIAMETER_175;
+  // BamBuddy names no diameter, which leaves 1.75 mm.
+  t->diameter_id = tigerDiameterId(sp["filament"]["diameter"] | 0.0f);
   // Unknown vendors are "Generic" by the spec; buildAce() says so already.
   t->brand_id = tigerBrandId(sp["filament"]["vendor"]["name"] | "");
   t->rgba1[0] = f.r; t->rgba1[1] = f.g; t->rgba1[2] = f.b; t->rgba1[3] = 0xFF;

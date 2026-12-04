@@ -431,6 +431,9 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
     // "Cyan (12601)" is only recognisable as Tough+ through this.
     f["material_subgroup"] = fil["material_subgroup"]   | "";
     f["weight"]       = fil["raw_material_weight_g"]    | 0.0f;
+    // Spoolman's name for it, read by the TigerTag write.
+    const float dia = fil["diameter_mm"] | 0.0f;
+    if (dia > 0) f["diameter"] = dia;
     putTare(f, "spool_weight", fil["default_spool_weight_g"] | 0.0f);
     f["article_number"] = articleNumber(fil);
     mapDrying(fil, f);
@@ -1628,7 +1631,7 @@ static void spoolListFilter(JsonDocument& filter) {
   JsonObject f = s["filament"].to<JsonObject>();
   for (const char* key : { "id", "designation", "material_type", "material_subgroup",
                            "raw_material_weight_g", "default_spool_weight_g", "manufacturer_id", "shop_url",
-                           FM_DRYING_TEMP_FIELD, FM_DRYING_HOURS_FIELD, FM_FIL_NATIVE_FIELD,
+                           "diameter_mm", FM_DRYING_TEMP_FIELD, FM_DRYING_HOURS_FIELD, FM_FIL_NATIVE_FIELD,
                            FM_FIL_BED_FIELD })
     f[key] = true;
   f["manufacturer"]["name"] = true;
