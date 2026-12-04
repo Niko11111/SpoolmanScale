@@ -2060,7 +2060,6 @@ enum StringID {
   STR_W_NFC_WAKE_LOCKED,
   STR_W_NFC_WAKE_DETAIL,
   STR_W_NFC_WAKE_DOCS,
-  STR_W_THEME_OPEN,
   // Sound tab of the Display/Sound screen (ui/display_screen.cpp)
   STR_SOUND_TITLE,            // the tab, and the master switch row
   STR_SOUND_SUB,              // under the master switch: where the speaker goes
@@ -2257,6 +2256,7 @@ enum StringID {
   STR_SETUP_SPOOLY_KIND,     // Setup credentials, Spooly: which kind of key
   STR_SETUP_KEY_ENTER,       // Setup credentials, partner: step 2
   STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
+  STR_W_SEC_THEME_SUB,       // Web settings: the theme row, what the theme covers
   STR_COUNT
 };
 

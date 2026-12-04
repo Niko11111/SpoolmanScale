@@ -203,13 +203,19 @@ static const char APP_CSS[] PROGMEM =
       // The settings page's sections, named like the device's tiles: folded,
       // one open at a time, the handle the whole row with name and contents.
       ".secs{display:flex;flex-direction:column;gap:12px}"
-      "details.sec{background:var(--surface);border:1px solid var(--line-soft);border-radius:14px}"
+      ":is(details.sec,a.sec){background:var(--surface);border:1px solid var(--line-soft);border-radius:14px}"
+      // The theme row: shaped like a section, but a link to its own page, so
+      // its arrow points on rather than down.
+      "a.sec{display:flex;align-items:center;justify-content:space-between;gap:16px;"
+      "padding:16px 20px;text-decoration:none}"
+      "a.sec::after{content:'';flex:0 0 auto;width:7px;height:7px;margin-right:6px;"
+      "border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(-45deg)}"
       "details.sec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;"
       "justify-content:space-between;gap:16px;padding:16px 20px}"
       "details.sec>summary::-webkit-details-marker{display:none}"
-      "details.sec>summary>span{display:flex;flex-direction:column;gap:3px;min-width:0}"
-      "details.sec>summary b{font-size:16px;font-weight:600;color:var(--ink)}"
-      "details.sec>summary small{font-size:12.5px;color:var(--ink-soft)}"
+      ":is(details.sec>summary,a.sec)>span{display:flex;flex-direction:column;gap:3px;min-width:0}"
+      ":is(details.sec>summary,a.sec) b{font-size:16px;font-weight:600;color:var(--ink)}"
+      ":is(details.sec>summary,a.sec) small{font-size:12.5px;color:var(--ink-soft)}"
       "details.sec[open]>summary{border-bottom:1px solid var(--line-soft)}"
       "details.sec>.grid{padding:16px}"
       // A settings row whose device screen folds open under it here.

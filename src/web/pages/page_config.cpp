@@ -281,15 +281,16 @@ static void addDisplayCard(String &h) {
 }
 
 // The palette has its own page, reached from here rather than from a tab of
-// its own (web_pages.cpp): same gate, and one tab fewer in the strip.
-static void addThemeCard(String &h) {
-  h += F("<div class='card wide'><h2>");
+// its own (web_pages.cpp): same gate, and one tab fewer in the strip. A row
+// among the sections and shaped like them, so it is found where the rest of
+// the settings are; it opens that page instead of folding (Nikolai,
+// 04.12.2026: a card inside "Display" was too hidden).
+static void addThemeRow(String &h) {
+  h += F("<a class='sec' href='/theme'><span><b>");
   h += T(STR_W_C_THEME);
-  h += F("</h2><div class='inrow'><span class='hint' style='flex:1;margin:0'>");
-  h += T(STR_W_THEME_HINT);
-  h += F("</span><a class='go' href='/theme'>");
-  h += T(STR_W_THEME_OPEN);
-  h += F(" &rarr;</a></div></div>");
+  h += F("</b><small>");
+  h += T(STR_W_SEC_THEME_SUB);
+  h += F("</small></span></a>");
 }
 
 // The zone the device writes every timestamp in, the SD log and the drying
@@ -449,8 +450,8 @@ static String body() {
   sectionOpen(h, "display", STR_TILE_DISPLAY, STR_W_SEC_DISPLAY_SUB);
   addWakeCard(h);
   addDisplayCard(h);
-  addThemeCard(h);
   sectionClose(h);
+  addThemeRow(h);
   sectionOpen(h, "system", STR_TILE_SYSTEM, STR_W_SEC_SYSTEM_SUB);
   addTimeZoneCard(h);
   nfcResetCard(h);

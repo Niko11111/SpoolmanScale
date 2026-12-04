@@ -4488,7 +4488,6 @@ const char* const STRINGS[][3] = {
     "En veille profonde, le lecteur continue de chercher des tags et en signale un par la broche 8 (IRQ), ce qui demande un câble à 8 fils. Un PN532 a aussi besoin de sa liaison de réinitialisation (RSTPDN) sur la broche 7 : au réveil, la balance l'éteint et le rallume une fois par cette liaison, sinon il ne démarre pas correctement. Avec un câble à 7 fils, la broche 8 manque et un tag ne peut pas réveiller la balance. La balance ne passe en veille profonde que si une durée est réglée sur la balance, sous Réglages → Affichage. Toucher l'écran la réveille toujours." },  // STR_W_NFC_WAKE_DETAIL
   { "Anleitung zum Umlöten, mit Foto", "How to rewire it, with a photo",
     "Comment déplacer le fil, avec une photo" },  // STR_W_NFC_WAKE_DOCS
-  { "Theme wählen",                    "Choose a theme",                 "Choisir un thème" },  // STR_W_THEME_OPEN
 
   // Sound
   { "Ton",                           "Sound",                          "Son" },  // STR_SOUND_TITLE
@@ -4849,8 +4848,8 @@ const char* const STRINGS[][3] = {
     "WiFi | Nom de l'appareil" },  // STR_W_SEC_CONN_SUB
   { "Tags | Waage | Listen", "Tags | Scale | Lists",
     "Tags | Balance | Listes" },  // STR_W_SEC_SCALE_SUB
-  { "Aufwachen | Anzeige | Theme", "Waking | Display | Theme",
-    "Réveil | Affichage | Thème" },  // STR_W_SEC_DISPLAY_SUB
+  { "Aufwachen | Anzeige", "Waking | Display",
+    "Réveil | Affichage" },  // STR_W_SEC_DISPLAY_SUB
   { "Zeitzone | NFC-Reset", "Time zone | NFC reset",
     "Fuseau horaire | Réinit. NFC" },  // STR_W_SEC_SYSTEM_SUB
   { "Aufwachen",                         "Waking",                           "Réveil" },  // STR_W_C_WAKE
@@ -4936,6 +4935,8 @@ const char* const STRINGS[][3] = {
   { "Einrichtung der Waage, Schritt %d von %d: Trag unten die Zugangsdaten ein und tippe danach an der Waage auf Weiter.",
     "Setting up the scale, step %d of %d: enter the credentials below, then tap Next on the scale.",
     "Configuration de la balance, étape %d sur %d : saisissez les identifiants ci-dessous, puis touchez Suivant sur la balance." },  // STR_W_SETUP_BANNER
+  { "Farben der Waage und dieser Weboberfläche", "Colours of the scale and this web interface",
+    "Couleurs de la balance et de cette interface web" },  // STR_W_SEC_THEME_SUB
 };
 
 StringID tagWriteResultString(uint8_t code) {
