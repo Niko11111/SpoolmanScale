@@ -42,6 +42,8 @@ enum TagLinkResult : uint8_t {
   TL_ON_FILAMENT, // Spoolman binds the tag to filament other_spool, not to a spool
   TL_WRITE_REFUSED, // the write could not be parked, another one is running
   TL_UNLINK_FAILED, // the unlink was sent, and the server still finds other_spool by the tag
+  TL_CFS_CHANGED, // CFS: the tag now asks another question than the one answered, nothing done
+  TL_CFS_REFUSED, // CFS: the tag on the reader cannot be written as CFS, nothing done
 };
 
 // What was asked for. The page words the outcome and the question by it.
@@ -81,7 +83,10 @@ bool tagLinkRequest(int spool_id, const char* uid, bool force = false);
 // the tag; another spool's tag is not written, the report says TL_HELD and the
 // page asks whether to move it. Otherwise the write is handed to
 // tagWriteRequest() as it always was. fmt is a TagFormat.
-bool tagLinkWriteRequest(int spool_id, const char* uid, uint8_t fmt);
+// Creality CFS goes the device's way round instead: the tag must still be one
+// the CFS write may take and still ask cfs_asked (a CfsAsk, the question the
+// page answered), then it is bound, then written (tagWriteRequestCfs()).
+bool tagLinkWriteRequest(int spool_id, const char* uid, uint8_t fmt, uint8_t cfs_asked = 0);
 
 // The page's answer to TL_HELD: take the tag off from_spool, then link it to
 // spool_id, or write and link it when write_fmt is a TagFormat (-1: link

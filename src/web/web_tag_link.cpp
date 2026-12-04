@@ -72,6 +72,8 @@ static String linkMessageBody() {
     case TL_MISMATCH: snprintf(buf, sizeof(buf), T(STR_W_TL_MISMATCH), r->spool_id,
                                r->tag_desc, r->spool_desc); break;
     case TL_CHANGED: copyT(buf, sizeof(buf), STR_W_TL_CHANGED); break;
+    case TL_CFS_CHANGED: copyT(buf, sizeof(buf), STR_W_CFS_CHANGED); break;
+    case TL_CFS_REFUSED: copyT(buf, sizeof(buf), STR_W_CFS_REFUSED); break;
     case TL_NO_TAG:  copyT(buf, sizeof(buf), STR_TW_ERR_NO_TAG); break;
     case TL_NETWORK: copyT(buf, sizeof(buf), STR_LINK_NO_CONNECTION); break;
     default:         copyT(buf, sizeof(buf), STR_W_TL_FAILED); break;
@@ -110,6 +112,7 @@ String tagLinkScript() {
   h += F(",unq:");   h += jsStr(T(STR_W_TL_UNLINK_ASK));
   h += F(",unq0:");  h += jsStr(T(STR_W_TL_UNLINK_ASK_ANY));
   h += F(",unbtn:"); h += jsStr(T(STR_W_TL_UNLINK_BTN));
+  h += F(",cfmv:");  h += jsStr(T(STR_W_CFS_MOVE_NOTE));
   h += F("};"
          // Asked once per answer the scale gives, like the mismatch question.
          "let tlAsked='';"
@@ -122,11 +125,13 @@ String tagLinkScript() {
          // a write. Yes sends the same request again as a move.
          "function tlHeld(d){if(!d.linkother||!d.linkspool)return;"
          "const k=[d.linkjob,d.linkspool,d.linkother,tgUid].join(',');if(tlAsked===k)return;tlAsked=k;"
-         "const u=tgUid,w=d.linkwrite?d.linkfmt:-1;"
-         "const q=(d.linkwrite?TL.mvqw:TL.mvq).replace('%d',d.linkother).replace('%d',d.linkspool);"
+         // A CFS write is not carried along: its question depends on the tag,
+         // so the tag is moved alone and the write asked again afterwards.
+         "const u=tgUid,cf=d.linkwrite&&d.linkfmt===4,w=d.linkwrite&&!cf?d.linkfmt:-1;"
+         "let q=(w>=0?TL.mvqw:TL.mvq).replace('%d',d.linkother).replace('%d',d.linkspool);if(cf)q+=' '+TL.cfmv;"
          "ask(q,TL.mvbtn,false,'ln').then(ok=>{if(!ok)return;"
          "fetch('/api/tag/move',{method:'POST',body:[d.linkspool,u,d.linkother,w,0].join(',')})"
-         ".then(r=>r.json()).then(x=>{if(!x.ok)stat('bad',M.lbusy,'');else tlWrote(d);})"
+         ".then(r=>r.json()).then(x=>{if(!x.ok)stat('bad',M.lbusy,'');else if(w>=0)tlWrote(d);})"
          ".catch(()=>{});after();});}"
          // The answer to a mismatch that was asked during a move goes back as
          // that move, with the mismatch accepted.

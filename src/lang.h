@@ -2241,6 +2241,13 @@ enum StringID {
   STR_NFCRST_NOREADER_TEXT,
   STR_W_NFCRST_BUSY,         // Web settings: the scale is busy, the check waits
   STR_W_LOG_LVL_OFF_NOTE,    // Web logs: what the scope still does with the log off
+  STR_W_TAG_KIND_CFS,        // Web tags: a MIFARE tag the scale can write as CFS
+  STR_W_CFS_OFF,             // Web tags: how to switch the CFS write on
+  STR_W_CFS_LINK_NOTE,       // Web tags: a CFS write always links
+  STR_W_CFS_CHANGED,         // Web tags: the tag asks another question now
+  STR_W_CFS_REFUSED,         // Web tags: the tag cannot be written as CFS
+  STR_W_CFS_MOVE_NOTE,       // Web tags: a CFS tag is moved, then written
+  STR_W_CFS_WEAK,            // Web tags: the CFS write found no blank tag
   STR_COUNT
 };
 

@@ -9,6 +9,7 @@
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
+#include "services/cfs_offer.h"
 #include "services/spool_cache.h"
 #include "services/spoolman_actions.h"
 #include "services/tag_field.h"
@@ -52,6 +53,7 @@ static uint8_t       s_job          = TLJ_LINK;
 static int           s_from         = 0;
 static bool          s_write        = false;
 static uint8_t       s_fmt          = 0;
+static uint8_t       s_cfs_asked    = 0;   // TLJ_WRITE as CFS: the question answered
 
 // The target's tag fields when it is not the spool on the scale. Static
 // because patchSpoolTag() takes pointers and the values have to outlive the
@@ -71,6 +73,7 @@ static bool park(uint8_t job, int spool_id, const char* uid) {
   s_from     = 0;
   s_write    = false;
   s_fmt      = 0;
+  s_cfs_asked = 0;
   snprintf(s_uid, sizeof(s_uid), "%s", uid);
   s_report = { TL_BUSY, spool_id, 0, "", "" };
   s_report.job = job;
@@ -97,10 +100,11 @@ bool tagLinkRequest(int spool_id, const char* uid, bool force) {
   return true;
 }
 
-bool tagLinkWriteRequest(int spool_id, const char* uid, uint8_t fmt) {
+bool tagLinkWriteRequest(int spool_id, const char* uid, uint8_t fmt, uint8_t cfs_asked) {
   if (writeRunning() || !park(TLJ_WRITE, spool_id, uid)) return false;
   s_write = true;
   s_fmt   = fmt;
+  s_cfs_asked = cfs_asked;
   reportExtras();
   logSDf("TagLink: write of tag %s for spool %d requested, holder check first",
          s_uid, spool_id);
@@ -293,6 +297,31 @@ static uint8_t runLink() {
   return finishBind(value);
 }
 
+// A CFS write from the page, the device's way round: bound first, written
+// second. Before the bind, the tag must still be one the CFS write may take
+// and still ask the question the page answered, so a spool never loses its
+// old tag to one the write then turns down. A spool that already holds the
+// tag is not bound again. The write's report carries the link from here on.
+static uint8_t cfsBindThenWrite(int holder, const char* value) {
+  if (strcmp(tagCachedUid(), s_uid) != 0) return TL_CHANGED;
+  if (!cfsWritableOnReader()) return TL_CFS_REFUSED;
+  char fmt[16];
+  cfsShownFormat(s_uid, tagCachedKindCode(), tagCachedInfo()->fmt, fmt, sizeof(fmt));
+  const uint8_t ask = cfsAskFor(s_spool_id, s_uid, fmt);
+  if (ask != s_cfs_asked) {
+    logSDf("TagLink: CFS tag %s asks %u now, %u was answered - not written", s_uid,
+           (unsigned)ask, (unsigned)s_cfs_asked);
+    return TL_CFS_CHANGED;
+  }
+  if (holder != s_spool_id) {
+    const uint8_t r = finishBind(value);
+    if (r != TL_OK) return r;
+  }
+  if (!tagWriteRequestCfs(s_spool_id, s_uid, cfsAskOverwrites(ask), true)) return TL_WRITE_REFUSED;
+  logSDf("TagLink: tag %s bound to spool %d, CFS write handed on", s_uid, s_spool_id);
+  return TL_NONE;
+}
+
 // A write that links never writes another spool's tag: asked first, because
 // the link after the write cannot take the tag back off the reader's data.
 static uint8_t runWrite() {
@@ -304,6 +333,7 @@ static uint8_t runWrite() {
   r = findHolder(value, &holder);
   if (r != TL_NONE) return r;
   if (holder > 0 && holder != s_spool_id) { s_report.other_spool = holder; return TL_HELD; }
+  if (s_fmt == TAG_FMT_CREALITY) return cfsBindThenWrite(holder, value);
   return handToWrite();
 }
 

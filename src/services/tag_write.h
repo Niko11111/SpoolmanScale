@@ -11,10 +11,10 @@ enum TagFormat : uint8_t {
   // differs from OpenSpool in one string and nothing else. It exists so a tag
   // can be labelled the way a FilaMan installation expects to find it.
   TAG_FMT_FILAMAN = 3,
-  // Creality CFS: the encrypted record on a blank 4 byte MIFARE Classic tag,
-  // keyed to its UID. Never a setting: offered after a blank MIFARE tag was
-  // linked while Creality tags are on, and only ever written to a tag that is
-  // still on the factory key.
+  // Creality CFS: the encrypted record on a 4 byte MIFARE Classic tag, keyed
+  // to its UID. Never a setting: offered after a blank MIFARE tag was linked
+  // while Creality tags are on, on the tag card and on the tag page. A tag
+  // that holds something is only written after a question about it.
   TAG_FMT_CREALITY = 4,
   // TigerTag: raw pages 4 to 0x27 of an NTAG with 144 bytes or more, read by
   // the TigerTag apps, scales and the printers that speak it.
@@ -102,8 +102,9 @@ bool tagFormatIsMifare(uint8_t fmt);
 bool tagCrealityCheck(int spool_id, const char* uid_str, bool* own, bool* differs,
                       bool* serial_only = nullptr);
 
-// Parks a request. The write itself runs in tagWriteTick(), because the NFC
-// bus belongs to the loop task and the HTTP handler is not on it.
+// Parks a request. The write itself runs in tagWriteTick(): the NFC bus
+// belongs to the main poll, and a handler that wrote from inside its request
+// would hold the loop for the whole write with the browser waiting on it.
 // link also writes the tag's UID onto the spool record, so presenting it
 // selects that spool.
 bool tagWriteRequest(int spool_id, TagFormat fmt, bool link);
@@ -123,6 +124,14 @@ bool tagWriteRequestErase(const char* uid_expected);
 // on exactly that tag (services/tag_pending.h). A MIFARE format is bound
 // through tagWriteMifareTarget() instead.
 bool tagWriteRequestFor(int spool_id, TagFormat fmt, const char* uid_expected);
+// The tag page's Creality CFS write: bound to the 4 byte tag uid (as the cache
+// spells it), with overwrite only when the page's question was answered for a
+// tag that holds something (cfs_offer_rules.h). linked: tag_link.cpp bound the
+// tag to the spool just before, which the report then says. No wait for a
+// tag that stops answering: nothing on the device would say what it waits for.
+bool tagWriteRequestCfs(int spool_id, const char* uid, bool overwrite, bool linked);
+// The tag page's erase of a CFS tag, bound to uid the same way.
+bool tagWriteRequestCfsErase(const char* uid);
 void tagWriteTick();
 
 // The same write without the detour through the parking slot: fetches the
@@ -208,7 +217,7 @@ const char* tagCachedKind();
 // What tagCachedKind() says, as a number, for the translated web page.
 enum TagKind : uint8_t {
   TAG_KIND_NONE   = 0,
-  TAG_KIND_MIFARE = 1,   // 4 byte UID, this firmware only reads those
+  TAG_KIND_MIFARE = 1,   // 4 byte UID; written only as Creality CFS (services/cfs_offer.h)
   TAG_KIND_NTAG   = 2,   // 7 byte UID, writable; tagCachedBytes() has the size
   TAG_KIND_VICINITY = 3, // 8 byte ISO 15693 UID (PN7160), read-only: OpenPrintTag
 };
