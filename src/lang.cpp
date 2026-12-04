@@ -4918,6 +4918,10 @@ const char* const STRINGS[][3] = {
   { "Das Format hier gilt nur für dieses Schreiben. Dauerhaft änderst du es unter",
     "The format here is for this write only. To change it for good, go to",
     "Le format choisi ici ne vaut que pour cette écriture. Pour le changer durablement :" },  // STR_W_TAG_FMT_ONCE
+  { "Creality-Material", "Creality material", "Matériau Creality" },  // STR_W_TAG_CODE_CR
+  { "Dieses Format speichert Marke und Material nur als Nummer aus seinem eigenen Katalog. Steht die Spule dort nicht drin, kommt ein allgemeiner Eintrag auf den Tag, etwa „Generic PETG“ oder keine Marke.",
+    "This format keeps brand and material only as a number from its own catalogue. A spool missing there goes onto the tag as a generic entry, such as \"Generic PETG\" or no brand.",
+    "Ce format ne conserve la marque et le matériau que sous forme de numéro de son propre catalogue. Une bobine absente de celui-ci est écrite comme une entrée générique, par exemple « Generic PETG » ou sans marque." },  // STR_W_TAG_CATALOG_NOTE
 };
 
 StringID tagWriteResultString(uint8_t code) {

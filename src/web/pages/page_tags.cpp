@@ -233,6 +233,8 @@ static String body() {
   h += F(",ro:");      h += jsStr(T(STR_TW_ERR_NOT_NTAG));
   h += F(",tray:");    h += jsStr(T(STR_W_TAG_TRAY));
   h += F(",ser:");     h += jsStr(T(STR_TV_SERIAL));
+  h += F(",crcode:");  h += jsStr(T(STR_W_TAG_CODE_CR));
+  h += F(",catn:");    h += jsStr(T(STR_W_TAG_CATALOG_NOTE));
   h += F(",prod:");    h += jsStr(T(STR_LBL_PRODUCTION_DATE));
   h += F(",onscale:"); h += jsStr(T(STR_W_TAG_ONSCALE));
   h += F(",nospool:"); h += jsStr(T(STR_W_TAG_NOSPOOL));
@@ -346,7 +348,7 @@ static String body() {
          "rows+=row(M.dia,i.dia?i.dia+' mm':undefined,o.dia?o.dia+' mm':undefined);"
          "rows+=row(M.len,i.len?i.len+' m':undefined,o.len?o.len+' m':undefined);"
          "rows+=row(M.dry,dryT(i),dryT(o));"
-         "rows+=row(M.code,i.code,o.code);"
+         "rows+=row(i.fmt==='Creality'?M.crcode:M.code,i.code,o.code);"
          "rows+=row(M.ser,i.serial,o.serial);"
          "rows+=row(M.col2,i.color2,o.color2);"
          "rows+=row(M.col3,i.color3,o.color3);"
@@ -402,7 +404,7 @@ static String body() {
          "rows+=row(M.dia,i.dia?i.dia+' mm':undefined,o.dia?o.dia+' mm':undefined);"
          "rows+=row(M.len,i.len?i.len+' m':undefined,o.len?o.len+' m':undefined);"
          "rows+=row(M.dry,dryT(i),dryT(o));"
-         "rows+=row(M.code,i.code,o.code);"
+         "rows+=row(i.fmt==='Creality'?M.crcode:M.code,i.code,o.code);"
          "rows+=row(M.ser,i.serial,o.serial);"
          "rows+=row(M.col2,i.color2,o.color2);"
          "rows+=row(M.col3,i.color3,o.color3);"
@@ -413,7 +415,10 @@ static String body() {
          "el.innerHTML=h"
          "+head(i.color,bm||M.spool,"
          "esc(i.fmt)+(i.color?' - '+esc(i.color):''))"
-         "+'<table>'+rows+'</table>';}"
+         "+'<table>'+rows+'</table>'"
+         // A spool missing from the format's catalogue is written as a generic
+         // entry, which reads like a wrong write unless the page says so.
+         "+((i.fmt==='Creality'||i.fmt==='TigerTag')?'<div class=\"hint\" style=\"margin-top:10px\">'+esc(M.catn)+'</div>':'');}"
          "function tgDraw(){"
          "renderCurTag(document.getElementById('tg-cur'));"
          "renderMatchedSpool(document.getElementById('tg-matched'));"

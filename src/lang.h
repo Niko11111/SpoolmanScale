@@ -2249,6 +2249,8 @@ enum StringID {
   STR_W_CFS_MOVE_NOTE,       // Web tags: a CFS tag is moved, then written
   STR_W_CFS_WEAK,            // Web tags: the CFS write found no blank tag
   STR_W_TAG_FMT_ONCE,        // Web tags: the format list is for this write only, link follows
+  STR_W_TAG_CODE_CR,         // Web tags: caption of Creality's material number on a CFS tag
+  STR_W_TAG_CATALOG_NOTE,    // Web tags: CFS and TigerTag keep brand and material as catalogue numbers
   STR_COUNT
 };
 
