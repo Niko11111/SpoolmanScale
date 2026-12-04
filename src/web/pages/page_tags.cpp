@@ -92,7 +92,16 @@ static String body() {
   // maintenance.
   h += F("<select id='tg-fmt' style='flex:0 0 auto'>");
   tagFormatOptions(h, g_tagwrite_fmt);
-  h += F("</select></div></div>"
+  h += F("</select></div>");
+  // The way to the lasting setting, in the names the settings page shows.
+  h += F("<p class='hint' style='margin:6px 0 0'>");
+  h += T(STR_W_TAG_FMT_ONCE);
+  h += F(" <a href='/config#scale'>");
+  h += htmlEsc(T(STR_W_NAV_SETTINGS)); h += F(" &gt; ");
+  h += htmlEsc(T(STR_TILE_SCALE));     h += F(" &gt; ");
+  h += htmlEsc(T(STR_TW_OPT_ASK));     h += F(" &gt; ");
+  h += htmlEsc(T(STR_TW_OPT_FMT));
+  h += F("</a>.</p></div>"
          "<label class='check' style='margin-top:14px'><span class='switch'>"
          "<input id='tg-link' type='checkbox' checked><i></i></span>");
   h += T(STR_W_TAG_LINK);

@@ -4915,6 +4915,9 @@ const char* const STRINGS[][3] = {
   { "Der Tag ließ sich nicht öffnen: Er ist nicht leer, oder er lag zu schwach auf. Spule ruhig auflegen und noch einmal versuchen.",
     "The tag would not open: it is not blank, or it lay too weakly on the reader. Put the spool down steadily and try again.",
     "Le tag ne s'est pas ouvert : il n'est pas vierge, ou il était mal posé sur le lecteur. Posez la bobine bien à plat et réessayez." },  // STR_W_CFS_WEAK
+  { "Das Format hier gilt nur für dieses Schreiben. Dauerhaft änderst du es unter",
+    "The format here is for this write only. To change it for good, go to",
+    "Le format choisi ici ne vaut que pour cette écriture. Pour le changer durablement :" },  // STR_W_TAG_FMT_ONCE
 };
 
 StringID tagWriteResultString(uint8_t code) {
