@@ -692,9 +692,11 @@ void fetchAndFillLocationList() {
   // Hint that empty locations are hidden. Only true for Spoolman, which
   // derives its location list from the spools themselves, so a location
   // without spools does not exist there. FilaMan keeps locations as their
-  // own objects and returns them all, empty or not, and so does Spooly behind
-  // its Spoolman API (04.12.2026: an empty sixth location was listed).
-  if (backendIsFilaMan() || backendProfileId() == BP_SPOOLY) return;
+  // own objects and returns them all, empty or not. So do BamBuddy, from its
+  // own table also with Spoolman behind it (list_locations filters nothing),
+  // and Spooly behind its Spoolman API (04.12.2026: an empty sixth location
+  // was listed).
+  if (backendIsFilaMan() || backendIsBamBuddy() || backendProfileId() == BP_SPOOLY) return;
 
   lv_obj_t *hint_row = lv_obj_create(loc_list_obj);
   lv_obj_set_size(hint_row, 360, 40);
