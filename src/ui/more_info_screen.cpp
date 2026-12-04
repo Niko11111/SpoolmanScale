@@ -19,6 +19,7 @@
 #include "services/tag_uid.h"
 #include "services/user_options.h"
 #include "services/backend.h"
+#include "services/backend_profiles.h"
 #include "services/breadcrumb.h"
 #include "services/http_progress.h"
 #include "services/backend_api.h"
@@ -397,6 +398,16 @@ void showLocationPicker() {
     return;
   }
 
+  // Opened from More Info, the picker used to stand on top of it, and More
+  // Info holds some 9.6 kB of internal RAM. With an https backend that left
+  // the heap at the LVGL reserve and the list got no row at all (Spooly,
+  // 04.12.2026: heap 65544, cut at 0 of 5). Both ways out of the picker build
+  // More Info afresh, so it goes now, in the same loop pass as the picker.
+  if (!g_loc_picker_from_popup && scr_more_info) {
+    lv_obj_del(scr_more_info);
+    scr_more_info = nullptr;
+  }
+
   // Backdrop
   scr_location_picker = lv_obj_create(lv_scr_act());
   lv_obj_set_size(scr_location_picker, 480, 320);
@@ -610,6 +621,7 @@ void fetchAndFillLocationList() {
   // Location rows - API gibt Array von Strings zurück
   int loc_shown = 0;
   bool loc_limit_hit = false;
+  bool loc_rows_in_psram = false;
   for (JsonVariant v : locs) {
     if (loc_shown >= location_list_limit) { loc_limit_hit = true; break; }
     // The whole name: it is what the tap below writes back, and a cut one
@@ -619,10 +631,14 @@ void fetchAndFillLocationList() {
     char* loc_name = s_loc_names[loc_shown];
     snprintf(loc_name, LOCATION_NAME_MAX, "%s", v.as<const char*>() ? v.as<const char*>() : "-");
 
-    // Same reserve as the spool lists, same reason - see lvPoolHasRoomForRow().
-    if (!lvPoolHasRoomForRow()) {
-      logSDf("LOC: LVGL pool low, list cut at %d rows", loc_shown);
-      break;
+    // No cut at lvPoolHasRoomForRow() here, unlike the spool lists: a missing
+    // location cannot be chosen at all, while a row in PSRAM only scrolls with
+    // a stutter (Spooly, 04.12.2026: 12 of 13 shown). The allocator moves the
+    // rows to PSRAM by itself and keeps the internal reserve; the list limit
+    // above bounds how many there can be.
+    if (!loc_rows_in_psram && !lvPoolHasRoomForRow()) {
+      loc_rows_in_psram = true;
+      logSDf("LOC: internal pool at its reserve, rows from %d on go to PSRAM", loc_shown);
     }
     lv_obj_t *row = listRowCreate(list, LR_FRAME_LOCATION, 370, 44);
     if (!row) { logSDf("LOC: no room for a row, list cut at %d", loc_shown); break; }
@@ -674,8 +690,9 @@ void fetchAndFillLocationList() {
   // Hint that empty locations are hidden. Only true for Spoolman, which
   // derives its location list from the spools themselves, so a location
   // without spools does not exist there. FilaMan keeps locations as their
-  // own objects and returns them all, empty or not.
-  if (backendIsFilaMan()) return;
+  // own objects and returns them all, empty or not, and so does Spooly behind
+  // its Spoolman API (04.12.2026: an empty sixth location was listed).
+  if (backendIsFilaMan() || backendProfileId() == BP_SPOOLY) return;
 
   lv_obj_t *hint_row = lv_obj_create(loc_list_obj);
   lv_obj_set_size(hint_row, 360, 40);
