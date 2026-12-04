@@ -5,10 +5,9 @@
 #include <lvgl.h>
 #include <cstring>
 
-#include "creality/creality_tag.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
-#include "services/mifare_data_rules.h"
+#include "services/cfs_offer.h"
 #include "services/mifare_write.h"
 #include "services/tag_pending.h"
 #include "services/tag_tiger.h"
@@ -56,7 +55,7 @@ static char     s_cfs_asked_uid[24] = "";
 // 0 = blank tag, 1 = own tag to update, 2 = original tag to overwrite,
 // 3 = spool id onto an original tag, CFS_VARIANT_HELD = factory key with data.
 static uint8_t  s_cfs_variant = 0;
-#define CFS_VARIANT_HELD  4
+#define CFS_VARIANT_HELD  CFS_ASK_HELD
 // What that card holds, said in the question: "an unfinished CFS record (PLA,
 // #1144BB)", "the text \"ACCESS 0815\"".
 static char     s_held_desc[96] = "";
@@ -148,10 +147,7 @@ bool isTagWritePopupOpen() { return scr_tag_write != nullptr; }
 
 // A CFS record on the tag on the reader: emptied like an NTAG's record, its
 // key left as it is (mifareErase()).
-static bool cfsRecordOnReader() {
-  return g_creality_tags && tagCachedKindCode() == TAG_KIND_MIFARE &&
-         !strcmp(tagCachedInfo()->fmt, "Creality");
-}
+static bool cfsRecordOnReader() { return cfsErasableOnReader(); }
 
 // What an erase may touch: an NTAG with a record of ours, or a CFS record.
 // Never a maker's TigerTag, whose signature an erase would destroy.
@@ -338,43 +334,23 @@ void showTagWriteAskPopup(int spool_id) {
 }
 
 // Says what a card that opens with the factory key already holds, from what
-// the probe read (mifareFactoryHeld()). False when the probe found it blank,
-// or never saw it: then it is offered as a blank tag.
+// the probe read. False when the probe found it blank, or never saw it: then
+// it is offered as a blank tag. The tag page asks the same (services/cfs_offer).
 static bool describeHeldData(const char* uid_str, char* out, size_t out_len) {
-  unsigned b[4];
-  if (!uid_str || sscanf(uid_str, "%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3]) != 4) return false;
-  const uint8_t uid[4] = {(uint8_t)b[0], (uint8_t)b[1], (uint8_t)b[2], (uint8_t)b[3]};
-  uint8_t held[MIFARE_DATA_BLOCKS_MAX][MIFARE_BLOCK_BYTES];
-  if (!mifareFactoryHeld(uid, held)) return false;
-  // A CFS write cut short before its trailer leaves the encrypted record under
-  // the factory key: the commonest way to end up here.
-  CrealityTag t;
-  if (crealityDecode(held, &t)) {
-    char what[40];
-    if (t.has_color)
-      snprintf(what, sizeof(what), "%s, #%02X%02X%02X",
-               t.material && t.material[0] ? t.material : "?", t.r, t.g, t.b);
-    else
-      snprintf(what, sizeof(what), "%s", t.material && t.material[0] ? t.material : "?");
-    snprintf(out, out_len, T(STR_TW_CFS_DATA_CFS), what);
-    return true;
-  }
-  char text[24];
-  if (mifareDataText(&held[0][0], sizeof(held), text, sizeof(text)))
-    snprintf(out, out_len, T(STR_TW_CFS_DATA_TEXT), text);
-  else
-    copyT(out, out_len, STR_TW_CFS_DATA_UNKNOWN);
-  return true;
+  return cfsHeldText(uid_str, out, out_len);
 }
 
 void showTagWriteAskPopupFmt(int spool_id, uint8_t fmt, uint8_t variant) {
   if (scr_tag_write || spool_id <= 0) return;
   // Offered as blank, but the probe found data under the factory key: the
   // write would refuse it, so the question says what is there and asks.
-  if (fmt == TAG_FMT_CREALITY && variant == 0 &&
-      describeHeldData(g_tag.uid_str, s_held_desc, sizeof(s_held_desc))) {
-    variant = CFS_VARIANT_HELD;
-    logSDf("TagWrite: %s opens with the factory key and holds %s", g_tag.uid_str, s_held_desc);
+  // Also when the caller already named HELD (the tag card decides through
+  // services/cfs_offer): the description is filled here either way, and a
+  // HELD whose data is gone by now is a blank tag again.
+  if (fmt == TAG_FMT_CREALITY && (variant == 0 || variant == CFS_VARIANT_HELD)) {
+    const bool held = describeHeldData(g_tag.uid_str, s_held_desc, sizeof(s_held_desc));
+    variant = held ? CFS_VARIANT_HELD : 0;
+    if (held) logSDf("TagWrite: %s opens with the factory key and holds %s", g_tag.uid_str, s_held_desc);
   }
   s_spool_id  = spool_id;
   s_mode      = ASK_WRITE;
@@ -516,6 +492,15 @@ int tagWriteAskSpool() {
 
 bool tagWriteAskIsRewrite() { return s_mode == ASK_REWRITE; }
 
+int tagWriteAskCfsVariant() {
+  // Only the write question has the CFS wording; an unfinished write asks
+  // about finishing, which the page's generic card says.
+  if (!tagWriteAskSpool() || s_mode != ASK_WRITE || s_write_fmt != TAG_FMT_CREALITY) return -1;
+  return s_cfs_variant;
+}
+
+const char* tagWriteAskHeldText() { return s_held_desc; }
+
 void tagWriteAskAnswer(bool yes) {
   if (!tagWriteAskSpool()) return;
   logSDf("TagWritePopup: answered from the browser, %s", yes ? "yes" : "no");
@@ -525,11 +510,15 @@ void tagWriteAskAnswer(bool yes) {
 
 // The agreed write as a request. Finishing a cut write goes to that tag and no
 // other: the question may have stood while the spools were swapped.
+// The CFS target is armed only once the request is parked. Armed before a
+// request the writer turned down, it stayed standing and the next MIFARE job,
+// whoever parked it, ran with this question's tag, wait notice and overwrite.
 static bool requestWrite() {
-  armCfsTarget();
-  if (s_mode == ASK_UNFINISHED)
-    return tagWriteRequestFor(s_spool_id, (TagFormat)s_write_fmt, s_unf_uid);
-  return tagWriteRequest(s_spool_id, (TagFormat)s_write_fmt, false);
+  const bool queued = (s_mode == ASK_UNFINISHED)
+    ? tagWriteRequestFor(s_spool_id, (TagFormat)s_write_fmt, s_unf_uid)
+    : tagWriteRequest(s_spool_id, (TagFormat)s_write_fmt, false);
+  if (queued) armCfsTarget();
+  return queued;
 }
 
 // Hands the agreed write or erase to the writer and puts up the busy card.
@@ -541,11 +530,12 @@ static void queueTagJob() {
   // OpenSpool with no way to say otherwise, which left an ACE user no path at
   // all from the device.
   // A 4 byte UID is a MIFARE tag: its erase waits for the tag like a CFS write.
+  // Armed after it is parked, for the reason requestWrite() gives.
   const bool mifare_erase = (s_mode == ASK_ERASE) && strlen(s_erase_uid) == TAG_UID_STR_LEN_MIFARE;
-  if (mifare_erase) tagWriteMifareTarget(s_erase_uid, cfsWaitNotice, true);
   const bool queued = (s_mode == ASK_ERASE)
                         ? tagWriteRequestErase(s_erase_uid)
                         : requestWrite();
+  if (queued && mifare_erase) tagWriteMifareTarget(s_erase_uid, cfsWaitNotice, true);
   if (queued) {
     s_watching = true;
     // From here to the result the loop is busy with the tag and the screen

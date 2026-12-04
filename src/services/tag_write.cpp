@@ -39,6 +39,13 @@ static int       pending_id = 0;
 static TagFormat pending_fmt = TAG_FMT_ACE;
 static bool      pending_link = false;
 static char      pending_uid[26] = "";   // the job's tag, "" for whichever lies there
+// A CFS write or erase the tag page parked (tagWriteRequestCfs()): it brings
+// its own tag and answer, and the tick binds the write to them. Kept apart
+// from pending_uid, which the device's popup sets for a MIFARE write too,
+// after arming its own target with a wait notice that must stay in force.
+static bool      pending_web_cfs = false;
+static bool      pending_overwrite = false;
+static bool      pending_linked = false;   // bound to the spool just before
 static char      state[12] = "idle";
 static char      message[96] = "";
 static uint8_t   result = TW_NONE;
@@ -125,6 +132,7 @@ bool tagWriteRequest(int spool_id, TagFormat fmt, bool link) {
   pending_fmt  = fmt;
   pending_link = link;
   pending_uid[0] = 0;
+  pending_web_cfs = pending_overwrite = pending_linked = false;
   pending     = true;
   jobStart(spool_id, fmt);
   if (fmt == TAG_FMT_ERASE)
@@ -137,6 +145,23 @@ bool tagWriteRequest(int spool_id, TagFormat fmt, bool link) {
 bool tagWriteRequestErase(const char* uid_expected) {
   if (!tagWriteRequest(0, TAG_FMT_ERASE, false)) return false;
   snprintf(pending_uid, sizeof(pending_uid), "%s", uid_expected ? uid_expected : "");
+  return true;
+}
+
+bool tagWriteRequestCfs(int spool_id, const char* uid, bool overwrite, bool linked) {
+  if (!uid || strlen(uid) != TAG_UID_STR_LEN_MIFARE) return false;
+  if (!tagWriteRequest(spool_id, TAG_FMT_CREALITY, false)) return false;
+  snprintf(pending_uid, sizeof(pending_uid), "%s", uid);
+  pending_web_cfs   = true;
+  pending_overwrite = overwrite;
+  pending_linked    = linked;
+  return true;
+}
+
+bool tagWriteRequestCfsErase(const char* uid) {
+  if (!uid || strlen(uid) != TAG_UID_STR_LEN_MIFARE) return false;
+  if (!tagWriteRequestErase(uid)) return false;
+  pending_web_cfs = true;
   return true;
 }
 
@@ -503,6 +528,14 @@ static bool mifareResultReported(MifareWriteResult r, uint8_t fmt) {
   }
 }
 
+// The target armed for this job, given up when the job ends before the write:
+// left standing, it would bind the next MIFARE job to this job's tag and answer.
+static void dropMifareTarget() {
+  s_mf_has_expect = false;
+  s_mf_wait = nullptr;
+  s_mf_overwrite = false;
+}
+
 static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_len) {
   name[0] = 0;
   const MifareFormat* mf = mifareFormatFor(fmt);
@@ -512,6 +545,7 @@ static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_le
     char m[96];
     snprintf(m, sizeof(m), "Spool %d not found on %s (HTTP %d)",
              spool_id, backendName(), code);
+    dropMifareTarget();
     finish("error", m, TW_ERR_BACKEND);
     return false;
   }
@@ -519,6 +553,7 @@ static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_le
   MifareWriteJob job;
   char text[MIFARE_RECORD_TEXT_BYTES];
   if (!mf || !mf->build(sp, spool_id, &job, text, sizeof(text))) {
+    dropMifareTarget();
     finish("error", "Could not build a record for this spool", TW_ERR_WRITE);
     return false;
   }
@@ -529,9 +564,7 @@ static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_le
                                           s_mf_wait, s_mf_overwrite);
   if (r == MIFARE_WRITE_OK) tagPendingDone(uid, 4);
   tagPendingDisarm();
-  s_mf_has_expect = false;
-  s_mf_wait = nullptr;
-  s_mf_overwrite = false;
+  dropMifareTarget();
   tagCacheMarkDirty();
   if (!mifareResultReported(r, fmt)) return false;
   mf->written(uid, text);
@@ -575,7 +608,9 @@ static void eraseMifareTag() {
   MifareWriteResult r = MIFARE_WRITE_FAILED;
   if (mf && mf->erase_job) {
     mf->erase_job(&job);
-    tagWriteMifareTarget(pending_uid, s_mf_wait, true);   // this tag and no other
+    // This tag and no other. The page's erase waits for no tag: nothing on
+    // the device says what it waits for.
+    tagWriteMifareTarget(pending_uid, pending_web_cfs ? nullptr : s_mf_wait, true);
     r = mifareErase(job, uid, s_mf_has_expect ? s_mf_expect : nullptr, s_mf_wait);
   }
   s_mf_has_expect = false;
@@ -613,11 +648,21 @@ void tagWriteTick() {
 
   if (mifareFormatFor(pending_fmt)) {
     // Follows a link that already happened, so there is nothing to link here.
+    // The page's job is armed here, for its tag and with its answer, and its
+    // link (made by tag_link.cpp just before) goes into the report, so the
+    // page says it whether the write then works or not.
+    if (pending_web_cfs) {
+      tagWriteMifareTarget(pending_uid, nullptr, pending_overwrite);
+      if (pending_linked) report.link = TAG_LINK_OK;
+    }
     char cname[48];
     if (writeMifareJob(pending_id, pending_fmt, cname, sizeof(cname))) {
       snprintf(report.name, sizeof(report.name), "%s", cname);
       char m[128];
       snprintf(m, sizeof(m), "Wrote spool %d (%s) as %s", pending_id, cname, tagFormatLabel(pending_fmt));
+      // The page's bind came first; the scale shows the spool, and offers a
+      // second tag, once the tag carries it, as after an NTAG write.
+      if (pending_web_cfs && pending_linked) linked_spool = pending_id;
       finish("ok", m, TW_OK);
     }
     return;

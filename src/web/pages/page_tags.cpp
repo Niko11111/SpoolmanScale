@@ -27,6 +27,7 @@
 #include "web/web_bambu_catalog.h"
 #include "web/web_jobs.h"
 #include "web/web_shell.h"
+#include "web/web_tag_cfs.h"
 #include "web/web_tag_link.h"
 #include "web/pages/page_tags_opts.h"
 #include "ui/second_tag_popup.h"
@@ -91,7 +92,16 @@ static String body() {
   // maintenance.
   h += F("<select id='tg-fmt' style='flex:0 0 auto'>");
   tagFormatOptions(h, g_tagwrite_fmt);
-  h += F("</select></div></div>"
+  h += F("</select></div>");
+  // The way to the lasting setting, in the names the settings page shows.
+  h += F("<p class='hint' style='margin:6px 0 0'>");
+  h += T(STR_W_TAG_FMT_ONCE);
+  h += F(" <a href='/config#scale'>");
+  h += htmlEsc(T(STR_W_NAV_SETTINGS)); h += F(" &gt; ");
+  h += htmlEsc(T(STR_TILE_SCALE));     h += F(" &gt; ");
+  h += htmlEsc(T(STR_TW_OPT_ASK));     h += F(" &gt; ");
+  h += htmlEsc(T(STR_TW_OPT_FMT));
+  h += F("</a>.</p></div>"
          "<label class='check' style='margin-top:14px'><span class='switch'>"
          "<input id='tg-link' type='checkbox' checked><i></i></span>");
   h += T(STR_W_TAG_LINK);
@@ -185,6 +195,7 @@ static String body() {
          "@keyframes tgind{0%{left:-35%}100%{left:100%}}</style>");
 
   h += tagLinkScript();
+  h += tagCfsScript();
   h += F("<script>const M={cur:");
   h += jsStr(T(STR_W_TAG_ONTAG));
   h += F(",will:");    h += jsStr(T(STR_W_TAG_WILLBE));
@@ -221,6 +232,9 @@ static String body() {
   h += F(",norec:");   h += jsStr(T(STR_W_TAG_NOREC));
   h += F(",ro:");      h += jsStr(T(STR_TW_ERR_NOT_NTAG));
   h += F(",tray:");    h += jsStr(T(STR_W_TAG_TRAY));
+  h += F(",ser:");     h += jsStr(T(STR_TV_SERIAL));
+  h += F(",crcode:");  h += jsStr(T(STR_W_TAG_CODE_CR));
+  h += F(",catn:");    h += jsStr(T(STR_W_TAG_CATALOG_NOTE));
   h += F(",prod:");    h += jsStr(T(STR_LBL_PRODUCTION_DATE));
   h += F(",onscale:"); h += jsStr(T(STR_W_TAG_ONSCALE));
   h += F(",nospool:"); h += jsStr(T(STR_W_TAG_NOSPOOL));
@@ -334,7 +348,8 @@ static String body() {
          "rows+=row(M.dia,i.dia?i.dia+' mm':undefined,o.dia?o.dia+' mm':undefined);"
          "rows+=row(M.len,i.len?i.len+' m':undefined,o.len?o.len+' m':undefined);"
          "rows+=row(M.dry,dryT(i),dryT(o));"
-         "rows+=row(M.code,i.code,o.code);"
+         "rows+=row(i.fmt==='Creality'?M.crcode:M.code,i.code,o.code);"
+         "rows+=row(M.ser,i.serial,o.serial);"
          "rows+=row(M.col2,i.color2,o.color2);"
          "rows+=row(M.col3,i.color3,o.color3);"
          "rows+=row(M.msg,i.msg,o.msg);"
@@ -389,7 +404,8 @@ static String body() {
          "rows+=row(M.dia,i.dia?i.dia+' mm':undefined,o.dia?o.dia+' mm':undefined);"
          "rows+=row(M.len,i.len?i.len+' m':undefined,o.len?o.len+' m':undefined);"
          "rows+=row(M.dry,dryT(i),dryT(o));"
-         "rows+=row(M.code,i.code,o.code);"
+         "rows+=row(i.fmt==='Creality'?M.crcode:M.code,i.code,o.code);"
+         "rows+=row(M.ser,i.serial,o.serial);"
          "rows+=row(M.col2,i.color2,o.color2);"
          "rows+=row(M.col3,i.color3,o.color3);"
          "rows+=row(M.msg,i.msg,o.msg);"
@@ -399,12 +415,15 @@ static String body() {
          "el.innerHTML=h"
          "+head(i.color,bm||M.spool,"
          "esc(i.fmt)+(i.color?' - '+esc(i.color):''))"
-         "+'<table>'+rows+'</table>';}"
+         "+'<table>'+rows+'</table>'"
+         // A spool missing from the format's catalogue is written as a generic
+         // entry, which reads like a wrong write unless the page says so.
+         "+((i.fmt==='Creality'||i.fmt==='TigerTag')?'<div class=\"hint\" style=\"margin-top:10px\">'+esc(M.catn)+'</div>':'');}"
          "function tgDraw(){"
          "renderCurTag(document.getElementById('tg-cur'));"
          "renderMatchedSpool(document.getElementById('tg-matched'));"
          "renderNewPreview(document.getElementById('tg-new'));}"
-         "function tgSync(){tgDraw();tlSync();const b=document.getElementById('tg-btn');if(!b)return;"
+         "function tgSync(){tgDraw();tlSync();cfsLink();const b=document.getElementById('tg-btn');if(!b)return;"
          // Said before the write, not after it. The capacity check inside the
          // firmware refuses the same tag, but only once the user has already
          // pressed the button and put the tag on the reader.
@@ -415,33 +434,42 @@ static String body() {
          "const er=document.getElementById('tg-erase');"
          // The kind alone decides. An NTAG that reports no size is still
          // writable, and the write itself says so if it does not fit.
-         "const ro=tgKindCode===1||tgKindCode===3;"
+         // A MIFARE tag is written only as Creality CFS, and only when the
+         // scale says this one can take it (services/cfs_offer).
+         "const cf=tgKindCode===1&&!!tgCfs.ok,ro=tgKindCode===3||(tgKindCode===1&&!cf);"
          // Any tag can be linked, a read-only one included; it needs a spool.
          "const lk=document.getElementById('tg-lnk');"
          "if(lk)lk.disabled=!tgUid||!parseInt(document.getElementById('tg-id').value);"
-         "if(n)n.textContent=ro?M.rolink:!tgNew?M.pickf:small"
+         "if(n)n.textContent=ro?(tgKindCode===1&&tgCfs.off?CF.off:M.rolink):!tgNew?M.pickf:small"
          "?M.toosmall.replace('%s',fn).replace('%u',tgNeed).replace('%u',tgBytes)"
          // tgLinked is already "a different tag than the one on the reader" - the
          // comparison used to happen here and compared "047F3ABBD12A81" against
          // "04:7F:3A:BB:D1:2A:81", so the warning appeared for the very tag the
          // user was holding.
-         ":(tgLinked?M.relink.replace('%s',tgLinked):'');"
+         ":(tgLinked?M.relink.replace('%s',tgLinked):(cfsOn()?CF.link:''));"
          "b.classList.toggle('busy',tgState==='pending');"
          "if(tgState==='pending'){b.disabled=true;b.textContent=M.busybtn;if(er)er.disabled=true;return;}"
          "if(ro){b.disabled=true;b.textContent=M.write;if(er)er.disabled=true;return;}"
-         "if(er)er.disabled=!tgUid||tgCur=='blank';"
+         "if(er)er.disabled=tgKindCode===1?!tgCfs.rec:(!tgUid||tgCur=='blank');"
          "if(!tgNew){b.disabled=true;b.textContent=M.write;return;}"
          "if(small){b.disabled=true;b.textContent=M.write;return;}"
+         // CFS: the preview's question names the button. Another format on a
+         // MIFARE tag is never written.
+         "if(tgKindCode===1){const p=cfsOn()?tgCfsPrev:null;b.disabled=!p;b.textContent=p&&p.v>0?M.over:M.write;return;}"
          "if(tgCur===tgNew){b.disabled=true;b.textContent=M.match;}"
          "else{b.disabled=false;b.textContent=tgCur&&tgCur!='blank'?M.over:M.write;}}"
          "function loadPreview(){const v=parseInt(document.getElementById('tg-id').value);"
          "const f=document.getElementById('tg-fmt').value;"
-         "if(!v){document.getElementById('tg-pick').value='';tgNew='';tgNewI=null;tgSync();return;}"
+         "if(!v){document.getElementById('tg-pick').value='';tgNew='';tgNewI=null;tgCfsPrev=null;tgSync();return;}"
          "fetch('/api/tag/preview?id='+v+'&fmt='+f).then(r=>r.json()).then(d=>{"
+         // An answer overtaken by the next keystroke is dropped: it would
+         // stand for another spool than the one in the field.
+         "if(d.id!==undefined&&d.id!==parseInt(document.getElementById('tg-id').value))return;"
+         "cfsPreview(d,v);"
          "tgNew=d.ok?d.preview:'';tgLinked=d.ok?(d.linked||''):'';"
          "tgNeed=d.ok?(d.need||0):0;"
          "tgNewI=d.ok?d.info:null;tgSync();})"
-         ".catch(()=>{tgNew='';tgNewI=null;tgNeed=0;tgSync();});}"
+         ".catch(()=>{tgNew='';tgNewI=null;tgNeed=0;tgCfsPrev=null;tgSync();});}"
          "function setOpt(p,t){p.innerHTML='';const o=document.createElement('option');"
          "o.value='';o.textContent=t;p.appendChild(o);}"
          // Back to "pick a spool" empties the number too, or the preview of
@@ -465,6 +493,8 @@ static String body() {
          "d.uid?(M.onread+' '+d.uid+' ('+d.kind+')'):M.notag;"
          "tgUid=d.uid||'';tgCurI=d.uid?d.info:null;tgBytes=d.bytes||0;tgKindCode=d.kindcode||0;"
          "tgBackend=d.backend||'';tgCur=d.content||'';tgRaw=d.raw||'';tgMatched=d.matched;tgAdds=!!d.linkadds;tgMaker=!!d.maker;"
+         // A MIFARE tag known to be empty is blank here, as on the device.
+         "if(d.cfs&&d.cfs.blank&&tgCurI)tgCurI.fmt='blank';cfsPoll(d.cfs);"
          "tgState=d.state||'idle';tgSync();tlNoWrite(d);"
          // A running write first. Then the link's answer: one stands only
          // after the last write, which the scale clears it for, while the
@@ -502,7 +532,8 @@ static String body() {
          // An outcome from before the last write on this page is not shown:
          // it would stand where the offer for the new spool belongs.
          "const t=d.t2||{},a=d.ask||{},fresh=t.age<60000&&(!tgWroteAt||t.age<Date.now()-tgWroteAt);let h='';"
-         "if(a.spool){const i=tgCurI,full=i&&i.fmt&&i.fmt!=='blank';"
+         "const c=d.cfs||{};if(a.spool&&c.ask>=0)h=cfsAskCard(c);"
+         "else if(a.spool){const i=tgCurI,full=i&&i.fmt&&i.fmt!=='blank';"
          "h='<div class=\"t2'+(full?' warn':'')+'\"><h3>'+(full?M.askot:M.askw.replace('%d',a.spool))+'</h3>'"
          "+(full?head(i.color,[i.brand,i.material].filter(Boolean).map(esc).join(' '),esc(i.fmt)+(i.color?' - '+esc(i.color):''))"
          "+'<p>'+M.asko.replace('%d',a.spool)+'</p>':'')"
@@ -529,11 +560,13 @@ static String body() {
          "if(t.st==1&&!tgT2Tick)tgT2Tick=setTimeout(()=>{tgT2Tick=0;tgPoll();},1000);"
          "if(el.innerHTML!==h)el.innerHTML=h;}"
          "function after(){setTimeout(tgPoll,700);setTimeout(tgPoll,1500);setTimeout(tgPoll,4000);}"
-         "function eraseTag(){ask(tgMaker?M.maker:M.eraseq,M.erase,true,'rm').then(ok=>{if(!ok)return;"
+         "function eraseTag(){if(tgKindCode===1){cfsErase();return;}"
+         "ask(tgMaker?M.maker:M.eraseq,M.erase,true,'rm').then(ok=>{if(!ok)return;"
          "fetch('/api/tag/write',{method:'POST',body:'0,2,0'})"
          ".then(r=>r.json()).then(d=>{if(d.ok)stat('busy',M.queued,M.keep,true);else stat('bad',M.twref,'');})"
          ".catch(()=>{});after();});}"
-         "async function writeTag(){tlAsked='';const v=parseInt(document.getElementById('tg-id').value);"
+         "async function writeTag(){if(cfsOn()){cfsWrite();return;}"
+         "tlAsked='';const v=parseInt(document.getElementById('tg-id').value);"
          "if(!v){stat('bad',M.pickf,'');return;}"
          // Same question as the device: a maker's signature cannot be put back.
          "if(tgMaker&&!await ask(M.maker,M.over,true,'wr'))return;"
@@ -578,6 +611,7 @@ static TagFormat fmtFromInt(int f) {
     case 0:  return TAG_FMT_ACE;
     case 2:  return TAG_FMT_ERASE;
     case 3:  return TAG_FMT_FILAMAN;
+    case 4:  return TAG_FMT_CREALITY;
     case 5:  return TAG_FMT_TIGERTAG;
     default: return TAG_FMT_OPENSPOOL;
   }
@@ -609,7 +643,10 @@ static String tagWriteMessageLocal() {
              tagFormatLabel(r->fmt));
     out = buf;
   } else {
-    out = T(tagWriteResultString(r->code));
+    // A CFS write from the page waits for no tag: a weak placement ends as
+    // "not blank" too, and the page says both.
+    const bool cfs_closed = r->code == TW_ERR_NOT_BLANK && r->fmt == TAG_FMT_CREALITY;
+    out = T(cfs_closed ? (int)STR_W_CFS_WEAK : (int)tagWriteResultString(r->code));
   }
 
   // The link is its own sentence half: a tag can be written and still not be
@@ -633,7 +670,7 @@ static String tagWriteMessageLocal() {
 static String tagKindLocal() {
   const uint8_t k = tagCachedKindCode();
   if (k == TAG_KIND_NONE) return String("");
-  if (k == TAG_KIND_MIFARE) return String(T(STR_W_TAG_KIND_MIFARE));
+  if (k == TAG_KIND_MIFARE) return String(tagCfsKindText());
   if (k == TAG_KIND_VICINITY) return String(T(STR_W_TAG_KIND_VICINITY));
 
   String out = T(STR_W_TAG_KIND_NTAG);
@@ -718,10 +755,13 @@ static void routes(WebServer &srv) {
     // and a quotation mark in a brand made the reply malformed. r.json() then
     // throws and the preview silently stops updating - the same fault the
     // sibling route was fixed for.
+    // The id goes back so the page can drop an answer it no longer waits for;
+    // a CFS preview carries the question the write will ask for this tag.
+    const String cfs = (ok && fmtFromInt(fmt) == TAG_FMT_CREALITY) ? "," + tagCfsPreviewJson(id) : String("");
     srv.send(200, "application/json",
-      String("{\"ok\":") + (ok ? "true" : "false") + ",\"info\":" + info +
+      String("{\"ok\":") + (ok ? "true" : "false") + ",\"id\":" + id + ",\"info\":" + info +
       ",\"need\":" + String((unsigned)need) +
-      ",\"preview\":\"" + jsonEsc(prev) + "\",\"linked\":\"" + jsonEsc(linked) + "\"}");
+      ",\"preview\":\"" + jsonEsc(prev) + "\",\"linked\":\"" + jsonEsc(linked) + "\"" + cfs + "}");
   });
 
   srv.on("/api/spools", HTTP_GET, [&srv]() {
@@ -777,6 +817,7 @@ static void routes(WebServer &srv) {
                ",\"matched\":" + spoolJson() +
                ",\"t2can\":" + (backendSecondTagKnown() == 1 ? "true" : "false") +
                ",\"t2\":" + secondTagJson() +
+               "," + tagCfsPollJson() +
                ",\"ask\":{\"spool\":" + String(tagWriteAskSpool()) + "}}";
     srv.send(200, "application/json", j);
   });
@@ -815,14 +856,27 @@ static void routes(WebServer &srv) {
     // "id,fmt,link,uid": a write that links names the tag, and the server is
     // asked who holds it before it is written (tag_link.cpp). Without the uid
     // - a page from before, or an erase - it is parked straight away.
+    // A fifth field, "id,fmt,link,uid,ask", is the CFS question the page
+    // answered (web_tag_cfs.cpp).
     const int c3 = c2 < 0 ? -1 : body.indexOf(',', c2 + 1);
-    String uid = c3 < 0 ? String("") : body.substring(c3 + 1);
+    const int c4 = c3 < 0 ? -1 : body.indexOf(',', c3 + 1);
+    String uid = c3 < 0 ? String("") : body.substring(c3 + 1, c4 < 0 ? body.length() : c4);
     uid.trim();
+    const int asked = c4 < 0 ? -1 : body.substring(c4 + 1).toInt();
+    const TagFormat tf = fmtFromInt(fmt);
+    tagLinkReportClear();
+    // A MIFARE tag goes its own way: written only as CFS and always bound, and
+    // erased only with its uid, which an NTAG erase does not send.
+    if (tf == TAG_FMT_CREALITY || (tf == TAG_FMT_ERASE && uid.length() == TAG_UID_STR_LEN_MIFARE)) {
+      const bool cfs_ok = (tf == TAG_FMT_ERASE) ? tagCfsErase(uid)
+                        : (asked >= 0 && tagCfsWrite(id, uid, (uint8_t)asked));
+      srv.send(200, "application/json", cfs_ok ? "{\"ok\":true}" : "{\"ok\":false}");
+      return;
+    }
     // The page knows the tag only from its last poll; clicked before that, it
     // sends none. The check then goes by the tag on the reader instead of
     // being skipped.
     if (link && !uid.length()) uid = tagCachedUid();
-    tagLinkReportClear();
     bool ok = (link && uid.length())
       ? tagLinkWriteRequest(id, uid.c_str(), (uint8_t)fmtFromInt(fmt))
       : tagWriteRequest(id, fmtFromInt(fmt), link);

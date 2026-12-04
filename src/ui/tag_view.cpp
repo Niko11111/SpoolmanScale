@@ -6,10 +6,8 @@
 
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
-#include "creality/creality_scan.h"
 #include "hardware/sd_logger.h"
-#include "services/mifare_write.h"
-#include "services/tag_family.h"
+#include "services/cfs_offer.h"
 #include "services/tag_write.h"
 #include "services/user_options.h"
 #include "tigertag/tigertag_tag.h"
@@ -88,14 +86,6 @@ struct Shown {
 };
 static Shown s_shown;
 
-// "AA:BB:CC:DD" as the four bytes of a MIFARE UID.
-static bool uidBytes(const char* str, uint8_t uid[4]) {
-  unsigned b[4];
-  if (sscanf(str, "%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3]) != 4) return false;
-  for (int i = 0; i < 4; i++) uid[i] = (uint8_t)b[i];
-  return true;
-}
-
 static void snapshot(Shown* s) {
   memset(s, 0, sizeof(*s));
   snprintf(s->uid, sizeof(s->uid), "%s", tagCachedUid());
@@ -107,11 +97,10 @@ static void snapshot(Shown* s) {
   // The cache calls a MIFARE tag with nothing to decode "unsupported", which
   // the card words as read only. One known to be empty - a blank sticker, or
   // a CFS tag erased - is blank here, and the write below is offered for it.
-  uint8_t uid[4];
-  if (s->kind == TAG_KIND_MIFARE && !strcmp(s->info.fmt, "unsupported") &&
-      uidBytes(s->uid, uid) && (tagFamilyGet(uid) == TAG_FAMILY_BLANK || crealityTagEmpty(uid))) {
-    snprintf(s->info.fmt, sizeof(s->info.fmt), "blank");
-  }
+  // The same rule the tag page uses (services/cfs_offer).
+  char shown[sizeof(s->info.fmt)];
+  cfsShownFormat(s->uid, s->kind, s->info.fmt, shown, sizeof(shown));
+  snprintf(s->info.fmt, sizeof(s->info.fmt), "%s", shown);
   s->reader_ok = nfc_ok;
   s->found     = sm_found && sm_id > 0;
   s->spool_id  = s->found ? sm_id : 0;
@@ -503,12 +492,8 @@ static lv_obj_t* button(lv_obj_t* box, int x, const char* text, bool danger,
 // the factory key with data in it (the question says what and asks). Bambu,
 // Snapmaker and anything unread are left to be read only; mifareWrite()
 // refuses a Bambu tag on its own as well.
-static bool cfsWritable(const Shown& s) {
-  if (s.kind != TAG_KIND_MIFARE || !g_creality_tags) return false;
-  if (!strcmp(s.info.fmt, "Creality") || !strcmp(s.info.fmt, "blank")) return true;
-  uint8_t uid[4];
-  uint8_t held[MIFARE_DATA_BLOCKS_MAX][MIFARE_BLOCK_BYTES];
-  return uidBytes(s.uid, uid) && mifareFactoryHeld(uid, held);
+static bool cfsWritableShown(const Shown& s) {
+  return cfsWritable(g_creality_tags, s.kind == TAG_KIND_MIFARE, s.info.fmt, cfsHeldData(s.uid));
 }
 
 // Erase and write for an NTAG and for a MIFARE tag the CFS write can take.
@@ -519,7 +504,7 @@ static void buildButtons(lv_obj_t* box, const Shown& s) {
   if (!s.reader_ok || !s.uid[0]) return;
   divider(box, TV_DIV2_Y);
 
-  const bool cfs = cfsWritable(s);
+  const bool cfs = cfsWritableShown(s);
   if (s.kind != TAG_KIND_NTAG && !cfs) {
     lv_obj_t* l = lv_label_create(box);
     if (!l) return;
@@ -550,17 +535,11 @@ static void buildButtons(lv_obj_t* box, const Shown& s) {
 
 // The CFS question for the tag on the card, in the words that fit what is on
 // it: a tag of this scale whose spool changed, an original whose serial is not
-// the spool id, or any other record - all three overwrite. A blank or unknown
-// card goes as variant 0, which the question itself turns into "holds data"
-// when the probe found some. Loop only: the check asks the backend.
+// the spool id, any other record, or data under the factory key - all four
+// overwrite. Decided where the tag page decides it (services/cfs_offer).
+// Loop only: the check asks the backend.
 static void askCfsWrite(int spool_id, const Shown& s) {
-  uint8_t variant = 0;
-  if (!strcmp(s.info.fmt, "Creality")) {
-    bool own = false, differs = false, serial_only = false;
-    const bool checked = tagCrealityCheck(spool_id, s.uid, &own, &differs, &serial_only);
-    variant = (checked && own) ? 1 : (checked && serial_only) ? 3 : 2;
-  }
-  showTagWriteAskPopupFmt(spool_id, TAG_FMT_CREALITY, variant);
+  showTagWriteAskPopupFmt(spool_id, TAG_FMT_CREALITY, cfsAskFor(spool_id, s.uid, s.info.fmt));
 }
 
 static void build() {

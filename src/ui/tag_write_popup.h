@@ -75,5 +75,10 @@ void handleTagWritePopupDeferredActions();
 // 0 while none stands. An erase question is not offered there.
 int  tagWriteAskSpool();
 bool tagWriteAskIsRewrite();
+// The CFS question standing (a CfsAsk), -1 when the question is about another
+// format or none stands, and what the tag holds for the HELD one, so the
+// browser asks in the device's words.
+int  tagWriteAskCfsVariant();
+const char* tagWriteAskHeldText();
 // The browser's answer, parked exactly like the buttons park theirs.
 void tagWriteAskAnswer(bool yes);

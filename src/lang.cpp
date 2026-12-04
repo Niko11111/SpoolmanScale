@@ -4895,6 +4895,33 @@ const char* const STRINGS[][3] = {
   { "Bei Aus wirkt der Umfang nur noch aufs Sitzungsprotokoll unten: Ausführlich legt dort die Zusatzzeilen ab.",
     "With Off, the scope only affects the session log below: Verbose adds its extra lines there.",
     "Sur Désactivé, le niveau n'agit plus que sur le journal de session ci-dessous : Détaillé y ajoute ses lignes supplémentaires." },  // STR_W_LOG_LVL_OFF_NOTE
+  { "MIFARE Classic, als Creality CFS beschreibbar", "MIFARE Classic, writable as Creality CFS",
+    "MIFARE Classic, inscriptible en Creality CFS" },  // STR_W_TAG_KIND_CFS
+  { "Nur lesbar. Ist der Tag leer, beschreibt ihn die Waage als Creality CFS, sobald unter %s > %s „%s“ gewählt ist.",
+    "Read only. If the tag is blank, the scale writes it as Creality CFS once %s > %s is set to \"%s\".",
+    "Lecture seule. Si le tag est vierge, la balance l'écrit en Creality CFS dès que %s > %s est sur « %s »." },  // STR_W_CFS_OFF
+  { "Ein CFS-Tag wird beim Schreiben immer mit der Spule verknüpft, wie an der Waage.",
+    "A CFS tag is always linked to the spool when it is written, as on the scale.",
+    "Un tag CFS est toujours lié à la bobine lors de l'écriture, comme sur la balance." },  // STR_W_CFS_LINK_NOTE
+  { "Der Tag hat sich seit der Frage geändert. Nichts geschrieben, bitte noch einmal auf „Tag beschreiben“ drücken.",
+    "The tag has changed since the question. Nothing was written; press \"Write tag\" again.",
+    "Le tag a changé depuis la question. Rien n'a été écrit : appuyez à nouveau sur « Écrire le tag »." },  // STR_W_CFS_CHANGED
+  { "Dieser Tag lässt sich nicht als Creality CFS beschreiben. Nichts geschrieben.",
+    "This tag cannot be written as Creality CFS. Nothing was written.",
+    "Ce tag ne peut pas être écrit en Creality CFS. Rien n'a été écrit." },  // STR_W_CFS_REFUSED
+  { "Ein CFS-Tag wird erst verschoben und danach beschrieben: nach dem Verschieben noch einmal auf „Tag beschreiben“ drücken.",
+    "A CFS tag is moved first and written afterwards: press \"Write tag\" again once it has moved.",
+    "Un tag CFS est d'abord déplacé, puis écrit : une fois déplacé, appuyez à nouveau sur « Écrire le tag »." },  // STR_W_CFS_MOVE_NOTE
+  { "Der Tag ließ sich nicht öffnen: Er ist nicht leer, oder er lag zu schwach auf. Spule ruhig auflegen und noch einmal versuchen.",
+    "The tag would not open: it is not blank, or it lay too weakly on the reader. Put the spool down steadily and try again.",
+    "Le tag ne s'est pas ouvert : il n'est pas vierge, ou il était mal posé sur le lecteur. Posez la bobine bien à plat et réessayez." },  // STR_W_CFS_WEAK
+  { "Das Format hier gilt nur für dieses Schreiben. Dauerhaft änderst du es unter",
+    "The format here is for this write only. To change it for good, go to",
+    "Le format choisi ici ne vaut que pour cette écriture. Pour le changer durablement :" },  // STR_W_TAG_FMT_ONCE
+  { "Creality-Material", "Creality material", "Matériau Creality" },  // STR_W_TAG_CODE_CR
+  { "Dieses Format speichert Marke und Material nur als Nummer aus seinem eigenen Katalog. Steht die Spule dort nicht drin, kommt ein allgemeiner Eintrag auf den Tag, etwa „Generic PETG“ oder keine Marke.",
+    "This format keeps brand and material only as a number from its own catalogue. A spool missing there goes onto the tag as a generic entry, such as \"Generic PETG\" or no brand.",
+    "Ce format ne conserve la marque et le matériau que sous forme de numéro de son propre catalogue. Une bobine absente de celui-ci est écrite comme une entrée générique, par exemple « Generic PETG » ou sans marque." },  // STR_W_TAG_CATALOG_NOTE
 };
 
 StringID tagWriteResultString(uint8_t code) {

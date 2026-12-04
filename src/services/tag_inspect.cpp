@@ -17,6 +17,8 @@
 #include "bambu/bambu_scan.h"
 #include "bambu/bambu_tag.h"
 #include "bambu/material_match.h"
+#include "creality/creality_tag.h"
+#include "creality/creality_write.h"
 #include "openprinttag/opt_scan.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
@@ -32,7 +34,7 @@ using namespace tagw;
 static char      cached_uid[26] = "";
 static char      cached_kind[34] = "";
 // The same statement as a number, because cached_kind is English prose and the
-// web page is translated. 0 nothing, 1 MIFARE Classic read-only, 2 NTAG.
+// web page is translated. 0 nothing, 1 MIFARE Classic, 2 NTAG, 3 ISO 15693.
 static uint8_t   cached_kindcode = TAG_KIND_NONE;
 static char      cached_content[128] = "";
 static char      cached_raw[512] = "";
@@ -132,6 +134,12 @@ void tagInfoJson(const TagInfo *ti, char *out, size_t out_len) {
   if (ti->sku[0]) {
     jesc(ti->sku, e, sizeof(e));
     n = appendf(out, out_len, n, ",\"sku\":\"%s\"", e);
+  }
+  // Creality's serial: where an original tag and the spool's record differ
+  // when only the spool id is missing (the third CFS question).
+  if (ti->serial[0]) {
+    jesc(ti->serial, e, sizeof(e));
+    n = appendf(out, out_len, n, ",\"serial\":\"%s\"", e);
   }
   if (ti->has_color)   n = appendf(out, out_len, n, ",\"color\":\"#%02X%02X%02X\"",
                                    ti->r, ti->g, ti->b);
@@ -288,6 +296,35 @@ bool tagw::spoolBindsId(JsonObjectConst sp, const char* id) {
   return false;
 }
 
+static void copyPrintable(char *out, size_t out_len, const char *in);
+
+// The CFS record the spool would get, filled the way infoFromMifare() fills a
+// CFS tag that was read, so the page compares the two field by field. The
+// date is left out: it is the day of the write, and would differ every time.
+static bool previewCreality(JsonObjectConst sp, int spool_id, TagInfo *info,
+                            char *out, size_t out_len) {
+  char rec[41];
+  CrealityTag t;
+  if (!crealityRecordForSpool(sp, spool_id, rec) || !crealityParseRecord(rec, &t)) return false;
+  const char* brand = t.brand && t.brand[0] ? t.brand : "Creality";
+  const char* mat = t.material ? t.material : "";
+  snprintf(out, out_len, "Creality CFS %s %s #%02X%02X%02X", brand, mat, t.r, t.g, t.b);
+  if (!info) return true;
+  snprintf(info->fmt, sizeof(info->fmt), "Creality");
+  copyPrintable(info->brand, sizeof(info->brand), brand);
+  copyPrintable(info->material, sizeof(info->material), mat);
+  info->has_color = t.has_color;
+  info->r = t.r; info->g = t.g; info->b = t.b;
+  info->et_lo = t.temp_min;
+  info->et_hi = t.temp_max;
+  info->weight_g = t.weight_g;
+  info->length_m = t.length_m;
+  copyPrintable(info->code, sizeof(info->code), t.filament_id);
+  copyPrintable(info->serial, sizeof(info->serial), t.serial);
+  copyPrintable(info->batch, sizeof(info->batch), t.batch);
+  return true;
+}
+
 bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
                 char *linked, size_t linked_len, TagInfo *info, uint16_t *need) {
   out[0] = 0;
@@ -348,6 +385,7 @@ bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
     previewTiger(sp, spool_id, info, out, out_len);
     return true;
   }
+  if (fmt == TAG_FMT_CREALITY) return previewCreality(sp, spool_id, info, out, out_len);
   AceFields f;
   buildAce(sp, &f);
   if (info) {
