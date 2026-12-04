@@ -229,6 +229,14 @@ static void writing() {
   assert(tigerClampAvailable(20000000UL, 30000000UL) == TIGER_U24_MAX);
 }
 
+static void diameters() {
+  // The backend's millimetres to the spec's id; unknown stays 1.75.
+  assert(tigerDiameterId(0.0f) == TIGER_DIAMETER_175);
+  assert(tigerDiameterId(1.75f) == TIGER_DIAMETER_175);
+  assert(tigerDiameterId(2.85f) == TIGER_DIAMETER_285);
+  assert(tigerDiameterId(3.0f) == TIGER_DIAMETER_285);
+}
+
 static void lookups() {
   assert(tigerMaterialId("pla") == 38219 && tigerMaterialId("PETG") == 38256);
   assert(tigerMaterialId("Unobtainium") == TIGER_ID_NONE_16 && tigerMaterialId("") == TIGER_ID_NONE_16);
@@ -264,6 +272,7 @@ int main() {
   colours();
   productNames();
   writing();
+  diameters();
   lookups();
   ownMessage();
   return 0;

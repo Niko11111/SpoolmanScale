@@ -144,6 +144,11 @@ uint32_t tigerSpoolStamp(uint32_t registered, int spool_id);
 // above it means 100 %), never above what 24 bits hold.
 uint32_t tigerClampAvailable(uint32_t grams, uint32_t measure);
 
+// The diameter id for a filament of this many millimetres: 2.85 mm (and the
+// "3 mm" some backends say for it) is TIGER_DIAMETER_285, everything else,
+// an unknown 0 included, the 1.75 mm nearly every spool has.
+uint8_t tigerDiameterId(float diameter_mm);
+
 // The message this scale writes onto a tag of its own: "SpoolmanScale #<id>".
 void tigerOwnMessage(int spool_id, char* out, size_t out_size);
 // The spool id in such a message, 0 when the message is anything else.

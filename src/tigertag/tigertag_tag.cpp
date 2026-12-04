@@ -283,6 +283,13 @@ uint32_t tigerClampAvailable(uint32_t grams, uint32_t measure) {
   return grams > TIGER_U24_MAX ? TIGER_U24_MAX : grams;
 }
 
+// Halfway between the two diameters the spec knows.
+#define TIGER_DIAMETER_SPLIT_MM  2.3f
+
+uint8_t tigerDiameterId(float diameter_mm) {
+  return diameter_mm > TIGER_DIAMETER_SPLIT_MM ? TIGER_DIAMETER_285 : TIGER_DIAMETER_175;
+}
+
 void tigerOwnMessage(int spool_id, char* out, size_t out_size) {
   if (!out || !out_size) return;
   snprintf(out, out_size, "%s%d", TIGER_OWN_PREFIX, spool_id > 0 ? spool_id : 0);
