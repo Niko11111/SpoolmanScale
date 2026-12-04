@@ -74,7 +74,8 @@ void logLvMem(const char* tag, int rows);
 // running out between the second and the third was the crash above. Since
 // LVGL can fall back to PSRAM that crash is gone, but a list still stops
 // here: rows in PSRAM scroll with a stutter, so a list is no longer than the
-// old pool allowed.
+// old pool allowed. The location picker does not ask: a location it leaves
+// out cannot be chosen at all (more_info_screen.cpp).
 //
 // The reserve scales with the pointer width, so the same number covers the
 // device and the 64 bit host the simulator runs on, where every object is

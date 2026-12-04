@@ -13,6 +13,7 @@
 
 #include "bambu/bambu_tag.h"
 #include "hardware/sd_logger.h"
+#include "hardware/lvgl_mem.h"
 #include "services/list_limits.h"
 #include "services/location_state.h"
 #include "services/spoolman_actions.h"
@@ -631,12 +632,13 @@ void fetchAndFillLocationList() {
     char* loc_name = s_loc_names[loc_shown];
     snprintf(loc_name, LOCATION_NAME_MAX, "%s", v.as<const char*>() ? v.as<const char*>() : "-");
 
-    // No cut at lvPoolHasRoomForRow() here, unlike the spool lists: a missing
+    // No cut at lvPoolHasRoomForRow() here, unlike the spool lists, and not
+    // asked either, as it would log a refused row that is built: a missing
     // location cannot be chosen at all, while a row in PSRAM only scrolls with
     // a stutter (Spooly, 04.12.2026: 12 of 13 shown). The allocator moves the
     // rows to PSRAM by itself and keeps the internal reserve; the list limit
     // above bounds how many there can be.
-    if (!loc_rows_in_psram && !lvPoolHasRoomForRow()) {
+    if (!loc_rows_in_psram && !lvMemInternalRoom(LV_ROW_RESERVE_BYTES)) {
       loc_rows_in_psram = true;
       logSDf("LOC: internal pool at its reserve, rows from %d on go to PSRAM", loc_shown);
     }
