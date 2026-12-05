@@ -13,7 +13,7 @@
 [![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/K3KmKnrWhP)
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/formfollowsfunction)
 
-🌐 **Everything in one place:** the brand-new SpoolmanScale website, [www.spoolmanscale.com](https://spoolmanscale.com/?ref=github)
+🌐 **Everything in one place:** the brand-new SpoolmanScale website, [www.spoolmanscale.com](https://spoolmanscale.com/)
 
 **SpoolmanScale** is an ESP32 filament scale with an NFC reader, a touchscreen and open-source firmware. Place a spool on it: the scale reads its tag, pulls the spool from your filament manager and lets you update the weight, log a drying date, set a location or archive it. No phone needed. It also writes NFC tags, creates spools right at the scale and prints labels. It works with [Spoolman](https://github.com/Donkie/Spoolman), [FilaMan](https://github.com/Fire-Devils/filaman-system) and [BamBuddy](https://github.com/maziggy/BamBuddy) on your own network, and with [Spooly](#spooly) online, without a server of your own. You can switch between them at any time.
 
@@ -21,7 +21,7 @@ More than 400 scales built, inventories of more than 300 spools, and only 5-star
 
 Yes, another filament scale – but hear me out, this one might actually earn a spot next to your printer. 😄
 
-What the scale can do at a glance is on the [website](https://spoolmanscale.com/?ref=github), how to build and use it in the [documentation](https://niko11111.github.io/SpoolmanScale-Docs/).
+What the scale can do at a glance is on the [website](https://spoolmanscale.com/), how to build and use it in the [documentation](https://niko11111.github.io/SpoolmanScale-Docs/).
 
 > [!IMPORTANT]
 > **SpoolmanScale is a front end, not a database.** Your spools do not live on the scale. The scale is a hardware add-on for filament managers that already exist, are well thought out and have large communities of their own, and it needs one of them: it reads your spools from there, weighs them and writes the result back.
@@ -91,7 +91,7 @@ Questions or trouble? Have a look at [Troubleshooting](https://niko11111.github.
 
 ## Hardware
 
-📦 **Don't want to source and solder the parts yourself?** I'm working on a kit, join the waitlist on [www.spoolmanscale.com](https://spoolmanscale.com/?ref=github#kit)
+📦 **Don't want to source and solder the parts yourself?** I'm working on a kit, join the waitlist on [www.spoolmanscale.com](https://spoolmanscale.com/#kit). More about the kit and the partners I am looking for under [Contact](#contact).
 
 The main parts, with rough prices:
 
@@ -221,7 +221,7 @@ Any server that implements the [integration specification](https://github.com/Ni
 
 A lot of my free time has gone into building SpoolmanScale. If you enjoy using it, please help spread the word:
 
-- 🌐 **Visit the website** – everything in one place: [www.spoolmanscale.com](https://spoolmanscale.com/?ref=github)
+- 🌐 **Visit the website** – everything in one place: [www.spoolmanscale.com](https://spoolmanscale.com/)
 - ⭐ **Star this repo on GitHub** – it helps more people discover the project
 - ⭐⭐⭐⭐⭐ **Rate 5 stars & boost on MakerWorld** – every like, rating and boost helps: [makerworld.com/@FormFollowsF](https://makerworld.com/de/models/2713675-spoolmanscale#profileId-3005075)
 - ☕ **Support on Ko-fi** – even a single euro makes a difference: [ko-fi.com/formfollowsfunction](https://ko-fi.com/formfollowsfunction)
@@ -231,6 +231,22 @@ A lot of my free time has gone into building SpoolmanScale. If you enjoy using i
 Have a feature request? Post it in the [Discord](https://discord.gg/K3KmKnrWhP) or [open an issue](https://github.com/Niko11111/SpoolmanScale/issues) – I read every one of them and do my best to make it happen.
 
 **Thank you for your support. It means a lot. 🙏**
+
+---
+
+## Contact
+
+- **Help with your scale:** ask in the [Discord](https://discord.gg/K3KmKnrWhP) first, report bugs and feature requests as a [GitHub issue](https://github.com/Niko11111/SpoolmanScale/issues). Discord not for you? [support@spoolmanscale.com](mailto:support@spoolmanscale.com)
+- **Kits, partnerships, collaborations:** shops, filament and printer makers, manufacturers, creators and press, write to [info@spoolmanscale.com](mailto:info@spoolmanscale.com)
+
+**A kit is in the works.** I am putting a kit together, and at the same time I am working through what selling electronics involves. In Germany and the EU that means CE marking, registering for the take-back of electronics and packaging, and the product safety rules. Join the waitlist on [www.spoolmanscale.com](https://spoolmanscale.com/#kit) to hear when it is ready.
+
+**Outside Europe?** At first I can only sell the kit within the EU myself, but requests already come from much further away. So I am looking for partners:
+
+- someone who would like to build and sell the scale in the US or another region
+- a company in China that assembles and ships kits like this
+
+Tips and contacts are just as welcome. Write to [info@spoolmanscale.com](mailto:info@spoolmanscale.com).
 
 ---
 
