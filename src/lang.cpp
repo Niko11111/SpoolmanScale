@@ -2874,9 +2874,9 @@ const char* const STRINGS[][3] = {
   { "Rechts",                 "Right",                  "Droite" },  // STR_W_P_CAL_RIGHT
   { "Versatz",                "Offset",                 "Décalage" },  // STR_W_P_CAL_OFFSET
   { "Kalibrierseite drucken", "Print calibration page", "Imprimer la page de calibrage" },  // STR_W_P_CAL_PRINT
-  { "Trag die erste Zahl ein, die links auf dem Etikett steht. Sitzt der Rahmen danach nicht mittig, stell mit − und + nach.",
-    "Enter the first number on the left of the label. If the frame is not centred afterwards, adjust with − and +.",
-    "Saisissez le premier nombre à gauche de l'étiquette. Si le cadre n'est pas centré ensuite, ajustez avec − et +." },  // STR_W_P_CAL_HINT
+  { "Trag die erste Zahl links auf dem Etikett oben ins Feld Versatz ein. Sitzt der Rahmen danach nicht mittig, stell mit − und + nach.",
+    "Enter the first number on the left of the label in the Offset field above. If the frame is not centred afterwards, adjust with − and +.",
+    "Saisissez le premier nombre à gauche de l'étiquette dans le champ Décalage ci-dessus. Si le cadre n'est pas centré ensuite, ajustez avec − et +." },  // STR_W_P_CAL_HINT
   { "Erste Zahl links = Versatz", "Leftmost number = offset", "Nombre à gauche = décalage" },  // STR_LBL_CAL_EDGE
   { "Mehr als 1 mm Rand links und rechts vom Rahmen: Etikettgröße prüfen.",
     "More than 1 mm margin left and right of the frame: check the label size.",

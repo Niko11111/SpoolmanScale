@@ -37,8 +37,11 @@ static const LabelPrinterProfile PROFILE_M220 = {
 };
 // M110: 48 mm head, 384 dots. Same transport, own preamble. A user printed
 // with this profile on an M100 (09.2026), which proves the M110 bytes.
+// Phomemo sells rolls from 20 to 50 mm for the M100, M110, M110S and M120;
+// a 50 mm roll prints 48 mm of it, as on the NIIMBOT B1. Asked for by a
+// user (05.12.2026); nobody has printed 50 mm on a Phomemo yet.
 static const LabelPrinterProfile PROFILE_M110 = {
-  LP_MODEL_M110, "Phomemo", "M110", 40, 30, 20, 48, 10, 150, 384, 384, false, true,
+  LP_MODEL_M110, "Phomemo", "M110", 40, 30, 20, 50, 10, 150, 384, 384, false, true,
   203, LP_PROTO_PHOMEMO_M110
 };
 // M110S: the M110's bytes, but its roll runs against the right wall, and a
@@ -48,19 +51,19 @@ static const LabelPrinterProfile PROFILE_M110 = {
 // it: a base width of 0 does that here, and leaves no offset to set. The
 // reporter's calibration page sat centred on 40 x 30 with beta.63.
 static const LabelPrinterProfile PROFILE_M110S = {
-  LP_MODEL_M110S, "Phomemo", "M110S", 40, 30, 20, 48, 10, 150, 0, 384, false, true,
+  LP_MODEL_M110S, "Phomemo", "M110S", 40, 30, 20, 50, 10, 150, 0, 384, false, true,
   203, LP_PROTO_PHOMEMO_M110
 };
 // M100: the M110's head and bytes under its own name, so a user finds it.
 static const LabelPrinterProfile PROFILE_M100 = {
-  LP_MODEL_M100, "Phomemo", "M100", 40, 30, 20, 48, 10, 150, 384, 384, false, true,
+  LP_MODEL_M100, "Phomemo", "M100", 40, 30, 20, 50, 10, 150, 384, 384, false, true,
   203, LP_PROTO_PHOMEMO_M110
 };
 // The siblings Phomemo sells the same label rolls for. phomemo-tools shows
 // the M120 speaking the M110 protocol; the M200 and M221 take the M220's
 // 20 to 80 mm stock at 203 dpi. Experimental until a user has printed.
 static const LabelPrinterProfile PROFILE_M120 = {
-  LP_MODEL_M120, "Phomemo", "M120", 40, 30, 20, 48, 10, 150, 384, 384, true, true,
+  LP_MODEL_M120, "Phomemo", "M120", 40, 30, 20, 50, 10, 150, 384, 384, true, true,
   203, LP_PROTO_PHOMEMO_M110
 };
 static const LabelPrinterProfile PROFILE_M200 = {
@@ -319,8 +322,8 @@ uint16_t labelPrinterRasterWidth(LabelPrinterModel model, uint16_t media_width_m
   return width > p.max_raster_width ? p.max_raster_width : width;
 }
 
-// Every Phomemo head is at least as wide as its widest stock, so there this
-// is the plain conversion; a 50 mm roll on a 48 mm head prints 48 mm of it.
+// The plain conversion, cut to the row: a roll wider than the head prints
+// what the head reaches, so a 50 mm roll on a 48 mm head prints 48 mm of it.
 uint16_t labelPrinterContentWidth(LabelPrinterModel model, uint16_t media_width_mm) {
   const uint16_t dots = labelPrinterDotsForMm(model, media_width_mm);
   const uint16_t row = labelPrinterRasterWidth(model, media_width_mm);
