@@ -9,6 +9,8 @@
 #include "services/user_options.h"
 #include "services/auto_weight_state.h"
 #include "hardware/sd_logger.h"
+#include "services/diagnostics.h"
+#include "services/zero_check.h"
 #include <math.h>
 
 
@@ -24,10 +26,27 @@ void saveBagWeight(float weight) {
   Serial.printf("bag_weight saved: %.1fg\n", weight);
 }
 
-void saveTareOffset(int32_t offset) {
+void saveTareOffset(int32_t offset, const char *source) {
+  const int32_t old_zero = zero_offset;
+  // A new zero is the user's "nothing on the pad": an empty spool taken off
+  // on top of the old one would be counted twice.
+  g_spool_offset_g = 0.0f;
   zero_offset = offset;
   prefsPutInt("zero_offset", offset);
   Serial.printf("zero_offset saved: %d\n", offset);
+
+  // Before this line a zero that held a spool could not be traced: the boot
+  // only logs the value, never who set it and with how much on the pad.
+  const bool calibrated = cal_factor != CAL_FACTOR_DEFAULT;
+  float removed_g = 0.0f;
+  if (zeroShiftGrams(offset, old_zero, cal_factor, calibrated, &removed_g)) {
+    logSDf("Zero: set by %s, removed %+.0f g (raw %d, was %d)", source, removed_g,
+           (int)offset, (int)old_zero);
+  } else {
+    logSDf("Zero: set by %s, scale not calibrated (raw %d, was %d)", source,
+           (int)offset, (int)old_zero);
+  }
+  diagnosticsNoteZeroSaved();
 }
 
 void resetScaleFilter() {
@@ -58,7 +77,7 @@ void scaleAutoTareTick(bool allowed, float spread_g) {
   // moved by that many counts. Averaged, unlike the button, which takes one
   // raw sample.
   const int32_t delta = (int32_t)lroundf(w * cal_factor);
-  saveTareOffset(zero_offset + delta);
+  saveTareOffset(zero_offset + delta, "auto-tare");
   scale_weight_g = 0.0f;
   resetScaleFilter();
   last_tare_ms  = now;

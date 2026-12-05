@@ -5,6 +5,14 @@
 
 #include "app_config.h"
 
+// A stroke icon as a data URL, for the button icons below: one 24 unit grid,
+// stroke 2, round ends, the same drawing as the screenshot card's icons. The
+// colour is irrelevant - the URL is used as a mask, never painted.
+#define WEB_ICON(path) \
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' " \
+  "fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E" \
+  "%3Cpath d='" path "'/%3E%3C/svg%3E\")"
+
 // One literal in flash. Adjacent string literals are concatenated by the
 // compiler, so the comments between them cost nothing and the rules stay
 // grouped the way they were written.
@@ -106,6 +114,28 @@ static const char APP_CSS[] PROGMEM =
       "--quiet:#eeeeee;--quiet-hover:#e3e3e3;--ok-bg:#d9ecdf;"
       "--warn-line:#e2c77a;--warn-bg:#fbf3dc;"
       "--bad-line:#eaa4a4;--bad-bg:#fbe9e6;--bad-hover:#f6d6d0}"
+      // Spooly's own colours (spooly.eu, its only look). Its light side is
+      // Spoolman light, as on the panel: the service has none of its own.
+      ":root[data-theme=spooly_dark]{"
+      "--ground:#080c16;--surface:#0e1525;--surface-2:#0b101c;"
+      "--line:#334155;--line-soft:#263347;"
+      "--ink:#f8fafc;--ink-2:#cbd5e1;--ink-3:#8c9bb0;--ink-4:#334155;--ink-soft:#94a3b8;"
+      "--accent:#f97415;--accent-dim:#312323;--accent-line:#8d4c1c;"
+      "--warn:#f59e0b;--bad:#ef4444;--good:#22c55e;"
+      "--hover:#1d283a;--btn:#312323;--btn-hover:#4a2c1f;"
+      "--quiet:#1d283a;--quiet-hover:#2a3950;--ok-bg:#14382a;"
+      "--warn-line:#5a4f2a;--warn-bg:#2a2616;"
+      "--bad-line:#5e2424;--bad-bg:#3a1a1f;--bad-hover:#4a1c22}"
+      ":root[data-theme=spooly_light]{"
+      "--ground:#b4c0cf;--surface:#c8d1dc;--surface-2:#bec8d6;"
+      "--line:#5c6b80;--line-soft:#8794a5;"
+      "--ink:#020817;--ink-2:#0f172a;--ink-3:#334155;--ink-4:#8794a5;--ink-soft:#1e293b;"
+      "--accent:#802b08;--accent-dim:#d4bbac;--accent-line:#c46c4a;"
+      "--warn:#76340b;--bad:#7c1313;--good:#0d5126;"
+      "--hover:#d4dbe4;--btn:#d4bbac;--btn-hover:#ddaa88;"
+      "--quiet:#d4dbe4;--quiet-hover:#adb5c2;--ok-bg:#9dc6b9;"
+      "--warn-line:#b45309;--warn-bg:#d8d4ca;"
+      "--bad-line:#df7c81;--bad-bg:#d4a7ae;--bad-hover:#d79ba2}"
       "*{box-sizing:border-box;margin:0;padding:0}"
       "body{background:var(--ground);color:var(--ink);font-family:var(--sans);"
       "font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;"
@@ -128,14 +158,25 @@ static const char APP_CSS[] PROGMEM =
       "border:1px solid var(--line-soft);border-radius:10px;padding:8px 12px}"
       ".addr b{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--accent)}"
       ".addr i{font-family:var(--mono);font-size:11px;font-style:normal;color:var(--ink-3)}"
-      // nav
+      // nav - ten tabs in three groups (web_pages.cpp). 10 px a side puts 24 px
+      // between two labels, the spacing Apple asks for around controls without
+      // a bezel; a dot sits between tabs of a group, a rule between groups.
+      // French, the widest, needs about 832 of the 848 px row.
       ".nav{display:flex;flex-wrap:wrap;gap:4px;background:var(--surface-2);"
       "border:1px solid var(--line-soft);border-radius:12px;padding:5px}"
-      ".nav a{color:var(--ink-3);text-decoration:none;font-size:13.5px;font-weight:500;"
-      "padding:8px 14px;border-radius:8px;transition:background .14s,color .14s}"
+      ".nav a{position:relative;color:var(--ink-3);text-decoration:none;font-size:13.5px;font-weight:500;"
+      "padding:8px 10px;border-radius:8px;transition:background .14s,color .14s}"
+      ".nav a+a::before{content:'\\00B7';position:absolute;left:-6px;width:8px;top:0;bottom:0;"
+      "display:flex;align-items:center;justify-content:center;color:var(--ink-3);opacity:.6;pointer-events:none}"
+      ".nav a.grp{margin-left:13px}"
+      ".nav a.grp::before{content:'';left:-9px;width:1px;top:8px;bottom:8px;background:var(--line);opacity:1}"
       ".nav a:hover{color:var(--ink-2);background:var(--hover)}"
       ".nav a.on{background:var(--accent-dim);color:var(--ink);"
       "box-shadow:inset 0 0 0 1px var(--accent-line)}"
+      // A link inside a card that leads somewhere: another page or the manual.
+      // Without it the browser's own blue stood on every palette.
+      "a.go{color:var(--accent);font-weight:600;text-decoration:none}"
+      "a.go:hover{text-decoration:underline}"
       // cards
       ".grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}"
       ".card{background:var(--surface);border:1px solid var(--line-soft);"
@@ -146,6 +187,9 @@ static const char APP_CSS[] PROGMEM =
       ".card.w2{grid-column:1/-1}"
       ".card h2{font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;"
       "color:var(--ink-3);margin-bottom:14px}"
+      // A backend's mark in front of its name, in a heading or on a tab.
+      ".pmark{width:16px;height:18px;vertical-align:middle;margin:-4px 8px 0 0;flex:none}"
+      ".btab .pmark{margin-top:-2px}"
       ".note{font-size:12.5px;color:var(--ink-soft);line-height:1.55;margin-top:12px}"
       // A card that folds away: the whole heading is the handle, a chevron
       // on the right says which way it goes.
@@ -156,6 +200,38 @@ static const char APP_CSS[] PROGMEM =
       "details.card>summary::after{content:'';width:7px;height:7px;margin:-4px 4px 0 0;"
       "border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(45deg)}"
       "details.card[open]>summary::after{transform:rotate(-135deg);margin-top:4px}"
+      // The settings page's sections, named like the device's tiles: folded,
+      // one open at a time, the handle the whole row with name and contents.
+      ".secs{display:flex;flex-direction:column;gap:12px}"
+      ":is(details.sec,a.sec){background:var(--surface);border:1px solid var(--line-soft);border-radius:14px}"
+      // The theme row: shaped like a section, but a link to its own page, so
+      // its arrow points on rather than down.
+      "a.sec{display:flex;align-items:center;justify-content:space-between;gap:16px;"
+      "padding:16px 20px;text-decoration:none}"
+      "a.sec::after{content:'';flex:0 0 auto;width:7px;height:7px;margin-right:6px;"
+      "border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(-45deg)}"
+      "details.sec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;"
+      "justify-content:space-between;gap:16px;padding:16px 20px}"
+      "details.sec>summary::-webkit-details-marker{display:none}"
+      ":is(details.sec>summary,a.sec)>span{display:flex;flex-direction:column;gap:3px;min-width:0}"
+      ":is(details.sec>summary,a.sec) b{font-size:16px;font-weight:600;color:var(--ink)}"
+      ":is(details.sec>summary,a.sec) small{font-size:12.5px;color:var(--ink-soft)}"
+      "details.sec[open]>summary{border-bottom:1px solid var(--line-soft)}"
+      "details.sec>.grid{padding:16px}"
+      // A settings row whose device screen folds open under it here.
+      "details.fold>summary{list-style:none;cursor:pointer}"
+      "details.fold>summary::-webkit-details-marker{display:none}"
+      ":is(details.sec,details.fold)>summary::after{content:'';flex:0 0 auto;width:7px;height:7px;"
+      "margin:-4px 4px 0 0;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);"
+      "transform:rotate(45deg)}"
+      "details.fold>summary::after{margin-top:6px}"
+      ":is(details.sec,details.fold)[open]>summary::after{transform:rotate(-135deg);margin-top:4px}"
+      // The handle is the first child of its <details>, not of the card, so
+      // .orow:first-child must not take its top padding.
+      "details.fold>summary.orow{padding-top:12px}"
+      "details.fold[open]>summary{border-bottom:0}"
+      ".foldb{margin:0 0 8px 4px;padding:2px 0 14px 16px;border-left:2px solid var(--line);"
+      "border-bottom:1px solid var(--line-soft)}"
       // A list's tail that folds away under one quiet line.
       "details.more>summary{cursor:pointer;color:var(--ink-soft);padding:8px 0}"
       // Numbered steps, the number in a round badge instead of a list marker.
@@ -189,6 +265,13 @@ static const char APP_CSS[] PROGMEM =
       ".sig i:nth-child(3){height:10px}.sig i:nth-child(4){height:13px}"
       // forms
       ".field{display:flex;flex-direction:column;gap:7px}.field+.field{margin-top:16px}"
+      // The same step around a field or a list of values whatever stands next
+      // to it, so a save button or a hint is never glued to the control. Pairs
+      // used to be spaced one by one, and every new pair started at 0 px.
+      // :where() keeps it at zero specificity: any margin a class or a style
+      // attribute sets still wins.
+      ":where(:is(.card,details)>:is(.field,.rows)+*,:is(.card,.rows)>.row+:not(.row),"
+      ":is(.card,details)>:not(h2,summary)+.field,:is(.card,details)>.inrow+.inrow){margin-top:16px}"
       ".field label{font-size:13px;color:var(--ink-2)}"
       ".hint{font-size:12px;color:var(--ink-soft);line-height:1.55}"
       ".inrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}"
@@ -211,6 +294,69 @@ static const char APP_CSS[] PROGMEM =
       "button.danger{background:var(--bad-bg);color:var(--bad);border-color:var(--bad-line)}"
       "button.danger:hover{background:var(--bad-hover)}"
       "button.block{width:100%;margin-top:16px}"
+      // Icons on buttons. A button names its icon with data-ic and the sheet
+      // draws it in front of the label: a mask over currentColor, so it takes
+      // the colour of the button it sits in - green, grey, red, dimmed when
+      // disabled - in both themes, and a script that rewrites the label with
+      // textContent cannot wipe it. The pseudo element has no content, so a
+      // screen reader reads the label alone.
+      //
+      // The icon says what kind of action it is, the words say which one, so
+      // the same icon stands for every action of a kind: the tick for every
+      // save, the bin for every delete, the WiFi arcs for every Connect to a
+      // network, as on the device (Nikolai, 24.11.2026). Toggles, tabs and
+      // the other Connects stay words. The file picker's label is a button to
+      // the eye and takes icons the same way.
+      "button[data-ic],.filebtn[data-ic]{display:inline-flex;align-items:center;justify-content:center;gap:7px}"
+      "button[data-ic][hidden]{display:none}"
+      "button[data-ic]:before,.filebtn[data-ic]:before{content:'';width:16px;height:16px;flex:none;"
+      "background:currentColor;forced-color-adjust:none;"
+      "-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}"
+      // Icon only, for a row of small actions that repeats down a list and
+      // for the tools of the live log. The same 38 px square as the
+      // screenshot card's buttons; title and aria-label carry the word.
+      "button.ico{width:38px;height:38px;padding:0;flex:none}button.ico:before{width:17px;height:17px}"
+      "[data-ic=ok]{--ic:" WEB_ICON("M5 12l5 5 9-10") "}"
+      "[data-ic=rm]{--ic:" WEB_ICON("M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6") "}"
+      "[data-ic=dl]{--ic:" WEB_ICON("M12 3v12M7 10l5 5 5-5M5 21h14") "}"
+      "[data-ic=up]{--ic:" WEB_ICON("M12 15V3M7 8l5-5 5 5M5 21h14") "}"
+      "[data-ic=cp]{--ic:" WEB_ICON("M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8"
+                                    "a2 2 0 0 1 2-2zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10"
+                                    "a1 1 0 0 1 1 1v1") "}"
+      "[data-ic=pw]{--ic:" WEB_ICON("M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0") "}"
+      "[data-ic=re]{--ic:" WEB_ICON("M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5") "}"
+      "[data-ic=pr]{--ic:" WEB_ICON("M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14"
+                                    "a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z") "}"
+      "[data-ic=cam]{--ic:" WEB_ICON("M3 8a2 2 0 0 1 2-2h2.5l2-2h5l2 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5"
+                                     "a2 2 0 0 1-2-2zM12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z") "}"
+      "[data-ic=add]{--ic:" WEB_ICON("M12 5v14M5 12h14") "}"
+      "[data-ic=scale]{--ic:" WEB_ICON("M5 7h14M12 7v3M4 10h16l-1.5 10h-13zM10 15h4") "}"
+      "[data-ic=x]{--ic:" WEB_ICON("M6 6l12 12M18 6L6 18") "}"
+      "[data-ic=wifi]{--ic:" WEB_ICON("M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0"
+                                      "M8.5 16a5 5 0 0 1 7 0M12 19.5h.01") "}"
+      // The globe on the backend page's Internet button: any other online service.
+      "[data-ic=net]{--ic:" WEB_ICON("M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM2.5 12h19"
+                                     "M12 2.5c2.6 2.6 3.9 5.8 3.9 9.5s-1.3 6.9-3.9 9.5"
+                                     "c-2.6-2.6-3.9-5.8-3.9-9.5s1.3-6.9 3.9-9.5z") "}"
+      "[data-ic=back]{--ic:" WEB_ICON("M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3") "}"
+      "[data-ic=eye]{--ic:" WEB_ICON("M2 12c2.5-4.5 6-7 10-7s7.5 2.5 10 7c-2.5 4.5-6 7-10 7"
+                                     "s-7.5-2.5-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z") "}"
+      "[data-ic=tsm]{--ic:" WEB_ICON("M3 19l5-13 5 13M4.6 15h6.8M16 12h6") "}"
+      "[data-ic=tlg]{--ic:" WEB_ICON("M3 19l5-13 5 13M4.6 15h6.8M16 12h6M19 9v6") "}"
+      "[data-ic=full]{--ic:" WEB_ICON("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5") "}"
+      "[data-ic=unfull]{--ic:" WEB_ICON("M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5") "}"
+      // Picking a file, and reading a release's notes.
+      "[data-ic=fo]{--ic:" WEB_ICON("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5"
+                                    "a2 2 0 0 1-2-2z") "}"
+      "[data-ic=nt]{--ic:" WEB_ICON("M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"
+                                    "M14 3v5h5M9 13h6M9 17h4") "}"
+      // Writing a tag, binding it to a spool, and taking it off again.
+      "[data-ic=wr]{--ic:" WEB_ICON("M17 3l4 4L8 20H4v-4zM14 6l4 4") "}"
+      "[data-ic=ln]{--ic:" WEB_ICON("M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"
+                                    "M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7") "}"
+      "[data-ic=unl]{--ic:" WEB_ICON("M18.8 12.3l1.7-1.7a5 5 0 0 0-7.1-7.1l-1.7 1.7"
+                                     "M5.2 11.7l-1.7 1.7a5 5 0 0 0 7.1 7.1l1.7-1.7"
+                                     "M8 2v3M2 8h3M16 19v3M19 16h3") "}"
       // A file input in the page's own button vocabulary. The native control
       // stays in the label, hidden, so the label click opens the picker and
       // the form still posts the file; the chosen name shows beside it.
@@ -271,6 +417,11 @@ static const char APP_CSS[] PROGMEM =
       // wordmark over by 8 px.
       ".head{grid-template-columns:44px 1fr}.mark{width:44px;height:44px}"
       ".addr{grid-column:1/-1}}"
+      // Below the 860 px column plus the body's 20 px a side the strip may
+      // wrap, and a dot or rule would then start the second row. 40 px more
+      // cover a classic scrollbar and fonts wider than the Mac's; the rule
+      // selector is named too, it outranks the dot's.
+      "@media(max-width:939px){.nav a+a::before,.nav a.grp::before{content:none}.nav a.grp{margin-left:0}}"
       // A log row carries three buttons. Below 500 px they take a line of their
       // own under the name rather than squeezing it out.
       "@media(max-width:500px){.listrow{flex-wrap:wrap}"
@@ -335,18 +486,37 @@ static const char APP_CSS[] PROGMEM =
       ".oi{font-size:12.5px;color:var(--ink-soft);line-height:1.55;"
       "padding:0 0 12px;display:none}"
       ".oi.open{display:block}"
+      // A row of Spools & scale that does not apply right now (scRows()): after
+      // .orow and .oi.open, which would otherwise show it.
+      "[data-row][hidden]{display:none}"
       // A row the device owns. Says so instead of showing a control that
       // cannot work here.
       ".od{font-size:12px;color:var(--ink-3);white-space:nowrap}"
-      // Which backend. Three segments side by side, the same shape the device
-      // shows them in - and the active one is disabled rather than merely
-      // highlighted, because there is nothing to switch to there.
-      ".btabs{display:flex;gap:8px;flex-wrap:wrap}"
-      ".btab{flex:1 1 0;min-width:104px;justify-content:center;"
+      // On a phone a row with a select or a number field gives the control a
+      // line of its own under the name; a switch stays beside it.
+      "@media(max-width:500px){.orow.w{flex-wrap:wrap}.orow.w .ov{width:100%;justify-content:flex-end}"
+      ".orow.w select{flex:1;min-width:0}}"
+      // Which backend. Two rows of segments, the local backends over the
+      // online services - and the active one is disabled rather than merely
+      // highlighted, because there is nothing to switch to there. Both rows
+      // share one grid of at most three columns, so the online row's two
+      // buttons line up under the first two local ones; a narrow phone gets
+      // two columns, never a button under 104 px.
+      ".btabs{display:grid;gap:8px;"
+      "grid-template-columns:repeat(auto-fill,minmax(max(104px,calc((100% - 16px) / 3)),1fr))}"
+      ".brow{font-size:12.5px;color:var(--ink-soft);margin:0 0 8px}"
+      ".btabs+.brow{margin-top:14px}"
+      ".btab{min-width:0;justify-content:center;"
       "background:var(--quiet);color:var(--ink-2);border-color:var(--line)}"
       ".btab:hover{background:var(--quiet-hover)}"
       ".btab.on{background:var(--btn);color:var(--accent);"
       "border-color:var(--accent-line);opacity:1;cursor:default}"
+      // An online service whose card is open, not yet the active one.
+      ".btab.open{color:var(--accent);border-color:var(--accent-line)}"
+      // Where an online service hands out its key: a short numbered list under
+      // the key field, in the hint's colour.
+      ".ksteps{font-size:12.5px;color:var(--ink-soft);line-height:1.55;margin:10px 0 16px}"
+      ".ksteps ol{margin:4px 0 0;padding-left:20px}"
       // The question ask() puts, in the page's own look instead of the
       // browser's box at the top of the window. Centred in the part of the
       // page that is on screen: inside a backend's frame --vis-top and
@@ -432,8 +602,10 @@ static const char APP_JS[] PROGMEM =
   // and puts the focus on Cancel. The text goes in as text: a tag's contents
   // can be part of it. Built on the first question, so a page that never
   // asks carries nothing; a second question answers the first with no.
+  // ic is the action's icon (data-ic), the tick when left out and none for
+  // "": a dialog's buttons take icons like every other button, Cancel the X.
   "var ASK=null;\n"
-  "function ask(text,yes,danger){"
+  "function ask(text,yes,danger,ic){"
   "if(ASK&&ASK.done)ASK.done(false);"
   "if(!ASK){var b=document.createElement('div');b.className='ask';"
   "b.innerHTML='<div class=\"ac\" role=\"dialog\" aria-modal=\"true\" aria-describedby=\"askt\">'"
@@ -453,6 +625,8 @@ static const char APP_JS[] PROGMEM =
   "var prev=document.activeElement;"
   "ASK.txt.textContent=text;ASK.yes.textContent=yes||WS.yes;ASK.no.textContent=WS.no;"
   "ASK.yes.className=danger?'danger':'';"
+  "if(ic===undefined)ic='ok';if(ic)ASK.yes.dataset.ic=ic;else delete ASK.yes.dataset.ic;"
+  "ASK.no.dataset.ic='x';"
   "ASK.box.classList.add('open');(danger?ASK.no:ASK.yes).focus();"
   "return new Promise(function(res){ASK.done=function(v){ASK.done=null;"
   "ASK.box.classList.remove('open');"
@@ -515,8 +689,10 @@ static const char APP_JS[] PROGMEM =
   // spoolmanscale:theme by anyone else (the FilaMan plugin page), and kept in
   // sessionStorage so the next page of the scale starts in it instead of
   // flashing; otherwise the
-  // browser's, when data-tsys says so. Only the parent may set it, and that
-  // is the backend: the page's frame-ancestors lets nobody else frame it.
+  // browser's, when data-tsys says so. Only the parent may set it: the
+  // backend, which frame-ancestors names - or, with "Embed from any address"
+  // on, any page that frames the scale, which then picks light or dark and
+  // nothing more.
   // Set before the body is drawn, and again on every change, with the own
   // colours laid over the new palette.
   "var SCH=(function(){var d=document.documentElement,own=d.getAttribute('data-theme'),"

@@ -20,17 +20,25 @@
 
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
+#include "app/setup_flow.h"
 #include "hardware/sd_logger.h"
+#include "services/ams_source.h"
 #include "services/backend_http.h"
 #include "services/backend.h"
+#include "services/backend_profiles.h"
 #include "services/backend_api.h"
 #include "services/filaman_api.h"
+#include "services/server_refusal.h"
 #include "services/settings_registry.h"
 #include "web/web_access.h"
 #include "web/web_jobs.h"
 #include "web/pages/page_backend_embed.h"
+#include "web/pages/page_backend_marks.h"
+#include "web/pages/page_backend_online.h"
+#include "web/pages/page_backend_sets.h"
 #include "web/web_shell.h"
 #include "ui/theme.h"
+#include "ui/ota_browser.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
 #include "lang.h"
@@ -40,12 +48,42 @@
 // FilaMan.
 static const char* label() { return T(STR_W_NAV_BACKEND); }
 
+// The backend's own pages, in a new tab: where the spools are edited. A
+// switch reloads this page, so the link always names the active one.
+static String backendOpenLink() {
+  char url[160];
+  if (!backendWebUiUrl(url, sizeof(url))) return String();
+  char open[64];
+  snprintf(open, sizeof(open), T(STR_W_BACKEND_OPEN), backendName());
+  String h = F("<p class='hint' style='margin-top:12px'><a class='go' href='");
+  h += htmlEsc(url);
+  h += F("' target='_blank' rel='noopener'>");
+  h += htmlEsc(open);
+  h += F(" &#8599;</a></p>");
+  return h;
+}
+
 static String body() {
   const bool creds = backendIsFilaMan() || backendIsBamBuddy();
+  const bool online = backendProfileIsOnline();
 
   String h;
   h.reserve(5900);
   h += F("<div class='grid'>");
+
+  // During the setup the scale waits on its credentials step while this page
+  // is open on a phone: which step it is, and that the setup goes on there.
+  // Only while that step is on the display: from the address step the same
+  // page is opened too, and there is no Next to tap on it.
+  const bool on_key_step = setup_active && otaBrowserSetupStepShown();
+  const int setup_step = on_key_step ? setupStepNumber(SETUP_STEP_CREDENTIALS) : 0;
+  if (setup_step > 0) {
+    char line[240];
+    snprintf(line, sizeof(line), T(STR_W_SETUP_BANNER), setup_step, setupStepCount());
+    h += F("<div class='card wide wr'>");
+    h += htmlEsc(line);
+    h += F("</div>");
+  }
 
   // ---- which backend ----------------------------------------------------
   // Above the address, because the address only means something once it is
@@ -55,9 +93,14 @@ static String body() {
   // loses nothing and switching back finds everything where it was.
   h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_BACKEND);
-  h += F("</h2><div class='btabs'>");
+  // Two rows, each under a caption: what runs on the user's own network, then
+  // what runs on the internet. The captions say the difference once, so a
+  // button stays a mark and a name.
+  h += F("</h2><p class='brow'>");
+  h += T(STR_W_BACKEND_ROW_LOCAL);
+  h += F("</p><div class='btabs'>");
   for (uint8_t m = 0; m < 3; m++) {
-    const bool on = (backendMode() == (BackendMode)m);
+    const bool on = !online && backendMode() == (BackendMode)m;
     h += F("<button class='btab");
     if (on) h += F(" on");
     h += F("' data-m='");
@@ -65,13 +108,19 @@ static String body() {
     h += F("'");
     if (on) h += F(" disabled");
     h += F(">");
+    addModeMark(h, (BackendMode)m);
     h += backendModeName((BackendMode)m);
     h += F("</button>");
   }
+  h += F("</div><p class='brow'>");
+  h += T(STR_W_BACKEND_ROW_ONLINE);
+  h += F("</p><div class='btabs'>");
+  h += backendOnlineTabs();
   h += F("</div><span class='msg' id='bm-s'></span>"
-         "<p class='note'>");
-  h += T(STR_W_BACKEND_NOTE);
+         "<p class='note' id='bm-n'>");
+  h += backendOnlineNote();
   h += F("</p>");
+  h += backendOpenLink();
   // With the colours following the backend, a switch takes the panel to the
   // new backend's palette on the next boot. Said after the reload that
   // follows a switch, with the restart button when this browser may restart
@@ -83,34 +132,44 @@ static String body() {
     h += T(STR_W_BACKEND_THEME_NOTE);
     h += F("</p>");
     if (can_restart) {
-      h += F("<div class='inrow' style='margin-top:10px'><button class='quiet' id='bm-rb' type='button'>");
+      h += F("<div class='inrow' style='margin-top:10px'><button class='quiet' id='bm-rb' type='button' data-ic='pw'>");
       h += T(STR_W_RESTART);
       h += F("</button></div>");
     }
   }
   h += F("</div>");
 
+  h += backendOnlineCards();
+
   // ---- address ----------------------------------------------------------
+  // An online service's address belongs to its card above; what is left here
+  // is how the connection is kept.
   h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_BACKEND_ADDR);
-  h += F("</h2><div class='field'><label>");
+  h += F("</h2>");
+  if (online) {
+    h += F("<span class='msg' id='hs-s'></span>");
+  } else {
+  h += F("<div class='field'><label>");
   h += T(STR_W_HOST_LABEL);
   h += F(" &middot; ");
-  h += backendName();
+  h += htmlEsc(backendName());
   h += F("</label><div class='inrow'>"
          "<input id='hs' type='text' maxlength='63' spellcheck='false' value='");
   h += htmlEsc(backendHost());
   h += F("' placeholder='spoolman.local:7912'>"
-         "<button onclick='setHost()'>");
+         "<button onclick='setHost()' data-ic='ok'>");
   h += T(STR_W_SAVE);
   h += F("</button></div><span class='msg' id='hs-s'></span>"
          "<span class='hint'>");
   h += T(STR_W_HOST_HINT);
   h += F(" ");
   h += T(STR_W_HOST_PORTHINT);
+  h += F("</span></div>");
+  }
   // Only means anything for an https address, and is shown with every one so
   // the way to a self-signed server is where the address is typed.
-  h += F("</span></div><label class='check' style='margin-top:12px'><span class='switch'>"
+  h += F("<label class='check' style='margin-top:12px'><span class='switch'>"
          "<input id='ti' type='checkbox'");
   if (backendTlsInsecure()) h += F(" checked");
   h += F("><i></i></span>");
@@ -139,7 +198,7 @@ static String body() {
   h += F("</span></span></div></div></div>");
 
   // ---- credentials, only where there are any ----------------------------
-  if (!creds) {
+  if (!creds && !online) {
     // Spoolman needs none, and says so first. Below that the access for the
     // cases that do: Spoolman behind a proxy with a password, or a server
     // that speaks Spoolman's API and wants a key.
@@ -176,7 +235,7 @@ static String body() {
     h += F("</label><div class='inrow'><input id='sk' type='password' "
            "autocomplete='new-password' value='");
     h += spoolmanAuthSecret()[0] ? F("________________") : F("");
-    h += F("'></div></div><div class='inrow'><button id='sa-b'>");
+    h += F("'></div></div><div class='inrow'><button id='sa-b' data-ic='ok'>");
     h += T(STR_W_SAVE);
     h += F("</button><span class='msg' id='sa-s'></span></div>");
     // The address changed since the secret was entered: it stays stored, but
@@ -197,6 +256,53 @@ static String body() {
       h += F("</p>");
     }
     h += F("</div>");
+
+    // ---- AMS source, Spoolman only --------------------------------------
+    // Spoolman has no printers. A service beside it that listens to the
+    // printer answers for them, and the AMS view and the bay picker appear
+    // once its address is set. The prose says first that it is a server of
+    // its own.
+    h += F("<div class='card wide'><h2>");
+    h += T(STR_W_C_AMS_SOURCE);
+    h += F("</h2><p class='hint'>");
+    h += T(STR_W_AMS_SOURCE_HINT);
+    h += F("</p>");
+    // What the source said about itself, so a wrong address or a source that
+    // only reads shows here rather than as a missing button on the device.
+    if (amsSourceConfigured()) {
+      h += F("<p class='note'>");
+      if (amsSourceKnown()) {
+        char line[96];
+        snprintf(line, sizeof(line), T(STR_W_AMS_SOURCE_SEEN),
+                 amsSourceServerName()[0] ? amsSourceServerName() : "?",
+                 amsSourceServerVersion());
+        h += htmlEsc(line);
+        if (!amsSourceCanAssign()) {
+          h += F(" - ");
+          h += T(STR_W_AMS_SOURCE_RO);
+        }
+      } else {
+        h += T(STR_W_AMS_SOURCE_UNSEEN);
+      }
+      h += F("</p>");
+    }
+    h += F("<div class='field'><label>");
+    h += T(STR_W_AMS_SOURCE_ADDR);
+    h += F("</label><div class='inrow'><input id='as' type='text' maxlength='95' "
+           "spellcheck='false' placeholder='openspoolman.local:8001' value='");
+    h += htmlEsc(amsSourceHost());
+    h += F("'></div></div><div class='field'><label>");
+    h += T(STR_W_APIKEY);
+    h += F(" &middot; ");
+    h += T(amsSourceHasKey() ? STR_W_SET : STR_W_UNSET);
+    h += F("</label><div class='inrow'><input id='ak' type='password' "
+           "autocomplete='new-password' value='");
+    h += amsSourceHasKey() ? F("________________") : F("");
+    h += F("'></div></div><div class='inrow'><button id='as-b' data-ic='ok'>");
+    h += T(STR_W_SAVE);
+    h += F("</button><span class='msg' id='as-s'></span></div></div>");
+  } else if (online) {
+    // Their key sits on the service's own card.
   } else if (backendIsBamBuddy()) {
     // One key rather than two, and it may legitimately stay empty: an
     // instance with authentication switched off answers without it.
@@ -209,7 +315,7 @@ static String body() {
     h += F("</label><div class='inrow'>"
            "<input id='bk' type='password' placeholder='bb_...' value='");
     h += bambuddyApiKey()[0] ? F("________________") : F("");
-    h += F("'><button onclick='setBb()'>");
+    h += F("'><button onclick='setBb()' data-ic='ok'>");
     h += T(STR_W_SAVE);
     h += F("</button></div><span class='msg' id='bk-s'></span></div>"
            "<p class='note'>");
@@ -225,7 +331,7 @@ static String body() {
     h += F("</label><div class='inrow'>"
            "<input id='fk' type='password' placeholder='fm_...' value='");
     h += filamanApiKey()[0] ? F("________________") : F("");
-    h += F("'><button onclick='setKey()'>");
+    h += F("'><button onclick='setKey()' data-ic='ok'>");
     h += T(STR_W_SAVE);
     h += F("</button></div><span class='msg' id='fk-s'></span></div>"
            "<div class='field'><label>");
@@ -234,7 +340,7 @@ static String body() {
     h += T(filamanDeviceToken()[0] ? STR_W_SET : STR_W_UNSET);
     h += F("</label><div class='inrow'>"
            "<input id='fc' type='text' maxlength='12' spellcheck='false' placeholder='ABC123'>"
-           "<button onclick='reg()'>");
+           "<button onclick='reg()' data-ic='add'>");
     h += T(STR_W_REGISTER);
     h += F("</button></div><span class='msg' id='fc-s'></span></div>"
            "<p class='note'>");
@@ -253,8 +359,13 @@ static String body() {
   h += T(STR_W_LOADING);
   h += F("</p></div></div>");
 
-  // Last, because it is needed once while setting things up.
+  // Near the end, because it is needed once while setting things up.
   h += backendEmbedCard();
+
+  // ---- the second server set ---------------------------------------------
+  // Last: most people have one server, and until a second one is set up this
+  // is a single line.
+  h += backendSetsCard();
 
   h += F("</div>");
   if (can_restart) h += webShellRestartUi();
@@ -268,6 +379,9 @@ static String body() {
   h += F(",none:"); h += jsStr(T(STR_W_NO_OPTIONS));
   h += F(",swap:"); h += jsStr(T(STR_W_BACKEND_ASK));
   h += F("};"
+         // Where the answer of the address test goes. An online service's card
+         // sets its own line.
+         "let HM='hs-s';"
          // No ms: these answers stand. /api/host replies with the result of a
          // real health check and /api/filaman/register with the HTTP status of
          // the registration - neither is worth clearing after four seconds.
@@ -279,12 +393,12 @@ static String body() {
          // The test runs on the device's worker; this asks for its answer
          // twice a second for up to twenty seconds.
          "function hostPoll(n){getJson('/api/host').then(function(d){"
-         "if(!d){flash('hs-s',WS.err,true);return;}"
+         "if(!d){flash(HM,WS.err,true);return;}"
          "if(d.state==='running'){if(n<40)setTimeout(function(){hostPoll(n+1);},500);"
-         "else flash('hs-s',WS.err,true);return;}"
+         "else flash(HM,WS.err,true);return;}"
          // bad rather than !ok: a BamBuddy key that is not entered yet leaves
          // the test unfinished without being a fault.
-         "if(d.state==='done')flash('hs-s',d.msg,d.bad);});}"
+         "if(d.state==='done')flash(HM,d.msg,d.bad);});}"
          // A stored key is shown as underscores so its length gives nothing
          // away. Sending those back would overwrite the real one with them.
          "function guard(v){return v.indexOf('_')!==0;}"
@@ -312,6 +426,10 @@ static String body() {
          // A secret typed in now belongs to this address: the line asking
          // for it goes.
          "if(guard(k)&&$('sa-r'))$('sa-r').style.display='none';});});}"
+         // The AMS source: address, then the key the same way as above.
+         "if($('as-b'))$('as-b').addEventListener('click',function(){"
+         "const k=$('ak').value;"
+         "postFlash('/api/ams-source',$('as').value+'\\n'+(guard(k)?'1'+k:'0'),'as-s');});"
          "function setKey(){const v=$('fk').value;"
          "if(!guard(v))return;postFlash('/api/filaman/key',v,'fk-s');}"
          "function reg(){flash('fc-s',M.test,false);"
@@ -347,6 +465,9 @@ static String body() {
          // put it back. A switch claiming a state the scale is not in is worse
          // than no answer at all.
          "if(!r2.ok){c.checked=!want;flash('os-s',WS.err,true,4000);return;}"
+         // A row other parts of the page are built from: the whole page,
+         // or a card below keeps describing the old value.
+         "if(d.reload){location.reload();return;}"
          "flash('os-s',WS.ok,false,4000);load();});});"
          "w.appendChild(c);w.appendChild(document.createElement('i'));"
          "v.appendChild(w);}"
@@ -362,6 +483,7 @@ static String body() {
          "if(i===d.v)op.selected=true;sel.appendChild(op);});"
          "sel.addEventListener('change',()=>{"
          "post('/api/settings',d.id+'='+sel.value).then(r2=>{"
+         "if(r2.ok&&d.reload){location.reload();return;}"
          "flash('os-s',r2.ok?WS.ok:WS.err,!r2.ok,4000);load();});});"
          "v.appendChild(sel);}"
 
@@ -388,7 +510,7 @@ static String body() {
          // doRestart() comes from webShellRestartUi(), on the page only
          // together with the button.
          "if($('bm-rb'))$('bm-rb').addEventListener('click',doRestart);"
-         "document.querySelectorAll('.btab').forEach(b=>{"
+         "document.querySelectorAll('.btab[data-m]').forEach(b=>{"
          "b.addEventListener('click',()=>{"
          "const n=b.textContent;"
          "ask(M.swap.replace('%s',n)).then(ok=>{if(!ok)return;"
@@ -406,8 +528,9 @@ static String body() {
          "d.forEach(x=>c.appendChild(orow(x)));"
          "const m=document.createElement('span');m.className='msg';m.id='os-s';"
          "c.appendChild(m);});}"
-         "load();"
-         "</script>");
+         "load();");
+  h += backendOnlineScript();
+  h += F("</script>");
   return h;
 }
 
@@ -422,6 +545,8 @@ static String settingsJson() {
   bool first = true;
   for (size_t i = 0; i < SETTINGS_COUNT; i++) {
     const SettingDesc &s = SETTINGS[i];
+    // The backend options only: Spools & scale has a section of its own.
+    if (s.section != SEC_BACKEND) continue;
     if (!settingVisible(s)) continue;
     if (!first) j += ',';
     first = false;
@@ -443,6 +568,7 @@ static String settingsJson() {
     if (s.str_info) {
       j += F(",\"info\":\""); j += jsonEsc(T((StringID)s.str_info)); j += F("\"");
     }
+    if (s.reload_page) j += F(",\"reload\":1");
     if (!device_only && s.opt_str && s.opt_count) {
       j += F(",\"opts\":[");
       for (uint8_t v = 0; v < s.opt_count; v++) {
@@ -472,6 +598,9 @@ static String settingsJson() {
 }
 
 static void routes(WebServer &srv) {
+  backendSetsRoutes(srv);
+  backendOnlineRoutes(srv);
+
   // Switching the backend. Only the intent is recorded: this runs in the loop
   // task, already deep in the WebServer stack, and backendApplyMode() rebuilds
   // screens and makes requests of its own. appLoop() carries it out.
@@ -479,7 +608,8 @@ static void routes(WebServer &srv) {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_BACKEND))) return;
     const long m = srv.arg("plain").toInt();
     if (m < 0 || m > 2) { srv.send(400, "text/plain", T(STR_W_ERROR)); return; }
-    if ((BackendMode)m == backendMode()) {
+    // On an online service the mode is Spoolman already; the local one is a change.
+    if ((BackendMode)m == backendMode() && !backendProfileIsOnline()) {
       srv.send(200, "text/plain", backendName());
       return;
     }
@@ -497,8 +627,10 @@ static void routes(WebServer &srv) {
   // "<id>=<value>", the same plain text body every other setting route on this
   // page takes. settingSet() is the only thing that writes an option, so this
   // cannot forget what a device callback does - it runs the same code.
+  // Named after the settings page: the switches of its Spools & scale section
+  // (page_config_scale.cpp) write here as well as the backend's own options.
   srv.on("/api/settings", HTTP_POST, [&srv]() {
-    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_BACKEND))) return;
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
     String body = srv.arg("plain");
     const int eq = body.indexOf('=');
     if (eq <= 0) { srv.send(400, "text/plain", T(STR_W_ERROR)); return; }
@@ -520,6 +652,8 @@ static void routes(WebServer &srv) {
     }
 
     settingSet(*s, (uint8_t)v);
+    // The scale menu or More options, if open on the scale, shows it at once.
+    web_settings_refresh_pending = true;
     logSDf("Web: %s -> %ld", s->id, v);
     srv.send(200, "text/plain", T(STR_W_SAVED));
   });
@@ -597,9 +731,11 @@ static void routes(WebServer &srv) {
                                                                       : STR_SM_AUTH_MISSING)
                              + ", HTTP " + String(r.code) + ")";
       else if (!r.ok)   msg += " (HTTP " + String(r.code) + ")";
+      else if (r.refused) msg += String(" (") + T(serverRefusalTitleId(serverRefusalOf(r.refused)))
+                               + ", HTTP " + String(r.refused) + ")";
       // A key that is simply not entered yet is the normal state halfway
       // through the setup, not a fault, so it is not shown in red.
-      const bool bad = !r.ok && !no_key;
+      const bool bad = (!r.ok && !no_key) || r.refused;
       String j = String("{\"state\":\"done\",\"ok\":") + (r.ok ? "true" : "false") +
                  ",\"bad\":" + (bad ? "true" : "false") +
                  ",\"msg\":\"" + jsonEsc(msg.c_str()) + "\"}";
@@ -661,7 +797,7 @@ static void routes(WebServer &srv) {
     secret.trim();
     // Refused whole rather than cut: a cut token fails at the server later,
     // with nothing to say why.
-    if (!spoolmanSetAuth((uint8_t)mode, user.c_str(), rest[0] == '1' ? secret.c_str() : nullptr)) {
+    if (!backendApplyAuth((uint8_t)mode, user.c_str(), rest[0] == '1' ? secret.c_str() : nullptr)) {
       char msg[160];
       snprintf(msg, sizeof(msg), T(STR_W_SM_SECRET_LONG), (unsigned)SM_SECRET_MAX_LEN);
       srv.send(400, "text/plain", msg);
@@ -672,6 +808,34 @@ static void routes(WebServer &srv) {
     if (strlen(backendBaseUrl()) > 7) {   // longer than "http://"
       if (webJobState() == WJS_DONE) webJobTake();
       webJobStart(WJ_HOST_TEST, nullptr, false);
+    }
+    srv.send(200, "text/plain", T(STR_W_SAVED));
+  });
+
+  // Body: the address, then the key on a second line - "1" and a new one, or
+  // "0" to keep the stored one. An empty address switches the source off.
+  srv.on("/api/ams-source", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_BACKEND))) return;
+    const String body = srv.arg("plain");
+    const int nl = body.indexOf('\n');
+    if (nl < 0 || nl + 1 >= (int)body.length()) {
+      srv.send(400, "text/plain", T(STR_W_ERROR));
+      return;
+    }
+    String host = body.substring(0, nl);
+    host.trim();
+    const bool new_key = body[nl + 1] == '1';
+    String key = body.substring(nl + 2);
+    key.trim();
+    // Same rule as the online cards: a key goes only to the address it was
+    // entered for, so a new address asks for it again instead of saving.
+    if (!new_key && amsSourceHostNeedsKey(host.c_str())) {
+      srv.send(400, "text/plain", T(STR_W_ONLINE_REKEY));
+      return;
+    }
+    if (!backendApplyAmsSource(host.c_str(), new_key ? key.c_str() : nullptr)) {
+      srv.send(400, "text/plain", T(STR_W_ERROR));
+      return;
     }
     srv.send(200, "text/plain", T(STR_W_SAVED));
   });

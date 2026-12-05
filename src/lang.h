@@ -22,7 +22,6 @@ enum StringID {
   STR_CANCEL,
   STR_BACK,
   STR_CONFIRM,
-  STR_RETRY,
   STR_ENTER_NEW_ID,
 
   // Mainscreen Labels
@@ -65,11 +64,9 @@ enum StringID {
   STR_WIFI_TITLE,
   STR_WIFI_SCAN,
   STR_WIFI_NO_NET,
-  STR_WIFI_PASS_TITLE,
   STR_WIFI_PASS_HINT,
   STR_WIFI_PASS_PLACEHOLDER,
   STR_WIFI_CONNECTING,
-  STR_WIFI_SUCCESS,
 
   // Spoolman IP
   STR_SPOOLMAN_TITLE,
@@ -108,8 +105,6 @@ enum StringID {
 
   // Calibration
   STR_CAL_TITLE,
-  STR_CAL_FACTOR,
-  STR_CAL_OK,
   STR_CAL_ZERO_ERR,
   STR_BTN_CALCULATE,
 
@@ -146,17 +141,11 @@ enum StringID {
   STR_OTA_BROWSER_TITLE,
   STR_OTA_NO_WIFI,
   STR_OTA_OPEN_BROWSER,
-  STR_OTA_FILE_HINT,
   STR_OTA_WAITING,
   STR_OTA_UPLOADING,
   STR_OTA_SUCCESS,
   STR_OTA_FAIL,
-  STR_BTN_STOP_SERVER,
   STR_OTA_CURRENT,
-
-  // Info Screen
-  STR_INFO_VERSION,
-  STR_INFO_HINT,
 
   // QR Popups
   STR_QR_KOFI_DESC,
@@ -166,16 +155,9 @@ enum StringID {
 
   // Weight popup
   STR_POPUP_DRIED_Q,
-  STR_POPUP_WEIGHT_Q,
-  STR_BTN_EMPTY_SPOOL,
   STR_BTN_CONFIRMED,
 
   // Spool weight sub-popup
-  STR_SPOOL_WEIGHT_TITLE,
-  STR_BTN_THIS_SPOOL,
-  STR_BTN_THIS_FILAMENT,
-  STR_BTN_THIS_VENDOR,
-
   // Link Flow
   STR_LINK_BAMBU_TITLE,
   STR_LINK_NTAG_TITLE,
@@ -200,7 +182,6 @@ enum StringID {
   STR_LINK_OK,
 
   // Tare
-  STR_TARE_OK,
   STR_TARE_NOT_READY,
 
   STR_API_ERROR,
@@ -209,9 +190,6 @@ enum StringID {
   STR_REBOOT_TITLE,
   STR_REBOOT_MSG,
   STR_REBOOT_BTN,
-
-  // WiFi connecting result
-  STR_WIFI_CONN_FAILED,
 
   // WiFi quality
   STR_WIFI_QUAL_EXCELLENT,
@@ -234,15 +212,6 @@ enum StringID {
   STR_ARCHIVE_CONFIRM,
 
   // Weight popup archive button
-  STR_BTN_ARCHIVE_EMPTY,
-
-  // Welcome language select
-  STR_WELCOME_LANG_TITLE,
-  STR_WELCOME_LANG_HINT,
-
-  // WiFi scan count
-  STR_WIFI_NETWORKS_FOUND,
-
   // Bag weight current label
   STR_BAG_CURRENT,
 
@@ -254,15 +223,8 @@ enum StringID {
   STR_LINK_CTX_NOT_IN_SM,
 
   // Weight popup buttons (with snprintf)
-  STR_BTN_NO_BAG_VAL,
-  STR_BTN_WITH_BAG_VAL,
-  STR_BTN_NEW_SPOOL_VAL,
-
   // First boot welcome screen
   STR_FIRSTBOOT_TITLE,
-  STR_FIRSTBOOT_SUB,
-  STR_FIRSTBOOT_HINT,
-  STR_FIRSTBOOT_BTN,
 
   // Extra fields screen
   STR_EXTRA_FIELDS_TITLE,
@@ -276,12 +238,9 @@ enum StringID {
 
   // Calibration reminder screen (end of first setup)
   STR_CAL_REMINDER_TITLE,
-  STR_CAL_REMINDER_MSG,
-  STR_CAL_REMINDER_LATER,
   STR_CAL_REMINDER_NOW,
 
   // Calibration TARE hint
-  STR_CAL_TARE_HINT,
 
   // Extra fields test button
 
@@ -306,7 +265,6 @@ enum StringID {
   STR_GH_OTA_FLASH_OK,
   STR_GH_OTA_FLASH_FAIL,
   STR_GH_OTA_INSTALLED,
-  STR_GH_OTA_LATEST,
   STR_GH_OTA_PRERELEASE,
   STR_GH_OTA_AUTOCHECK,
   STR_GH_OTA_OLDER,
@@ -401,7 +359,6 @@ enum StringID {
   STR_COPY_NO_SPOOLS,
 
   // First boot skip button
-  STR_BTN_SKIP_SETUP,
 
   // Unlink spool
   STR_UNLINK_BTN,
@@ -426,11 +383,7 @@ enum StringID {
   STR_LIST_MORE_MATS,
 
   // Auto-Weight
-  STR_AUTO_WEIGHT_TITLE,
   STR_AUTO_WEIGHT_INFO,
-  STR_AUTO_WEIGHT_ENABLE,
-  STR_AUTO_WEIGHT_DISABLE,
-
   // Location
   STR_BTN_LOCATION,
   STR_LOCATION_TITLE,
@@ -479,13 +432,8 @@ enum StringID {
 
   // Web interface, shared by the firmware upload and the credential entry
   STR_WEB_TITLE,
-  STR_WEB_SETUP_HINT,
-  STR_WEB_SETUP_HINT_BB,
   STR_BTN_WEB_SETUP,
-  STR_BTN_FINISH,
   STR_BTN_NEXT,
-  STR_SETUP_BACKEND_HINT,
-  STR_CONNECTED,
   STR_ON,
   STR_OFF,
   STR_BTN_OPEN_BROWSER,
@@ -548,10 +496,6 @@ enum StringID {
   STR_SCREENOFF_NEVER,
   STR_FLM_AUTOLINK_INFO,
   STR_FLM_TAGLESS_INFO,
-  STR_BTN_THIS_SPOOL_FM,
-  STR_BTN_THIS_FILAMENT_FM,
-  STR_BTN_THIS_VENDOR_FM,
-  STR_BTN_ARCHIVE_EMPTY_FM,
   // Auto AMS assignment (FilaMan)
   STR_AMS_TITLE,
   STR_AMS_SUB,
@@ -688,8 +632,6 @@ enum StringID {
   STR_W_NO_CREDS,
   STR_W_C_DRYING,
   STR_W_DRY_MATERIAL,
-  STR_W_DRY_YELLOW,
-  STR_W_DRY_RED,
   STR_W_DRY_STORAGE,
   STR_W_DRY_SEALED,
   STR_W_DRY_DAYS,
@@ -749,7 +691,6 @@ enum StringID {
   STR_W_FW_RESTARTING,
   STR_W_FW_FAIL,
   STR_W_FW_RETRY,
-  STR_W_C_FW_GITHUB,
   STR_W_FW_CHANNEL,
   STR_W_FW_CH_STABLE,
   STR_W_FW_CH_PRE,
@@ -809,7 +750,6 @@ enum StringID {
   STR_W_LOG_DELETE_ALL_ASK_ONE,
   STR_TZ_TITLE,
   STR_TZ_HINT,
-  STR_W_TZ_NOTE,
 
   // FilaMan fields: what the scale writes, and what it leaves to the Bambu
   // Lab plugin
@@ -891,8 +831,6 @@ enum StringID {
 
   // Replaces the archive button on a spool that is already archived. Carries
   // the weight in its subtitle, so the button says what it will write.
-  STR_BTN_REACTIVATE,
-
   // The backend options, mirrored in the browser from the one registry.
   // Appended rather than grouped with the other web strings: the array in
   // lang.cpp is positional, so inserting in the middle moves every entry
@@ -907,7 +845,6 @@ enum StringID {
   // Waking on load. Documented in user_options.h from the day it was written
   // and never switchable - loadPrefs() read it, display_power.cpp acted on it,
   // and nothing ever wrote it.
-  STR_W_C_PANEL,
   STR_W_WAKE,
   STR_W_WAKE_HINT,
 
@@ -915,7 +852,6 @@ enum StringID {
   // was off the bus stores a factor built from -1 samples, and until now the
   // only way back was erasing NVS.
   STR_CAL_RESET_CONFIRM,
-  STR_CAL_RESET_DONE,
   STR_CAL_RANGE_ERR,
   STR_CAL_IMPLAUSIBLE,
   STR_W_R_I2C,
@@ -930,14 +866,10 @@ enum StringID {
   STR_TW_FMT_OPENSPOOL,
   STR_TW_FMT_FILAMAN,
   STR_TW_FMT_ACE,
-  STR_W_C_TAGOPTS,
-  STR_W_TAGOPT_ASK,
-  STR_W_TAGOPT_FMT,
   STR_W_TAGOPT_NOTE,
   STR_W_LOG_DOWNLOAD,
   // Same in both languages: it labels a 68px button and "Kalibrierung
   // zuruecksetzen" does not fit on one.
-  STR_BTN_CAL_RESET_SHORT,
   // Shown at the top of the link list when nothing matched the tag's material
   // and the filter was dropped to keep the list from being empty.
   STR_LIST_MAT_IGNORED,
@@ -951,7 +883,6 @@ enum StringID {
   STR_TW_BTN_REWRITE,
   STR_TW_MISM_TAG,
   STR_TW_MISM_SERVER,
-  STR_W_TAGOPT_MISM,
   // The tag page says in German what tag_write.cpp reports in English. That
   // file cannot reach lang.h - T() collides with ArduinoJson's template
   // parameter - so it hands out the parts and page_tags.cpp assembles them.
@@ -1100,7 +1031,6 @@ enum StringID {
   STR_AMSV_WINDOW_HEAD,
   STR_AMSV_BTN_WINDOW,
   STR_W_HOST_SAVED_ONLY,      // the address took, the test could not run
-  STR_WIFI_ALREADY_CONNECTED, // setup, a link that was up before the WiFi step
   STR_BTN_WIFI_CHANGE,
   STR_BTN_WIFI_PORTAL,        // WiFi setup by phone: button, screen, page
   STR_PORTAL_TITLE,
@@ -1165,7 +1095,6 @@ enum StringID {
   STR_AMSV_DRYING_MIN,        // "Drying %d min" - a cycle without a target temperature
   STR_AMSV_DRYING,            // "Drying" - neither figure reported
   STR_AMSD_TYPE_CONFLICT,     // "Printer reports %s - ...", the printer's material
-  STR_W_SNAPMAKER,            // web config: the switch for Snapmaker tags
   STR_W_SNAPMAKER_HINT,       // what it costs and why it is off
   STR_PART_HINT_TITLE,        // device popup: the old partition table
   STR_PART_HINT_TEXT,
@@ -1386,9 +1315,6 @@ enum StringID {
   STR_PART_HINT_ERASE,
   STR_INIT_W_FAIL_TEXT,
   // Empty spool weight, weighed or typed in (issue #40)
-  STR_TARE_CHOICE_TITLE,
-  STR_TARE_CHOICE_WEIGH,
-  STR_TARE_CHOICE_TYPE,
   STR_TARE_ENTER_TITLE,
   STR_TARE_ENTER_REST,
   STR_TARE_ENTER_RANGE,
@@ -1413,7 +1339,6 @@ enum StringID {
   STR_W_TLS_KEEP,
   STR_W_TLS_KEEP_HINT,
   // The address screen on the device
-  STR_SP_HTTPS_HINT,
   STR_SP_HTTPS_TITLE,
   // The printer page's print position card, and the calibration page
   STR_W_P_CAL_TITLE,
@@ -1634,7 +1559,6 @@ enum StringID {
   // The bag weight at 0: the menu row says so, and the weight popup has one
   // button instead of two
   STR_BAG_OFF_SUB,
-  STR_BTN_WEIGHT_VAL,
   STR_LBL_SPOOL_TARE_CAP,
   STR_BAG_HELP_TEXT,
   STR_W_C_EMBED,
@@ -1731,7 +1655,6 @@ enum StringID {
   // Printer screen: the model and label stock grids
   STR_PRN_TAG_RECOMMENDED,
   STR_PRN_TAG_EXPERIMENTAL,
-  STR_PRN_MEDIA_NO_LAYOUT,
   // Spoolman: the companion field beside the native tags
   STR_TAG_COMP,
   STR_TAG_COMP_INFO,
@@ -1801,7 +1724,540 @@ enum StringID {
   STR_IDPAD_NOT_FOUND,        // %d: the id that was typed
   STR_IDPAD_NOT_FOUND_HINT,   // under it
   STR_ID_SPOOL_STATUS,        // the status line while a spool is shown by its id
+  STR_SMAMS_ASK_INFO,
+  STR_W_C_AMS_SOURCE,
+  STR_W_AMS_SOURCE_HINT,
+  STR_W_AMS_SOURCE_ADDR,
+  STR_SMAMS_LOC,
+  STR_SMAMS_LOC_SUB,
+  STR_SMAMS_LOC_INFO,
+  STR_AMSV_ERR_READONLY,
+  STR_AMSV_ERR_UNKNOWN,
+  STR_AMSV_ERR_INVENTORY,
+  STR_AMSV_ERR_OFFLINE,
+  STR_AMSD_TAKEOUT_Q,
+  STR_AMSD_TAKEOUT_BTN,
+  STR_W_AMS_SOURCE_SEEN,
+  STR_W_AMS_SOURCE_RO,
+  STR_W_AMS_SOURCE_UNSEEN,
+  // Creality CFS tags
+  STR_W_CREALITY_HINT,
+  STR_TW_ERR_NOT_BLANK,
+  STR_TW_CFS_ASK_TITLE,
+  STR_TW_CFS_ASK_HINT,
+  STR_TW_CFS_REPLACE,
+  STR_TW_CFS_UPD_TITLE,
+  STR_TW_CFS_UPD_HINT,
+  STR_TW_CFS_OVR_TITLE,
+  STR_TW_CFS_OVR_HINT,
+  STR_TW_CFS_SID_TITLE,
+  STR_TW_CFS_SID_HINT,
+  // Backend page: a second, parked server set
+  STR_W_C_SERVER_SETS,
+  STR_W_SETS_HINT,
+  STR_W_SETS_ACTIVE,
+  STR_W_SETS_PARKED,
+  STR_SETS_SWITCH_TO,
+  STR_W_SETS_CREATE_ASK,
+  STR_W_SETS_NAME_PH,
+  STR_W_SETS_OFF_HINT,
+  STR_W_SETS_EDIT,
+  STR_W_SETS_DELETE,
+  STR_W_SETS_DELETE_ASK,
+  STR_COLOR_TILE_TWO,
+  STR_COLOR_TILE_CLEAR,
+  STR_W_SHOT_COPY,
+  STR_W_SHOT_COPIED,
+  STR_W_SHOT_COPY_HINT,
+  STR_GH_OTA_NOT_CHECKED,
+  STR_INFO_PRODUCT,
+  STR_INFO_SUB_KOFI,
+  STR_INFO_SUB_GITHUB,
+  STR_INFO_SUB_DISCORD,
+  STR_INFO_SUB_MAKER,
+  STR_QR_SCAN_HINT,
+  STR_WEB_QR_BTN,
+  STR_WEB_QR_HINT,
+  STR_WEB_OR,
+  STR_WEB_STEP_CREDS,
+  STR_WEB_STEP_CREDS_BB,
+  STR_WEB_DRY_HINT,
+  STR_OTA_FILE_NAME,
+  STR_OTA_INSTALLED_CAP,
+  STR_OTA_RETRY_HINT,
+  STR_WB_SENT,
+  STR_WB_UNCHANGED,
+  STR_WB_RISE,
+  STR_WP_RISE_LINE,
+  STR_WP_SEND,
+  STR_WP_SEND_ANYWAY,
+  STR_WP_BAG_MINUS,
+  STR_WP_REACTIVATE,
+  STR_WP_REACT_SUB,
+  STR_WP_BAG_ROW,
+  STR_WP_BAG_SUB,
+  STR_WP_BAG_HINT,
+  STR_WP_AUTO_ROW,
+  STR_WP_AUTO_SUB,
+  STR_WP_ARCHIVE,
+  STR_WP_OPTIONS,
+  STR_WP_FULL,
+  STR_WP_FULL_SUB,
+  STR_WP_WEIGH_EMPTY,
+  STR_WP_WEIGH_EMPTY_SUB,
+  STR_WP_TYPE_EMPTY,
+  STR_WP_TYPE_EMPTY_SUB,
+  STR_SW_SCOPE_TITLE,
+  STR_SW_ONLY_SPOOL,
+  STR_SW_ALL_FILAMENT,
+  STR_SW_ALL_VENDOR,
+  STR_SW_CURRENT,
 
+  // First setup frame and welcome (setup redesign)
+  STR_SETUP_STEP_OF,
+  STR_WELCOME_TRILINGUAL,
+  STR_WELCOME_STEPS_AHEAD,
+  STR_SETUP_TILE_WIFI,
+  STR_SETUP_TILE_BACKEND,
+  STR_SETUP_TILE_SERVER,
+  STR_SETUP_TILE_SCALE,
+  STR_SETUP_SKIP,
+  STR_SETUP_START,
+  STR_WIFI_RESCAN,
+  STR_WIFI_CONNECTED_TO,
+  STR_WIFI_CONN_DETAIL,
+  STR_WIFI_NO_LINK,
+  STR_WIFI_FAIL_HINT,
+  STR_WIFI_PASS_AGAIN,
+  STR_SETUP_NO_SERVER,
+  STR_SP_EXAMPLE,
+  STR_SP_CONNECT,
+  STR_SP_IN_BROWSER,
+  STR_SP_CONNECTED,
+  STR_SP_REACHED,
+  STR_SP_NO_ANSWER,
+  STR_SP_NO_ANSWER_HINT,
+  STR_WIFI_24_ONLY,
+  STR_SETUP_LATER,
+  STR_SETUP_CREDS_TITLE,
+  STR_CAL_STEP_EMPTY,
+  STR_CAL_STEP_PLACE,
+  STR_CAL_STEP_CHECK,
+  STR_CAL_EMPTY_PAN,
+  STR_CAL_SCALE_NOW,
+  STR_CAL_LATER_WHERE,
+  STR_CAL_CUR_FACTOR,
+  STR_CAL_ZERO_BTN,
+  STR_CAL_PLACE_KNOWN,
+  STR_CAL_ABOUT_1KG,
+  STR_CAL_SHOWS_NOW,
+  STR_CAL_ENTERED,
+  STR_CAL_NEW_FACTOR,
+  STR_CAL_AGAIN,
+  STR_CAL_LOOKS_RIGHT,
+  STR_WHOLE_GRAM_SUB,
+  STR_CAL_RESET_ROW,
+  STR_CAL_RESET_ROW_SUB,
+  STR_SETUP_DONE_TITLE,
+  STR_SETUP_DONE_PATH,
+  STR_SETUP_DONE_CREDS,
+  STR_SETUP_DONE_UNCAL,
+  STR_SETUP_DONE_HINT,
+  STR_SETUP_GO,
+  STR_CAL_LIVE_G,
+  STR_CAL_LIVE_RAW,
+  STR_DRY_PAD_HINT_YELLOW,
+  STR_DRY_PAD_HINT_RED,
+  STR_AMS_PAD_HINT,
+  STR_ID_PAD_LINK_TITLE,
+  STR_ID_PAD_COPY_TITLE,
+  STR_ID_PAD_WHERE,
+  STR_TAGNEW_NEEDS_DENSITY,
+  STR_TAGNEW_DENSITY_BTN,
+  STR_DENSITY_PAD_TITLE,
+  STR_DENSITY_PAD_HINT,
+  STR_TAGNEW_DENSITY_TYPICAL,
+  STR_DENSITY_PAD_TYPICAL,
+  STR_DENSITY_TAKE,
+  STR_DENSITY_CHANGE,
+  STR_W_L_TAPE_FIXED,
+  STR_REFUSED_ACCESS_TEXT,
+  STR_REFUSED_ACCOUNT,
+  STR_REFUSED_ACCOUNT_TEXT,
+  STR_REFUSED_BUSY,
+  STR_REFUSED_BUSY_TEXT,
+  STR_TARE_MISSING,
+  STR_TARE_MISSING_TEXT,
+  STR_TARE_MISSING_ENTER,
+  STR_WEIGHT_NOT_SAVED,
+  STR_WEIGHT_NOT_SAVED_TEXT,
+  STR_BACKEND_INTERNET,
+  STR_ONLINE_TITLE,
+  STR_ONLINE_OTHER,
+  STR_ONLINE_OTHER_SUB,
+  STR_ONLINE_NOTE,
+  STR_ONLINE_SERVICE,
+  STR_ONLINE_ACCOUNT,
+  STR_ONLINE_PRO,
+  STR_W_ONLINE_KEEPS,
+  STR_W_ONLINE_ACTIVE,
+  STR_W_ONLINE_PRO,
+  STR_W_ONLINE_KEY_HINT,
+  STR_W_ONLINE_ACCOUNT,
+  STR_W_ONLINE_CONNECT,
+  STR_W_ONLINE_OTHER_HINT,
+  STR_W_ONLINE_ADDR,
+  STR_W_ONLINE_HTTP,
+  STR_W_ONLINE_HTTP_ASK,
+  STR_W_ONLINE_REKEY,
+
+  STR_W_L_P_BIG_ID,
+  STR_W_L_P_BIG_ID_SIDE,
+  STR_W_L_ID_SHARE,
+  STR_W_THEME_SPOOLY_DARK,
+  STR_W_THEME_SPOOLY_LIGHT,
+
+  STR_IDPAD_NEW,              // the pad's action while the field is empty, after a plus sign
+  STR_COPY_CTX_TAGLESS,       // New / Copy opened for a spool without a tag
+  STR_CTX_NO_TAG,             // the copy-by-id pad's first hint line without a tag
+  STR_NEWSPOOL_DONE,          // title of the card after a spool without a tag was created
+  STR_NEWSPOOL_HINT_WRITE,    // its sentence without a printer
+  STR_NEWSPOOL_HINT_LABEL,    // its sentence with a label printer
+  STR_NEWSPOOL_HINT_NOT_SHOWN,// its sentence when the new spool is not on the display
+  // Weight button: a tag is read but the pad is too light for its spool
+  STR_WB_NO_SPOOL,
+  // Busy card while a MIFARE (CFS) tag is written: title and hint
+  STR_TW_HANDS_OFF,
+  STR_TW_HANDS_OFF_HINT,
+  STR_TW_UNF_TITLE,
+  STR_TW_UNF_HINT,
+  STR_TW_BTN_LEAVE,
+  STR_TW_ERR_OTHER_TAG_W,
+  STR_TW_CFS_DATA_TITLE,
+  STR_TW_CFS_DATA_HINT,
+  STR_TW_CFS_DATA_CFS,
+  STR_TW_CFS_DATA_TEXT,
+  STR_TW_CFS_DATA_UNKNOWN,
+  STR_TW_BTN_OVERWRITE,
+  STR_W_P_MORE_MODELS_FMT,
+  STR_W_P_CHANGE_MODEL,
+  STR_W_P_MODEL_DONE,
+  STR_W_P_WHY_M220,
+  STR_W_P_WHY_M2,
+  STR_W_P_BUY_LINK,
+  STR_PRN_TAG_UNTRIED_SHORT,
+  // Logs page: the session log card, its toolbar and full screen view
+  STR_W_SESSION_FULL,
+  STR_W_LIVE_FOLLOW,
+  STR_W_LIVE_PAUSE,
+  STR_W_LIVE_FILTER,
+  STR_W_LIVE_SMALLER,
+  STR_W_LIVE_LARGER,
+  STR_W_SESSION_FULL_EXIT,
+  STR_W_P_WISH_LINK,
+  STR_AMSV_UNIT_3H,
+  STR_TAG2_UNCLEAR,
+  STR_TAG2_READING,
+  STR_WIFI_KNOWN_WORD,
+  STR_WIFI_SAVED_TITLE,
+  STR_WIFI_SAVED_COUNT,
+  STR_WIFI_ST_CONN_PREF,
+  STR_WIFI_ST_PREFERRED,
+  STR_WIFI_ST_SAVED,
+  STR_WIFI_CONNECT_NOW,
+  STR_WIFI_FORGET,
+  STR_WIFI_PREF_KEEP,
+  STR_WIFI_SAVED_NONE,
+  STR_W_WIFI_INRANGE,
+  STR_W_WIFI_SCAN_BTN,
+  STR_W_WIFI_OPEN,
+  STR_W_WIFI_CONNECT,
+  STR_W_WIFI_ASK,
+  STR_W_WIFI_ASK_FORGET,
+  STR_W_WIFI_TRYING,
+  STR_W_WIFI_AWAY_NAME,
+  STR_W_WIFI_AWAY_MENU,
+  STR_W_WIFI_UP,
+  STR_W_WIFI_FAIL,
+  STR_W_WIFI_GONE,
+  STR_W_WIFI_HINT,
+  STR_W_WIFI_SCAN_FAIL,
+  STR_W_WIFI_BUSY,
+  STR_W_WIFI_PICK,
+  STR_AMSV_HOTEND_L,
+  STR_AMSV_HOTEND_R,
+  STR_AMSD_PRINTING,
+  STR_AMSD_LOADED,
+  STR_AMSD_PRINTING_LEFT,
+  STR_AMSD_PRINTING_RIGHT,
+  STR_AMSD_LOADED_LEFT,
+  STR_AMSD_LOADED_RIGHT,
+  STR_OPT_PRICE_NONE,
+  STR_OPT_SPOOL,
+  STR_OPT_SPOOL_SUB,
+  STR_OPT_DENSITY,
+  STR_OPT_DONE,
+  STR_SPICK_TITLE,
+  STR_SPICK_AUTO,
+  STR_SPICK_FROM_TAG,
+  STR_SPICK_FROM_DB,
+  STR_SPICK_FROM_FILAMENT,
+  STR_SPICK_FROM_VENDOR,
+  STR_SPICK_FROM_TEMPLATE,
+  STR_SPICK_UNKNOWN,
+  STR_SPICK_RECENT,
+  STR_SPICK_TYPED_NAME,
+  STR_SPICK_MAKERS,
+  STR_SPICK_TYPE_BTN,
+  STR_SPICK_MAKERS_HINT,
+  STR_SPICK_MAKER_HINT,
+  STR_SPICK_SPOOLS,
+  STR_SPOOL_KIND_ANY,
+  STR_SPOOL_KIND_PLASTIC,
+  STR_SPOOL_KIND_CARDBOARD,
+  STR_SPOOL_KIND_METAL,
+  STR_W_NAV_SPOOLS,
+  STR_W_SPOOLS_INTRO,
+  STR_W_SPOOLS_NAME,
+  STR_W_SPOOLS_WEIGHT,
+  STR_W_SPOOLS_NAME_PH,
+  STR_W_SPOOLS_TAKE,
+  STR_W_SPOOLS_TAKEN,
+  STR_W_SPOOLS_REMOVE,
+  STR_W_SPOOLS_ADD,
+  STR_W_SPOOLS_COUNT,
+  STR_W_SPOOLS_EMPTY,
+  STR_W_SPOOLS_NOW,
+  STR_W_SPOOLS_STEADY,
+  STR_W_SPOOLS_MOVING,
+  STR_W_SPOOLS_INVALID,
+  STR_SPICK_MINE,
+  STR_SPICK_SERVER,
+  STR_WP_PICK_EMPTY,
+  STR_WP_PICK_EMPTY_SUB,
+  STR_SPICK_FROM_SPOOL,
+  STR_SPICK_NO_OFFSET,
+  STR_PRN_MEDIA_UNCHECKED,
+  STR_W_P_MEDIA_OTHER,
+  STR_W_P_MEDIA_WIDTH,
+  STR_W_P_MEDIA_LENGTH,
+  STR_W_P_MEDIA_USE,
+  STR_W_P_MEDIA_RANGE,
+  STR_W_P_MEDIA_ST_CHECKED,
+  STR_W_P_MEDIA_ST_UNCHECKED,
+  STR_W_P_MEDIA_ST_RANGE,
+  STR_W_P_MEDIA_ST_LARGE,
+  STR_W_P_MEDIA_ST_SMALL,
+  STR_W_LBL_UNCHECKED,
+  STR_W_L_COLOR_AS,
+  STR_W_L_COLOR_HEX,
+  STR_W_L_COLOR_NAME,
+  STR_W_L_COLOR_HINT,
+  STR_W_P_MEDIA_ST_UNCHECKED_SHORT,
+  STR_W_TAG_KIND_VICINITY,
+  STR_W_NFC_WAKE,
+  STR_W_NFC_WAKE_HINT,
+  STR_W_NFC_WAKE_LOCKED,
+  STR_W_NFC_WAKE_DETAIL,
+  STR_W_NFC_WAKE_DOCS,
+  // Sound tab of the Display/Sound screen (ui/display_screen.cpp)
+  STR_SOUND_TITLE,            // the tab, and the master switch row
+  STR_SOUND_SUB,              // under the master switch: where the speaker goes
+  STR_SND_NFC,
+  STR_SND_WRITE,
+  STR_SND_WEIGHT,
+  STR_SND_VOLUME_LABEL,
+  STR_SND_SET,                // which tone set plays
+  STR_SND_SET_BEEP,
+  STR_SND_SET_CHIME,
+  STR_SND_ASK,                // a write request from FilaMan or the browser
+  STR_SND_PRINT,
+  STR_SND_UPDATE,
+  STR_SND_LINK,
+  STR_TAG2_OTHER_SPOOL,       // a Bambu chip of another spool, not linked as the second tag
+
+  // Remembered WiFi networks: the connected one becomes the preferred one
+  STR_WIFI_PREFER,            // saved networks popup and the browser's WiFi card
+
+  // Tag page: unlink and move
+  STR_W_TAG_UNLINK,
+  STR_W_TL_UNLINK_BTN,
+  STR_W_TL_UNLINK_ASK,        // %d = the spool the scale shows for the tag
+  STR_W_TL_UNLINK_ASK_ANY,
+  STR_W_TL_MOVE_ASK,          // %d holder, %d target
+  STR_W_TL_MOVE_ASK_WRITE,    // %d holder, %d target
+  STR_W_TL_UNLINKING,
+  STR_W_TL_CHECKING,
+  STR_W_TL_MOVING,            // %d from, %d to
+  STR_W_TL_UNLINKED,          // %d
+  STR_W_TL_MOVED,             // %d from, %d to
+  STR_W_TL_NOT_LINKED,
+  STR_W_TL_NOT_SHOWN,         // %d = the spool that holds the tag
+  STR_W_TL_ON_FILAMENT,       // %d = the filament
+  STR_W_TL_UNLINK_FAILED,     // %d
+  STR_W_TL_HELD_WRITE,        // %d = the spool that holds the tag
+  // Status and backend pages: the backend's own web interface
+  STR_W_BACKEND_OPEN,         // %s = the backend's name
+  STR_W_TL_HALF_MOVED,        // %d = spool taken off, %s = why the rest failed
+  // Settings page: the fuel gauge's battery in the header
+  STR_W_BAT_PCT,
+  STR_W_BAT_PCT_HINT,
+  // Tag view: the first colour as its value
+  STR_W_TAG_COLOR_HEX,
+  STR_TW_OPT_OPTW,
+  STR_TW_OPT_OPTW_SUB,
+  STR_TW_OPT_OPTW_INFO,
+  STR_OPTW_FAIL_TITLE,
+  STR_OPTW_FAIL_GONE,
+  STR_OPTW_FAIL_FULL,
+  STR_OPTW_FAIL_AUX,
+  STR_OPTW_FAIL_WRITE,
+  STR_TV_CONSUMED,
+  STR_TV_LEFT,
+  STR_TV_PREHEAT,
+  STR_TV_SERIAL,
+  STR_TV_BATCH,
+  STR_TV_WORKGROUP,
+  STR_TV_PROPS,
+  STR_TV_CODE,
+  STR_TAGNEW_W_ASSUMED,
+  STR_OPT_FULL,
+  STR_OPT_FULL_ASSUMED,
+  STR_OPT_FULL_RANGE,
+  STR_EMBED_ANY,
+  STR_EMBED_ANY_SUB,
+  STR_EMBED_ANY_INFO,
+  STR_W_EMBED_OPEN_ANY,
+  STR_W_EMBED_NOTE_ANY,
+  // Self diagnosis: a stored zero that held a load (Issue #102)
+  STR_DIAG_ZERO_BANNER,
+  STR_DIAG_ZERO_TITLE,
+  STR_DIAG_ZERO_TEXT,
+  STR_W_TAGRD_AUTO,           // web config, Creality/Snapmaker mode: automatic
+  STR_W_TAGRD_ON,
+  STR_W_TAGRD_OFF,
+  STR_W_TAGRD_SEEN,           // a tag of the family has opened on this scale
+  STR_W_TAGRD_UNSEEN,
+  STR_W_C_CLIMATE,            // web status card: room climate from the SHT4x
+  STR_W_R_HUMIDITY,
+  STR_W_CLIMATE_NOW,          // right end of the 24 h axis
+  STR_W_CLIMATE_NOTE,
+  STR_CLIMATE_SPAN_FMT,       // climate screen: "Last 24 h", %s is the span
+  STR_CLIMATE_RH_RANGE_FMT,   // "46 to 58 %", two whole percent
+  STR_CLIMATE_T_RANGE_FMT,    // "20.6 to 22.3 °C", two temperatures and the unit
+  STR_CLIMATE_UNIT_LABEL,     // language screen: caption of the °C / °F choice
+  STR_UNIT_CELSIUS,
+  STR_UNIT_FAHRENHEIT,
+  STR_BTN_LANG_SUB_TEMP,      // the language tile's subtitle with a climate sensor
+  STR_CLIMATE_HELP,           // the ? on the climate screen
+  // ---- Room climate on the web drying page ----
+  STR_W_CLIMATE_24H,
+  STR_W_CLIMATE_ALL_DAYS,
+  STR_W_CLIMATE_STATS_FMT,    // {lo} {lt} {hi} {ht} {m}, filled in by /climate.js
+  STR_W_CLIMATE_SUM_FMT,      // {n} {d} {m} {x} {w}
+  STR_W_CLIMATE_SUM1_FMT,     // {d} {m} {x}
+  STR_W_CLIMATE_TODAY,
+  STR_W_CLIMATE_SO_FAR,
+  STR_W_CLIMATE_TIP_RH_FMT,   // {d} {m} {x} {t}
+  STR_W_CLIMATE_TIP_T_FMT,    // {d} {m} {l} {h} {u}
+  STR_W_CLIMATE_TODAY_FMT,    // {m} {x} {t}
+  STR_W_CLIMATE_DAYS_EMPTY,
+  STR_W_CLIMATE_KEY_MEAN,
+  STR_W_CLIMATE_KEY_RH,
+  STR_W_CLIMATE_KEY_T,
+  // ---- Room climate in the drying reminder ----
+  STR_DRY_CLIMATE_SWITCH,
+  STR_W_DRY_CLIMATE_NOTE,
+  STR_W_DRY_CLIMATE_RECENT_FMT,  // %d mean humidity, %.2f mean factor
+  STR_W_DRY_CLIMATE_NO_DAYS,
+  STR_DRY_HELP,               // the ? on the drying reminder
+  STR_DRY_HELP_CLIMATE,       // the same with a climate sensor
+  // ---- Web drying page, mode as on the scale ----
+  STR_W_DRY_MODE,
+  STR_W_DRY_MODE_OFF_HINT,
+  STR_W_DRY_MODE_MAT_HINT,
+  STR_W_DRY_MODE_MAN_HINT,
+  // ---- TigerTag ----
+  STR_TV_MESSAGE,             // tag view: the tag's free text
+  STR_W_TAG_COLOR3,           // tag view and web: the third colour of a tricolour spool
+  STR_TW_FMT_TIGERTAG,        // write format row
+  STR_W_TAGOPT_TTW,           // web tag options: remaining weight onto a TigerTag
+  STR_TTW_OWN,                // ... only tags the scale wrote for that spool
+  STR_TTW_ALL,                // ... every TigerTag, a maker's too
+  STR_TTW_FAIL_SPOOL,         // info popup: the TigerTag belongs to no such spool
+  // ---- Tag screens: write and read, with their pickers ----
+  STR_TW_ROW_AFTER_LINK,      // value row: what happens after a link
+  STR_TWM_OFF_SUB,            // picker line under Off
+  STR_TWM_ASK_SUB,            // ... Ask
+  STR_TWM_ALWAYS_SUB,         // ... Always
+  STR_TWF_OPENSPOOL_SUB,      // format picker lines
+  STR_TWF_FILAMAN_SUB,
+  STR_TWF_TIGERTAG_SUB,
+  STR_TWF_ACE_SUB,
+  STR_TWF_FOOTER,             // format picker note
+  STR_TTW_ROW,                // value row: remaining weight onto a TigerTag
+  STR_TTW_OFF_SUB,            // its picker lines
+  STR_TTW_OWN_SUB,
+  STR_TTW_ALL_SUB,
+  STR_TTW_INFO,               // its help
+  STR_TAGS_READ_TITLE,        // the read screen and its row
+  STR_TAGS_READ_INFO,         // its header help
+  STR_TR_ROW_CREALITY,        // value rows of the read screen
+  STR_TR_ROW_SNAPMAKER,
+  STR_TRM_AUTO_UNSEEN,        // picker line under Automatic, none seen yet
+  STR_TRM_AUTO_SEEN,          // ... one seen
+  STR_TRM_ON_SUB,
+  STR_TRM_OFF_SUB,
+  STR_TR_SUMMARY_SAME,        // row subtitle "Creality, Snapmaker: %s"
+  STR_TR_SUMMARY,             // row subtitle "Creality %s, Snapmaker %s"
+  // TigerTag: what a tag that is no filament holds, and the question before
+  // overwriting or erasing a maker's TigerTag, whose signature goes with it.
+  STR_TT_TYPE_RESIN,
+  STR_TT_TYPE_OTHER,
+  STR_TT_MAKER_TITLE,
+  STR_TT_MAKER_HINT,
+  STR_TW_SECT_KEEP,          // Write tags: heading over the two remaining-weight rows
+  STR_W_SEC_CONN_SUB,        // Web settings: what the section Connection holds
+  STR_W_SEC_SCALE_SUB,       // Web settings: what the section Spools & scale holds
+  STR_W_SEC_DISPLAY_SUB,     // Web settings: what the section Display/Sound holds
+  STR_W_SEC_SYSTEM_SUB,      // Web settings: what the section System holds
+  STR_W_C_WAKE,              // Web settings: card title over the two wake switches
+  STR_W_NFCRST_NOTE,         // Web settings: what the NFC reset check does
+  STR_W_NFCRST_RUN,          // Web settings: button that starts the NFC reset check
+  STR_W_NFCRST_PN7160,       // Web settings: the check does not apply to a PN7160
+  STR_W_LOG_SHOW,            // Web logs: caption of the filter over the log list
+  STR_W_LOG_LVL_MIN_SUB,     // Web logs: what the scope Minimal holds
+  STR_W_LOG_LVL_NORM_SUB,    // Web logs: what the scope Normal holds
+  STR_W_LOG_LVL_VERB_SUB,    // Web logs: what the scope Verbose adds
+  STR_NFCRST_NOREADER_TITLE, // NFC reset check: the reader did not come back
+  STR_NFCRST_NOREADER_TEXT,
+  STR_W_NFCRST_BUSY,         // Web settings: the scale is busy, the check waits
+  STR_W_LOG_LVL_OFF_NOTE,    // Web logs: what the scope still does with the log off
+  STR_W_TAG_KIND_CFS,        // Web tags: a MIFARE tag the scale can write as CFS
+  STR_W_CFS_OFF,             // Web tags: how to switch the CFS write on
+  STR_W_CFS_LINK_NOTE,       // Web tags: a CFS write always links
+  STR_W_CFS_CHANGED,         // Web tags: the tag asks another question now
+  STR_W_CFS_REFUSED,         // Web tags: the tag cannot be written as CFS
+  STR_W_CFS_MOVE_NOTE,       // Web tags: a CFS tag is moved, then written
+  STR_W_CFS_WEAK,            // Web tags: the CFS write found no blank tag
+  STR_W_TAG_FMT_ONCE,        // Web tags: the format list is for this write only, link follows
+  STR_W_TAG_CODE_CR,         // Web tags: caption of Creality's material number on a CFS tag
+  STR_W_TAG_CATALOG_NOTE,    // Web tags: CFS and TigerTag keep brand and material as catalogue numbers
+  STR_W_BACKEND_ROW_LOCAL,   // Web backend choice: caption over the local backends
+  STR_W_BACKEND_ROW_ONLINE,  // Web backend choice: caption over the online services
+  STR_W_SPOOLY_KEY_STEP1,    // Web backend: Spooly key, step 1 (sign in)
+  STR_W_SPOOLY_KEY_STEP2,    // Web backend: Spooly key, step 2 (Spooly's menu path)
+  STR_W_SPOOLY_KEY_STEP3,    // Web backend: Spooly key, step 3 (create and paste)
+  STR_BACKEND_ROW_LOCAL,     // Backend choice: caption over the local backends (setup)
+  STR_BACKEND_ROW_ONLINE,    // Backend choice: caption of the online services' row
+  STR_BACKEND_PRO_PLAN,      // Backend choice: under a partner's name, what it costs
+  STR_SETUP_KEY_MAKE,        // Setup credentials, partner: step 1, %s = the service
+  STR_SETUP_SPOOLY_PATH,     // Setup credentials, Spooly: its menu path to the keys
+  STR_SETUP_SPOOLY_KIND,     // Setup credentials, Spooly: which kind of key
+  STR_SETUP_KEY_ENTER,       // Setup credentials, partner: step 2
+  STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
+  STR_W_SEC_THEME_SUB,       // Web settings: the theme row, what the theme covers
+  STR_SETUP_DONE_COLOURS,    // Setup summary: Start restarts into %s = the backend's colours
   STR_COUNT
 };
 

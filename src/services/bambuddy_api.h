@@ -210,6 +210,11 @@ int  bbPatchDryingNote(const char* base_url, const char* api_key, int spool_id,
 int  bbPatchDriedNote(const char* base_url, const char* api_key, int spool_id,
        const char* iso, uint32_t timeout_ms = 8000);
 
+// What a spool cost per kilogram, on a spool that exists. Same route in both
+// inventory modes.
+int  bbPatchSpoolCost(const char* base_url, const char* api_key, int spool_id,
+       float cost_per_kg, uint32_t timeout_ms = 8000);
+
 // Writes BamBuddy's own drying date, last_dried_at (#2863). Only for a server
 // where bbHasDriedField() said yes; BamBuddy clears the temperature and
 // hours of an AMS drying with it, as its own spool form does.
@@ -387,7 +392,8 @@ int  bbTagRemoved(const char* base_url, const char* api_key,
        const char* tag_uid, uint32_t timeout_ms = 4000);
 
 // Live weight for the web interface. Throttled by the caller: at most once a
-// second and only on a change of 2 g or more.
+// second, on a change of 2 g or more or when the load came to rest
+// (bb_weight_report.h).
 int  bbScaleReading(const char* base_url, const char* api_key,
        float grams, bool stable, int32_t raw_adc, uint32_t timeout_ms = 4000);
 

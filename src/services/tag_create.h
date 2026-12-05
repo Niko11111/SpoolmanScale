@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string.h>
+#include <strings.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -74,7 +76,14 @@ struct TagCreateInput {
   float diameter_mm;         // 0 when unknown
   int   temp_min;
   int   temp_max;
+  // The drying the source recommends, each 0 when unknown.
+  int   dry_temp_c;
+  int   dry_hours;
   bool  names_known;         // article and colour name are known
+  // The tag's format never names them (Creality, Snapmaker, ACE, OpenSpool):
+  // the filament may be created by material and hex alone. Off for Bambu,
+  // whose names come from the catalog and are only missing when it is.
+  bool  names_optional;
   // Picked from the backend's filament database (services/filament_db.h)
   // rather than read off a tag: the entry's id and name as the database has
   // them, and what it says that no tag does. Empty and 0 for a tag.
@@ -89,6 +98,10 @@ struct TagCreateInput {
   char  db_color_name[64];
   char  db_line[32];
   char  db_material_key[24];
+  // The name of that material ("PA (Nylon)" for "pa"): the type FilaMan files it under.
+  char  db_material_name[17];
+  // g/cm3 typed in on the card when no source had one, 0 until then.
+  float user_density;
 };
 
 // A database entry found for a tag's filament (services/tag_db_match.h
@@ -100,6 +113,7 @@ struct TagDbEntry {
   char  color_name[64];
   char  line[32];
   char  material_key[24];
+  char  material_name[17];
   char  color_hex[7];        // the single colour, "RRGGBB"; empty when none
   char  color_raw[9];        // the same as the database spells it
   int   net_weight_g;        // 0 when unknown
@@ -107,6 +121,8 @@ struct TagDbEntry {
   int   nozzle_min;
   int   nozzle_max;
   int   bed_temp;
+  int   dry_temp_c;          // 0 when unknown
+  int   dry_hours;           // 0 when unknown
 };
 
 // Builds the input from the tag that was scanned last (g_tag), through the
@@ -131,7 +147,10 @@ enum TagFilamentState : uint8_t {
   TFS_CREATE_TAG,      // new, from what the tag and its input file know
   TFS_NOT_NEEDED,      // BamBuddy: a spool carries its filament itself
   TFS_NEEDS_CATALOG,   // not in the inventory, and no names to create it by
-  TFS_FAILED           // the server could not be asked: http_code
+  TFS_FAILED,          // the server could not be asked: http_code
+  // Spoolman: everything known but a density, which it requires. The user
+  // types one into TagCreateInput.user_density and the plan is asked again.
+  TFS_NEEDS_DENSITY
 };
 
 struct TagFilamentPlan {
@@ -151,6 +170,9 @@ struct TagFilamentPlan {
   // now: the found filament's own (TFS_FOUND) and the brand's. 0 when none.
   int   found_spool_weight_g;
   int   vendor_spool_weight_g;
+  // The found filament's full weight (TFS_FOUND), for a tag that names none.
+  // 0 when it has none on file.
+  int   found_net_weight_g;
   int   extruder_temp;
   int   bed_temp;
   int   http_code;          // TFS_FAILED
@@ -174,7 +196,18 @@ int tagCreateTare(const TagCreateInput& in, const TagFilamentPlan& plan,
 
 // Whether text begins with word as a whole word: "Tough Cyan" begins with
 // "Tough", "Tough+ Cyan" does not. Bambu sells both lines.
-bool tagCreateStartsWithWord(const char* text, const char* word);
+inline bool tagCreateStartsWithWord(const char* text, const char* word) {
+  if (!text || !word || !word[0]) return false;
+  const size_t n = strlen(word);
+  if (strncasecmp(text, word, n) != 0) return false;
+  return text[n] == '\0' || text[n] == ' ' || text[n] == '-';
+}
+
+// Whether the colour's name opens with the product line itself, as Bambu Lab's
+// translucent colours do.
+inline bool tagCreateColorCarriesLine(const TagCreateInput& in) {
+  return tagCreateStartsWithWord(in.color_name_en, in.subtype);
+}
 
 // Whether a filament name in the Spoolman style ("Tough+ Cyan", or with the
 // material in front) names the tag's product. The colour is compared by the
@@ -200,6 +233,20 @@ bool tagCreateSubgroupMatches(const char* subgroup, const char* designation,
 // the FilamentDB names Bambu colours.
 bool tagCreateArticleInText(const char* text, const char* article);
 
+// Whether the input names its filament well enough to create it from the tag
+// alone: by article and colour name, or by material and hex for a format
+// that never carries names (names_optional).
+inline bool tagCreateNamesEnough(const TagCreateInput& in) {
+  return in.names_known || in.names_optional;
+}
+
+// A tag whose format names no colour (ACE, OpenSpool, Creality, Snapmaker)
+// may take the database's nearest colour, and its name with it, when the
+// exact value is not there (tag_color_match.h). One plain colour only.
+inline bool tagCreateNearestColorAllowed(const TagCreateInput& in) {
+  return in.names_optional && !in.names_known && !in.clear && in.color_count == 1;
+}
+
 // Whether two colours given as hex are the same, with or without "#".
 bool tagCreateSameHex(const char* a, const char* b);
 
@@ -211,3 +258,13 @@ void tagCreateSpoolmanName(const TagCreateInput& in, char* out, size_t out_size)
 void tagCreateFilamanColorName(const TagCreateInput& in, char* out, size_t out_size);
 void tagCreateFilamanDesignation(const TagCreateInput& in, char* out, size_t out_size);
 void tagCreateFilamanSubgroup(const TagCreateInput& in, char* out, size_t out_size);
+
+// The colour name a new spool gets through BamBuddy's Spoolman proxy. BamBuddy
+// keeps it on the spool, and the scale reads it back as the last part of the
+// spool's name ("PLA Basic Jade White") for the display and the labels. A
+// tag's own name wins (Bambu's, from the catalog); a spool picked from the
+// filament database has none and gets the entry's own name for the colour;
+// empty when neither is known.
+inline const char* tagCreateSpoolColorName(const TagCreateInput& in) {
+  return in.color_name_en[0] ? in.color_name_en : in.db_color_name;
+}

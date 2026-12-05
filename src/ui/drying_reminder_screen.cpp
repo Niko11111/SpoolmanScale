@@ -10,8 +10,13 @@
 #include "lang.h"
 #include "ota_browser.h"
 #include "scale_menu.h"
+#include "hardware/climate_sensor.h"
+#include "services/drying_climate_rules.h"
 #include "services/drying_config.h"
 #include "services/prefs_store.h"
+#include "navigation.h"
+#include "num_pad.h"
+#include "climate_screen.h"
 #include "ui_common.h"
 #include "theme.h"
 
@@ -22,97 +27,111 @@
 //  Manuell-Werte per Numpad editierbar; Material-Werte per Webserver
 // ============================================================
 
-// Numpad-Subscreen fuer Schwellwert-Eingabe
-// target: 0=Manuell-Gelb, 1=Manuell-Rot
-static void buildDryNumpadScreen(int target) {
-  logSDf("BUILD: DryNumpadScreen target=%d", target);
-  s_dry_numpad_target = target;
-  s_dry_numpad_value  = (target == 0) ? g_dry_man_yellow : g_dry_man_red;
-  if (s_dry_numpad_scr) { lv_obj_del(s_dry_numpad_scr); s_dry_numpad_scr = nullptr; }
-  s_dry_numpad_scr = buildOverlayScreen();
-  // Header
-  char title_buf[32];
-  strncpy(title_buf, (target == 0) ? T(STR_DRY_NUMPAD_YELLOW_TITLE) : T(STR_DRY_NUMPAD_RED_TITLE), sizeof(title_buf)-1);
-  title_buf[sizeof(title_buf)-1] = '\0';
-  const char* title_str = title_buf;
-  buildSubHeader(s_dry_numpad_scr, title_str, [](lv_event_t *e){
-    if (s_dry_numpad_scr) { lv_obj_del(s_dry_numpad_scr); s_dry_numpad_scr = nullptr; }
+// The manual thresholds, typed on the house keypad. target: 0 yellow, 1 red.
+#define DRY_INPUT_MAX_CHARS 3   // 999 days, as before
+// The room climate row (climate_screen.h), clear of every mode's content.
+#define DRY_CLIMATE_ROW_Y   242
+// With the reminder on, the row is shared: the switch that counts the climate
+// in on the left, the way into the climate screen on the right. The right
+// part holds the values (124 px) and the arrow (36 px).
+#define DRY_CLIMATE_X       12
+#define DRY_CLIMATE_SW_W    278
+#define DRY_CLIMATE_GAP     8
+#define DRY_CLIMATE_BOX_W   (456 - DRY_CLIMATE_SW_W - DRY_CLIMATE_GAP)
+#define DRY_CLIMATE_PAD_X   14
+#define DRY_CLIMATE_RADIUS  10
+
+// Count the room climate in: the house switch, whole button, state on the
+// right, green frame while on.
+static void climateSwitch(lv_obj_t *parent) {
+  lv_obj_t *sw = lv_btn_create(parent);
+  lv_obj_set_size(sw, DRY_CLIMATE_SW_W, CLIMATE_ENTRY_ROW_H);
+  lv_obj_set_pos(sw, DRY_CLIMATE_X, DRY_CLIMATE_ROW_Y);
+  lv_obj_set_style_bg_color(sw, lv_color_hex(UI_COL_ROW), 0);
+  lv_obj_set_style_bg_color(sw, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
+  lv_obj_set_style_radius(sw, DRY_CLIMATE_RADIUS, 0);
+  lv_obj_set_style_shadow_width(sw, 0, 0);
+  lv_obj_set_style_border_width(sw, 1, 0);
+  lv_obj_set_style_border_color(sw, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_LINE), 0);
+  lv_obj_set_style_pad_all(sw, 0, 0);
+  lv_obj_add_event_cb(sw, [](lv_event_t *e) {
+    dryingSetClimate(!g_dry_climate);
     show_drying_reminder_pending = true;
-  });
-  // Wert-Anzeige
-  lv_obj_t *val_box = lv_obj_create(s_dry_numpad_scr);
-  lv_obj_set_size(val_box, 380, 44);
-  lv_obj_set_pos(val_box, 50, 68);
-  lv_obj_set_style_bg_color(val_box, lv_color_hex(UI_COL_GROUND), 0);
-  lv_obj_set_style_border_color(val_box, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_set_style_border_width(val_box, 1, 0);
-  lv_obj_set_style_radius(val_box, 8, 0);
-  s_dry_numpad_lbl = lv_label_create(val_box);
-  char vbuf[16]; snprintf(vbuf, sizeof(vbuf), "%d %s", s_dry_numpad_value, T(STR_DRY_DAYS_UNIT));
-  lv_label_set_text(s_dry_numpad_lbl, vbuf);
-  lv_obj_set_style_text_color(s_dry_numpad_lbl, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_set_style_text_font(s_dry_numpad_lbl, &lv_font_montserrat_ext_24, 0);
-  lv_obj_align(s_dry_numpad_lbl, LV_ALIGN_CENTER, 0, 0);
+  }, LV_EVENT_CLICKED, nullptr);
 
-  // Numpad 3x4 Grid: 1-9, DEL, 0, SAVE (standard pattern)
-  // Row4: [DEL][0][SAVE] - SAVE replaces separate button below
-  const int NP_W = 136, NP_H = 36, NP_GAP = 4;
-  const int NP_X0 = (480 - 3*NP_W - 2*NP_GAP) / 2;
-  const int NP_Y0 = 122;
-  static const char* keys[] = { "1","2","3","4","5","6","7","8","9","DEL","0","OK" };
-  int kx = 0, ky = 0, kw = NP_W, kh = NP_H, gap = NP_GAP;  // unused vars kept for compat
-  for (int i = 0; i < 12; i++) {
-    int col = i % 3, row = i / 3;
-    int bx = NP_X0 + col * (NP_W + NP_GAP);
-    int by = NP_Y0 + row * (NP_H + NP_GAP);
-    bool is_del = (strcmp(keys[i], "DEL") == 0);
-    bool is_ok  = (strcmp(keys[i], "OK")  == 0);
-    lv_obj_t *kb = lv_btn_create(s_dry_numpad_scr);
-    lv_obj_set_size(kb, NP_W, NP_H);
-    lv_obj_set_pos(kb, bx, by);
-    lv_obj_set_style_bg_color(kb, is_del ? lv_color_hex(UI_COL_KEY_DEL) :
-                                  is_ok  ? lv_color_hex(UI_COL_PICKED_BG) :
-                                           lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(kb, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_radius(kb, 6, 0);
-    lv_obj_set_style_shadow_width(kb, 0, 0);
-    lv_obj_set_style_border_width(kb, 1, 0);
-    lv_obj_set_style_border_color(kb, is_ok ? lv_color_hex(UI_COL_ACCENT) : lv_color_hex(UI_COL_ROW_PRESSED), 0);
-    lv_obj_t *kl = lv_label_create(kb);
-    lv_label_set_text(kl, is_ok ? LV_SYMBOL_OK : is_del ? T(STR_KEY_DEL) : keys[i]);
-    lv_obj_set_style_text_color(kl, is_del ? lv_color_hex(UI_COL_BAD) :
-                                     is_ok  ? lv_color_hex(UI_COL_ACCENT) :
-                                              lv_color_hex(UI_COL_INK), 0);
-    lv_obj_set_style_text_font(kl, &lv_font_montserrat_ext_18, 0);
-    lv_obj_align(kl, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_set_user_data(kb, (void*)keys[i]);
-    lv_obj_add_event_cb(kb, [](lv_event_t *e){
-      const char* k = (const char*)lv_obj_get_user_data(lv_event_get_target(e));
-      if (!k || !s_dry_numpad_lbl) return;
-      if (strcmp(k, "DEL") == 0) {
-        s_dry_numpad_value /= 10;
-      } else if (strcmp(k, "OK") == 0) {
-        // Speichern (gleiche Logik wie Save-Button)
-        if (s_dry_numpad_value < 1) s_dry_numpad_value = 1;
-        if (s_dry_numpad_target == 0) g_dry_man_yellow = s_dry_numpad_value;
-        else                           g_dry_man_red    = s_dry_numpad_value;
-        logSDf("Drying Reminder: manual yellow=%d red=%d", g_dry_man_yellow, g_dry_man_red);
-        prefsPutInt("dry_man_y", g_dry_man_yellow);
-        prefsPutInt("dry_man_r", g_dry_man_red);
-        if (s_dry_numpad_scr) { lv_obj_del(s_dry_numpad_scr); s_dry_numpad_scr = nullptr; }
-        show_drying_reminder_pending = true;
-        return;
-      } else {
-        int digit = k[0] - '0';
-        if (s_dry_numpad_value < 999)
-          s_dry_numpad_value = s_dry_numpad_value * 10 + digit;
-      }
-      char vb[16]; snprintf(vb, sizeof(vb), "%d %s", s_dry_numpad_value, T(STR_DRY_DAYS_UNIT));
-      lv_label_set_text(s_dry_numpad_lbl, vb);
-    }, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *title = lv_label_create(sw);
+  lv_label_set_text(title, T(STR_DRY_CLIMATE_SWITCH));
+  lv_obj_set_style_text_font(title, UI_FONT_BODY, 0);
+  lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_INK), 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, DRY_CLIMATE_PAD_X, 0);
+
+  lv_obj_t *state = lv_label_create(sw);
+  lv_label_set_text(state, T(g_dry_climate ? STR_ON : STR_OFF));
+  lv_obj_set_style_text_font(state, UI_FONT_SMALL, 0);
+  lv_obj_set_style_text_color(state, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
+  lv_obj_align(state, LV_ALIGN_RIGHT_MID, -DRY_CLIMATE_PAD_X, 0);
+}
+
+// The same place in every mode: below the content, above the footnote.
+// Switched off, the reminder has nothing to count the climate into.
+// The switch stays while it is on, also with the sensor gone: it still
+// counts the kept days in, so it must stay where it can be turned off.
+static bool climateSwitchShown() {
+  return g_dry_mode != DRY_MODE_OFF && (climateSensorPresent() || g_dry_climate);
+}
+
+static bool climateRowShown() {
+  return climateSensorPresent() || climateSwitchShown();
+}
+
+static void climateRow() {
+  if (!climateRowShown()) return;
+  if (g_dry_mode == DRY_MODE_OFF) {
+    climateEntryRow(scr_drying_reminder, DRY_CLIMATE_ROW_Y);
+    return;
   }
+  climateSwitch(scr_drying_reminder);
+  if (!climateSensorPresent()) return;
+  climateEntryBox(scr_drying_reminder, DRY_CLIMATE_X + DRY_CLIMATE_SW_W + DRY_CLIMATE_GAP,
+                  DRY_CLIMATE_ROW_Y, DRY_CLIMATE_BOX_W);
+}
 
-  // Save is now handled by OK key in numpad grid
+static bool onDryDone(const char *text) {
+  int days = atoi(text);
+  if (days < 1) days = 1;
+  if (s_dry_numpad_target == 0) g_dry_man_yellow = days;
+  else                          g_dry_man_red    = days;
+  logSDf("Drying Reminder: manual yellow=%d red=%d", g_dry_man_yellow, g_dry_man_red);
+  prefsPutInt("dry_man_y", g_dry_man_yellow);
+  prefsPutInt("dry_man_r", g_dry_man_red);
+  show_drying_reminder_pending = true;
+  return true;
+}
+
+void showDryingPad(int target) {
+  s_dry_numpad_target = target;
+  char initial[8];
+  snprintf(initial, sizeof(initial), "%d", target == 0 ? g_dry_man_yellow : g_dry_man_red);
+  NumPadSpec spec = {};
+  spec.title      = T(target == 0 ? STR_DRY_NUMPAD_YELLOW_TITLE : STR_DRY_NUMPAD_RED_TITLE);
+  spec.hint       = T(target == 0 ? STR_DRY_PAD_HINT_YELLOW : STR_DRY_PAD_HINT_RED);
+  spec.unit       = T(STR_DRY_DAYS_UNIT);
+  spec.primary    = T(STR_BTN_SAVE);
+  spec.initial    = initial;
+  spec.max_chars  = DRY_INPUT_MAX_CHARS;
+  spec.help_title = -1;
+  spec.on_done    = onDryDone;
+  spec.on_leave   = [] { show_drying_reminder_pending = true; };
+  spec.replaced_from_loop = true;
+  hideAllOverlays();
+  // Deleted, not kept under the pad: back and Save rebuild it through
+  // show_drying_reminder_pending, and kept it pushed LVGL into PSRAM
+  // (27.10.2026: 61 KB internal plus 11 KB PSRAM). Here on the loop, in the
+  // same pass as the pad is built: released from the row's callback it was
+  // still in the pool when the pad was built, and the home screen flashed for
+  // the one frame in between.
+  if (scr_drying_reminder) { lv_obj_del(scr_drying_reminder); scr_drying_reminder = nullptr; }
+  showNumPad(spec);
 }
 
 void showDryingReminderScreen() {
@@ -127,6 +146,13 @@ void showDryingReminderScreen() {
       lv_obj_clear_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN);
     });
 
+  // What the page means and how the climate counts, where there are
+  // thresholds to explain.
+  if (g_dry_mode != DRY_MODE_OFF) {
+    addHeaderHelp(scr_drying_reminder, STR_DRYING_REMINDER_TITLE,
+                  climateSwitchShown() ? STR_DRY_HELP_CLIMATE : STR_DRY_HELP);
+  }
+
   // ── Modi-Toggle-Buttons ──────────────────────────────────
   // Drei Buttons nebeneinander: Aus / Material / Manuell
   char ml0[16],ml1[16],ml2[16];
@@ -137,22 +163,17 @@ void showDryingReminderScreen() {
   int btn_w = 144, btn_h = 36, btn_y = 64, btn_gap = 6;
   int total_w = 3*btn_w + 2*btn_gap;
   int btn_x0 = (480 - total_w) / 2;
-  for (int m = 0; m < 3; m++) {
+  for (int m = 0; m < DRY_MODE_COUNT; m++) {
     bool active = (g_dry_mode == m);
     lv_obj_t *mb = lv_btn_create(scr_drying_reminder);
     lv_obj_set_size(mb, btn_w, btn_h);
     lv_obj_set_pos(mb, btn_x0 + m*(btn_w+btn_gap), btn_y);
-    lv_obj_set_style_bg_color(mb, active ? lv_color_hex(UI_COL_GO_BG) : lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(mb, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_border_color(mb, active ? lv_color_hex(UI_COL_ACCENT) : lv_color_hex(UI_COL_ROW_PRESSED), 0);
-    lv_obj_set_style_border_width(mb, 1, 0);
     lv_obj_set_style_radius(mb, 8, 0);
-    lv_obj_set_style_shadow_width(mb, 0, 0);
     lv_obj_t *ml = lv_label_create(mb);
     lv_label_set_text(ml, mode_labels[m]);
-    lv_obj_set_style_text_color(ml, active ? lv_color_hex(UI_COL_ACCENT) : lv_color_hex(UI_COL_CAPTION), 0);
     lv_obj_set_style_text_font(ml, &lv_font_montserrat_ext_16, 0);
     lv_obj_align(ml, LV_ALIGN_CENTER, 0, 0);
+    uiSegmentLook(mb, active ? SEG_PICKED : SEG_OFF);
     lv_obj_set_user_data(mb, (void*)(intptr_t)m);
     lv_obj_add_event_cb(mb, [](lv_event_t *e){
       uint8_t new_mode = (uint8_t)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
@@ -167,7 +188,7 @@ void showDryingReminderScreen() {
   // ── Inhaltsbereich je nach Modus ────────────────────────
   int content_y = 112;
 
-  if (g_dry_mode == 0) {
+  if (g_dry_mode == DRY_MODE_OFF) {
     // Aus: Erklaerungstext
     lv_obj_t *lbl = lv_label_create(scr_drying_reminder);
     { char dbuf[200]; copyT(dbuf, sizeof(dbuf), STR_DRY_OFF_DESC);
@@ -179,7 +200,7 @@ void showDryingReminderScreen() {
     lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
     lv_obj_align(lbl, LV_ALIGN_TOP_MID, 0, content_y);
 
-  } else if (g_dry_mode == 1) {
+  } else if (g_dry_mode == DRY_MODE_MATERIAL) {
     // Material: Tabelle der Schwellwerte (read-only)
     lv_obj_t *hint = lv_label_create(scr_drying_reminder);
     { char hbuf[64]; copyT(hbuf, sizeof(hbuf), STR_DRY_MAT_HINT); hbuf[sizeof(hbuf)-1]=0;
@@ -217,7 +238,9 @@ void showDryingReminderScreen() {
 
     // Scrollbare Tabelle
     lv_obj_t *tbl_cont = lv_obj_create(scr_drying_reminder);
-    lv_obj_set_size(tbl_cont, 456, 150);
+    // With the climate row the table scrolls in less height and leaves the
+    // bottom row to it.
+    lv_obj_set_size(tbl_cont, 456, climateRowShown() ? 150 - CLIMATE_ENTRY_ROW_SPACE : 150);
     lv_obj_set_pos(tbl_cont, 12, content_y + 4);
     lv_obj_set_style_bg_color(tbl_cont, lv_color_hex(UI_COL_GROUND), 0);
     lv_obj_set_style_border_color(tbl_cont, lv_color_hex(UI_COL_ROW_PRESSED), 0);
@@ -333,10 +356,8 @@ void showDryingReminderScreen() {
       lv_obj_align(vlbl, LV_ALIGN_RIGHT_MID, -16, 0);
       lv_obj_set_user_data(row_btn, (void*)(intptr_t)target);
       lv_obj_add_event_cb(row_btn, [](lv_event_t *e){
-        int tgt = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
-        if (scr_drying_reminder) { lv_obj_del(scr_drying_reminder); scr_drying_reminder = nullptr; }
-        buildDryNumpadScreen(tgt);
-        lv_obj_clear_flag(s_dry_numpad_scr, LV_OBJ_FLAG_HIDDEN);
+        // The loop replaces this screen with the pad (dry_pad_pending).
+        dry_pad_pending = (int8_t)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
       }, LV_EVENT_CLICKED, NULL);
     };
     { char ybuf[16]; copyT(ybuf, sizeof(ybuf), STR_DRY_MAN_YELLOW_LBL); makeThreshRow(ybuf, g_dry_man_yellow, UI_COL_WARN, content_y,      0); }
@@ -351,4 +372,6 @@ void showDryingReminderScreen() {
     lv_obj_set_width(info, 440);
     lv_obj_align(info, LV_ALIGN_BOTTOM_MID, 0, -4);
   }
+
+  climateRow();
 }

@@ -2,6 +2,7 @@
 #include "navigation.h"
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
+#include "services/location_display_rules.h"
 #include "services/tag_field.h"
 
 #include <Arduino.h>
@@ -12,12 +13,14 @@
 
 #include "bambu/bambu_tag.h"
 #include "hardware/sd_logger.h"
+#include "hardware/lvgl_mem.h"
 #include "services/list_limits.h"
 #include "services/location_state.h"
 #include "services/spoolman_actions.h"
 #include "services/tag_uid.h"
 #include "services/user_options.h"
 #include "services/backend.h"
+#include "services/backend_profiles.h"
 #include "services/breadcrumb.h"
 #include "services/http_progress.h"
 #include "services/backend_api.h"
@@ -34,6 +37,7 @@
 #include "tag_display.h"
 #include "ui/main_screen_helpers.h"
 #include "ui/tag_write_popup.h"
+#include "ui/list_row.h"
 #include "ui/theme.h"
 #include "ui_common.h"
 
@@ -75,6 +79,18 @@ static bool unlink_erase_now = false;   // the erase was agreed to with the unli
 static char unlink_erase_uid[26] = "";  // ... and for this tag, as the question saw it
 static bool loc_patch_pending  = false;
 static char loc_patch_name[LOCATION_NAME_MAX] = "";   // empty: clear the location
+
+// The spool the picker writes to when it is not the one on the pad, 0 while
+// the picker serves the pad as it always has. Set by
+// requestLocationPickerFor(), cleared whenever the picker closes.
+static int  s_loc_target_id = 0;
+static char s_loc_target_loc[LOCATION_NAME_MAX] = "";
+static bool s_loc_target_clear = false;   // Cancel empties the location
+
+static int locTargetId() { return s_loc_target_id > 0 ? s_loc_target_id : sm_id; }
+static const char* locTargetCurrent() {
+  return s_loc_target_id > 0 ? s_loc_target_loc : sm_location_name;
+}
 // The picker row is 370 px wide; its label keeps 10 px off each edge.
 #define LOC_ROW_LABEL_W  350
 // Most rows the picker shows, the upper bound of location_list_limit.
@@ -128,34 +144,7 @@ static void runUnlink() {
   const int  spool_id = unlink_spool_id;
   if (spool_id <= 0) return;
 
-  if (backendMode() == BACKEND_SPOOLMAN) {
-    // Only Spoolman has more than one place a binding can sit, so only there
-    // does the unlink have to look. unlinkCardUid() clears whichever fields
-    // hold something and leaves the rest alone - writing a field that is
-    // already empty costs a request and, on a server that does not know the
-    // field, an HTTP 400.
-    //
-    // g_tag.tray_uuid is the identifier the spool was found under: app_loop
-    // puts the plain UID there for NTAGs and for cards with no Bambu data, so
-    // it is the entry to take out of a list.
-    unlinkCardUid(spool_id, g_tag.tray_uuid, all);
-  } else {
-    // FilaMan and BamBuddy keep one tag each in a place of their own, and
-    // patchSpoolTag() with an empty uuid is how both of them unlink.
-    patchSpoolTag(spool_id, "");
-    // FilaMan has more places a binding can hide. The Bambu plugin's fields
-    // would otherwise find the spool on the very next scan and the migration
-    // would write rfid_uid back, so an unlink that looked done did not hold.
-    // Only what this scale itself writes is taken back, see the function.
-    // Not after a request that found no server: this one would only wait out
-    // the same timeout again.
-    if (backendIsFilaMan() && !tagBindingFailedOnNetwork()) {
-      char chip[24];
-      tagUidNormalize(g_tag.uid_str, chip, sizeof(chip));
-      filamanUnlinkBambuFields(backendBaseUrl(), filamanApiKey(), spool_id, chip);
-    }
-    logSDf("Unlink spool ID=%d", spool_id);
-  }
+  unlinkTagOnReader(spool_id, all);
   Serial.printf("Unlink spool ID=%d all=%d\n", spool_id, all ? 1 : 0);
 
   // An unlink that never reached the server leaves the spool bound, so the
@@ -199,8 +188,8 @@ static lv_obj_t *loc_status_obj = nullptr;
 #define LOC_CANCEL_H    44
 #define LOC_CANCEL_GAP  8
 #define LOC_CANCEL_W    380
-#define LOC_FILL_W      (LOC_CANCEL_W - 2)   // inside the button's 1 px border
-#define LOC_FILL_H      (LOC_CANCEL_H - 2)
+#define LOC_FILL_W      (LOC_CANCEL_W - 2 * UI_LEAVE_BORDER_W)   // inside the leave outline
+#define LOC_FILL_H      (LOC_CANCEL_H - 2 * UI_LEAVE_BORDER_W)
 static lv_obj_t     *loc_cancel_fill   = nullptr;
 static lv_coord_t    loc_cancel_fill_w = -1;
 static unsigned long loc_count_ms      = 0;
@@ -219,11 +208,7 @@ static bool locCountTick() {
   const uint32_t stalled = httpStallTotalMs() - loc_count_stall;
   elapsed = (stalled >= elapsed) ? 0 : (elapsed - stalled);
   const unsigned long rem = (elapsed >= PICK_COUNTDOWN_MS) ? 0 : PICK_COUNTDOWN_MS - elapsed;
-  const lv_coord_t w = (lv_coord_t)((uint64_t)LOC_FILL_W * rem / PICK_COUNTDOWN_MS);
-  if (w != loc_cancel_fill_w) {
-    loc_cancel_fill_w = w;
-    lv_obj_set_width(loc_cancel_fill, w);
-  }
+  uiCountdownFillSet(loc_cancel_fill, LOC_FILL_W, &loc_cancel_fill_w, rem, PICK_COUNTDOWN_MS);
   if (rem > 0) return false;
   logSDf("LOC: no location chosen in %lus, closed as Cancel id=%d",
          (unsigned long)(PICK_COUNTDOWN_MS / 1000), sm_id);
@@ -242,6 +227,27 @@ void tapLocationButton(bool from_popup) {
   g_loc_picker_by_tap = true;
 }
 
+void requestLocationPickerFor(int spool_id, const char* current, bool clear_on_cancel) {
+  if (spool_id <= 0) return;
+  s_loc_target_id = spool_id;
+  s_loc_target_clear = clear_on_cancel;
+  snprintf(s_loc_target_loc, sizeof(s_loc_target_loc), "%s", current ? current : "");
+  requestLocationPicker(true);
+  // Asked for, like a tap: the spool is named and need not be on the pad.
+  g_loc_picker_by_tap = true;
+}
+
+// A spool taken out of an AMS bay still carries the unit as its location
+// until a shelf is chosen. Closed without one, the unit is wrong, so it goes.
+static void clearLeftAmsLocation() {
+  if (s_loc_target_id <= 0 || !s_loc_target_clear) return;
+  s_loc_target_clear = false;
+  const int code = serverReachNote(backendPatchSpoolLocation(cfg_spoolman_base, s_loc_target_id,
+                                             nullptr, 8000), true);
+  logSDf("LOC: spool %d left the AMS without a shelf, '%s' cleared, HTTP %d",
+         s_loc_target_id, s_loc_target_loc, code);
+}
+
 void handleMoreInfoDeferredActions() {
   locCountTick();
   if (unlink_pending) {
@@ -251,17 +257,26 @@ void handleMoreInfoDeferredActions() {
   if (loc_cancel_pending) {
     loc_cancel_pending = false;
     closeLocationPicker();
+    clearLeftAmsLocation();
+    s_loc_target_id = 0;
     if (g_loc_picker_from_popup) showMainScreen();
     else                         showMoreInfoScreen();
   }
   if (loc_patch_pending) {
     loc_patch_pending = false;
     closeLocationPicker();
-    if (sm_id > 0) {
+    const int target = locTargetId();
+    // The pad's own fields only follow when the pad's spool was written.
+    const bool on_pad = (target == sm_id);
+    s_loc_target_id = 0;
+    s_loc_target_clear = false;   // a shelf was chosen
+    if (target > 0) {
       const bool clear = (loc_patch_name[0] == '\0');
-      const int code = serverReachNote(backendPatchSpoolLocation(cfg_spoolman_base, sm_id,
+      const int code = serverReachNote(backendPatchSpoolLocation(cfg_spoolman_base, target,
                                                  clear ? nullptr : loc_patch_name, 8000), true);
-      if (backendWriteOk(code)) {
+      logSDf("LOC: spool %d -> '%s', HTTP %d%s", target, loc_patch_name, code,
+             on_pad ? "" : " (not on the pad)");
+      if (backendWriteOk(code) && on_pad) {
         if (clear) {
           sm_location_id = 0;
           sm_location_name[0] = '\0';
@@ -318,6 +333,8 @@ void handleMoreInfoDeferredActions() {
 // Both pickers, from the one list hideAllOverlays() already is. Neither used
 // to be in it, so navigating away from the location picker left it standing.
 void hideMoreInfoOverlays() {
+  s_loc_target_id = 0;   // a picker left by navigating away wrote nothing
+  s_loc_target_clear = false;
   releaseScreen(&scr_location_picker);
   closeStatusPicker();
   loc_status_obj  = nullptr;
@@ -374,10 +391,22 @@ void showLocationPicker() {
   // prompt was scheduled, the next spool's lookup may already have moved
   // sm_id - and then the question simply never appeared, with nothing on the
   // card to say why.
-  if (!sm_found || (sm_archived && !g_loc_picker_by_tap) || sm_id <= 0) {
+  if (s_loc_target_id > 0) {
+    // Named by the caller; the pad's state says nothing about it.
+  } else if (!sm_found || (sm_archived && !g_loc_picker_by_tap) || sm_id <= 0) {
     logSDf("LOC: picker not shown, sm_found=%d archived=%d sm_id=%d",
            (int)sm_found, (int)sm_archived, sm_id);
     return;
+  }
+
+  // Opened from More Info, the picker used to stand on top of it, and More
+  // Info holds some 9.6 kB of internal RAM. With an https backend that left
+  // the heap at the LVGL reserve and the list got no row at all (Spooly,
+  // 04.12.2026: heap 65544, cut at 0 of 5). Both ways out of the picker build
+  // More Info afresh, so it goes now, in the same loop pass as the picker.
+  if (!g_loc_picker_from_popup && scr_more_info) {
+    lv_obj_del(scr_more_info);
+    scr_more_info = nullptr;
   }
 
   // Backdrop
@@ -426,12 +455,7 @@ void showLocationPicker() {
   lv_obj_t *btn_x = lv_btn_create(hdr);
   lv_obj_set_size(btn_x, 40, 40);
   lv_obj_align(btn_x, LV_ALIGN_RIGHT_MID, -4, 0);
-  lv_obj_set_style_bg_color(btn_x, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_x, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_border_width(btn_x, 1, 0);
-  lv_obj_set_style_border_color(btn_x, lv_color_hex(UI_COL_CLOSE_LINE), 0);
   lv_obj_set_style_radius(btn_x, 8, 0);
-  lv_obj_set_style_shadow_width(btn_x, 0, 0);
   lv_obj_add_event_cb(btn_x, [](lv_event_t *e) {
     // Parked: this button sits on the picker it would delete, and the fetch
     // that fills the list pumps LVGL - a tap here used to rebuild More Info
@@ -440,9 +464,9 @@ void showLocationPicker() {
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_x = lv_label_create(btn_x);
   lv_label_set_text(lbl_x, LV_SYMBOL_CLOSE);
-  lv_obj_set_style_text_color(lbl_x, lv_color_hex(UI_COL_BAD_TEXT), 0);
   lv_obj_set_style_text_font(lbl_x, &lv_font_montserrat_ext_18, 0);
   lv_obj_center(lbl_x);
+  uiBtnRole(btn_x, BTN_CLOSE);
 
   // Status label (loading / error)
   lv_obj_t *lbl_loc_status = lv_label_create(box);
@@ -475,10 +499,6 @@ void showLocationPicker() {
     lv_obj_t *btn_c = lv_btn_create(box);
     lv_obj_set_size(btn_c, LOC_CANCEL_W, LOC_CANCEL_H);
     lv_obj_set_pos(btn_c, 10, 270 - LOC_CANCEL_H);
-    lv_obj_set_style_bg_color(btn_c, lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(btn_c, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_border_width(btn_c, 1, 0);
-    lv_obj_set_style_border_color(btn_c, lv_color_hex(UI_COL_LINE), 0);
     lv_obj_set_style_radius(btn_c, UI_RADIUS_BTN, 0);
     lv_obj_set_style_shadow_width(btn_c, 0, 0);
     lv_obj_set_style_pad_all(btn_c, 0, 0);
@@ -498,9 +518,9 @@ void showLocationPicker() {
     loc_cancel_fill_w = LOC_FILL_W;
     lv_obj_t *lbl_c = lv_label_create(btn_c);
     lv_label_set_text(lbl_c, T(STR_CANCEL));
-    lv_obj_set_style_text_color(lbl_c, lv_color_hex(UI_COL_INK_2), 0);
     lv_obj_set_style_text_font(lbl_c, UI_FONT_BODY, 0);
     lv_obj_center(lbl_c);
+    styleLeaveButton(btn_c);
     locCountRestart();
   }
 
@@ -593,7 +613,7 @@ void fetchAndFillLocationList() {
   lv_obj_set_style_text_font(lbl_none, &lv_font_montserrat_ext_16, 0);
   lv_obj_center(lbl_none);
   lv_obj_add_event_cb(btn_none, [](lv_event_t *e) {
-    if (!wifiManagerIsConnected() || sm_id <= 0) return;
+    if (!wifiManagerIsConnected() || locTargetId() <= 0) return;
     loc_patch_name[0] = '\0';      // clear
     loc_patch_pending = true;
   }, LV_EVENT_CLICKED, NULL);
@@ -602,6 +622,7 @@ void fetchAndFillLocationList() {
   // Location rows - API gibt Array von Strings zurück
   int loc_shown = 0;
   bool loc_limit_hit = false;
+  bool loc_rows_in_psram = false;
   for (JsonVariant v : locs) {
     if (loc_shown >= location_list_limit) { loc_limit_hit = true; break; }
     // The whole name: it is what the tap below writes back, and a cut one
@@ -611,28 +632,25 @@ void fetchAndFillLocationList() {
     char* loc_name = s_loc_names[loc_shown];
     snprintf(loc_name, LOCATION_NAME_MAX, "%s", v.as<const char*>() ? v.as<const char*>() : "-");
 
-    // Same reserve as the spool lists, same reason - see lvPoolHasRoomForRow().
-    if (!lvPoolHasRoomForRow()) {
-      logSDf("LOC: LVGL pool low, list cut at %d rows", loc_shown);
-      break;
+    // No cut at lvPoolHasRoomForRow() here, unlike the spool lists, and not
+    // asked either, as it would log a refused row that is built: a missing
+    // location cannot be chosen at all, while a row in PSRAM only scrolls with
+    // a stutter (Spooly, 04.12.2026: 12 of 13 shown). The allocator moves the
+    // rows to PSRAM by itself and keeps the internal reserve; the list limit
+    // above bounds how many there can be.
+    if (!loc_rows_in_psram && !lvMemInternalRoom(LV_ROW_RESERVE_BYTES)) {
+      loc_rows_in_psram = true;
+      logSDf("LOC: internal pool at its reserve, rows from %d on go to PSRAM", loc_shown);
     }
-    lv_obj_t *row = lv_btn_create(list);
+    lv_obj_t *row = listRowCreate(list, LR_FRAME_LOCATION, 370, 44);
     if (!row) { logSDf("LOC: no room for a row, list cut at %d", loc_shown); break; }
-    lv_obj_set_size(row, 370, 44);
-    bool is_current = (strlen(sm_location_name) > 0 && strcmp(loc_name, sm_location_name) == 0);
-    lv_obj_set_style_bg_color(row, is_current ? lv_color_hex(UI_COL_GO_BG) : lv_color_hex(UI_COL_CHIP), 0);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_border_color(row, is_current ? lv_color_hex(UI_COL_ACCENT) : lv_color_hex(UI_COL_DIVIDER), 0);
-    lv_obj_set_style_border_width(row, 1, 0);
-    lv_obj_set_style_radius(row, 6, 0);
-    lv_obj_set_style_shadow_width(row, 0, 0);
-    lv_obj_set_style_pad_bottom(row, 4, 0);
+    const char* current = locTargetCurrent();
+    bool is_current = (current[0] && strcmp(loc_name, current) == 0);
 
-    lv_obj_t *lbl_row = lv_label_create(row);
-    lv_label_set_text(lbl_row, loc_name);
-    lv_obj_set_style_text_color(lbl_row, is_current ? lv_color_hex(UI_COL_ACCENT) : lv_color_hex(UI_COL_INK_BRIGHT), 0);
-    lv_obj_set_style_text_font(lbl_row, &lv_font_montserrat_ext_16, 0);
-    lv_obj_set_style_text_align(lbl_row, LV_TEXT_ALIGN_CENTER, 0);
+    char loc_label[LOCATION_NAME_MAX];
+    locationForDisplay(loc_name, loc_label, sizeof(loc_label));
+    lv_obj_t *lbl_row = listRowLabel(row, LR_TEXT_LOCATION, loc_label);
+    if (is_current) listRowMarkCurrent(row, lbl_row);
     // One line high, so dot mode shortens a long name instead of wrapping it.
     lv_obj_set_size(lbl_row, LOC_ROW_LABEL_W, lv_font_get_line_height(&lv_font_montserrat_ext_16));
     lv_label_set_long_mode(lbl_row, LV_LABEL_LONG_DOT);
@@ -640,7 +658,7 @@ void fetchAndFillLocationList() {
     lv_obj_set_user_data(row, (void*)(intptr_t)loc_shown);
 
     lv_obj_add_event_cb(row, [](lv_event_t *e) {
-      if (!s_loc_names || !wifiManagerIsConnected() || sm_id <= 0) return;
+      if (!s_loc_names || !wifiManagerIsConnected() || locTargetId() <= 0) return;
       const intptr_t idx = (intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
       if (idx < 0 || idx >= LOC_ROWS_MAX) return;
       // Copied now: the picker is gone by the time the PATCH runs from the
@@ -674,8 +692,11 @@ void fetchAndFillLocationList() {
   // Hint that empty locations are hidden. Only true for Spoolman, which
   // derives its location list from the spools themselves, so a location
   // without spools does not exist there. FilaMan keeps locations as their
-  // own objects and returns them all, empty or not.
-  if (backendIsFilaMan()) return;
+  // own objects and returns them all, empty or not. So do BamBuddy, from its
+  // own table also with Spoolman behind it (list_locations filters nothing),
+  // and Spooly behind its Spoolman API (04.12.2026: an empty sixth location
+  // was listed).
+  if (backendIsFilaMan() || backendIsBamBuddy() || backendProfileId() == BP_SPOOLY) return;
 
   lv_obj_t *hint_row = lv_obj_create(loc_list_obj);
   lv_obj_set_size(hint_row, 360, 40);
@@ -742,6 +763,21 @@ static void openStatusPicker() {
 #define MI_SPOOL_SWATCH      18
 #define MI_SPOOL_SWATCH_DY    3
 #define MI_SPOOL_SWATCH_GAP   8
+// How far past the 42 px swatch a tap still opens the colour tile.
+#define MI_SWATCH_TAP_EXT_PX  10
+
+// The same colour the home screen shows: the tag's where it names one, the
+// server's where it does not. An NTAG has no tag colour here, so the server
+// decides alone. Painted on the swatch and shown by its colour tile.
+static ColorTileSpec moreInfoTileSpec() {
+  SpoolColor server_color;
+  spoolColorParse(sm_color_global, &server_color);
+  ColorTileSpec spec = mainSwatchTileSpec();   // for the name on screen
+  spec.color = spoolColorResolve(g_tag.color, server_color);
+  const SpoolColor* second = tagSecondColor(spec.color);
+  spec.second = second ? *second : SpoolColor{};
+  return spec;
+}
 
 void buildMoreInfoScreen() {
   logSD("BUILD: MoreInfoScreen");
@@ -844,20 +880,15 @@ void buildMoreInfoScreen() {
   lv_obj_t *btn_x = lv_btn_create(hdr);
   lv_obj_set_size(btn_x, 44, 44);
   lv_obj_align(btn_x, LV_ALIGN_RIGHT_MID, -10, 0);
-  lv_obj_set_style_bg_color(btn_x, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_x, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_border_width(btn_x, 1, 0);
-  lv_obj_set_style_border_color(btn_x, lv_color_hex(UI_COL_CLOSE_LINE), 0);
   lv_obj_set_style_radius(btn_x, 8, 0);
-  lv_obj_set_style_shadow_width(btn_x, 0, 0);
   lv_obj_add_event_cb(btn_x, [](lv_event_t *e) {
     if (scr_more_info) { lv_obj_del(scr_more_info); scr_more_info = nullptr; }
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_x = lv_label_create(btn_x);
   lv_label_set_text(lbl_x, LV_SYMBOL_CLOSE);
-  lv_obj_set_style_text_color(lbl_x, lv_color_hex(UI_COL_BAD_TEXT), 0);
   lv_obj_set_style_text_font(lbl_x, &lv_font_montserrat_ext_18, 0);
   lv_obj_center(lbl_x);
+  uiBtnRole(btn_x, BTN_CLOSE);
 
   // Header separator (below header, Fix 10: at y=52)
   lv_obj_t *hdiv = lv_obj_create(box);
@@ -886,12 +917,10 @@ void buildMoreInfoScreen() {
   lv_obj_set_style_border_width(swatch, 1, 0);
   lv_obj_set_style_pad_all(swatch, 0, 0);
   lv_obj_clear_flag(swatch, LV_OBJ_FLAG_SCROLLABLE);
-  // The same colour the home screen shows: the tag's where it names one, the
-  // server's where it does not. An NTAG has no tag colour here, so the server
-  // decides alone.
+  swatchPaint(swatch, moreInfoTileSpec().color);
+  colorTileAttach(swatch, moreInfoTileSpec, MI_SWATCH_TAP_EXT_PX);
   SpoolColor server_color;
   spoolColorParse(sm_color_global, &server_color);
-  swatchPaint(swatch, spoolColorResolve(g_tag.color, server_color));
 
   // SM-ID value
   lv_obj_t *lbl_id = lv_label_create(box);
@@ -1052,7 +1081,7 @@ void buildMoreInfoScreen() {
   // An inherited tare is marked, so a number that came from the brand default
   // is not mistaken for one measured off this spool.
   char sw_buf[32];
-  if (sm_spool_weight > 0) {
+  if (sm_tare_source != TARE_NONE) {
     const char *from = (sm_tare_source == TARE_FILAMENT) ? T(STR_TARE_FROM_FILAMENT)
                      : (sm_tare_source == TARE_VENDOR)   ? T(STR_TARE_FROM_BRAND)
                      : "";
@@ -1114,7 +1143,7 @@ void buildMoreInfoScreen() {
   lv_obj_t *btn_loc_val = lv_label_create(btn_loc);
   // Whole, the label's dot mode shortens it; a byte cut could split an umlaut.
   char loc_val_buf[LOCATION_NAME_MAX];
-  snprintf(loc_val_buf, sizeof(loc_val_buf), "%s", sm_location_name[0] ? sm_location_name : "-");
+  locationForDisplay(sm_location_name[0] ? sm_location_name : "-", loc_val_buf, sizeof(loc_val_buf));
   lv_label_set_text(btn_loc_val, loc_val_buf);
   lv_obj_set_style_text_color(btn_loc_val, lv_color_hex(UI_COL_ACCENT), 0);
   lv_obj_set_style_text_font(btn_loc_val, &lv_font_montserrat_ext_16, 0);
@@ -1149,12 +1178,7 @@ void buildMoreInfoScreen() {
     lv_obj_t *btn_unlink = lv_btn_create(box);
     lv_obj_set_size(btn_unlink, 104, 34);
     lv_obj_set_pos(btn_unlink, 350, R4);
-    lv_obj_set_style_bg_color(btn_unlink, lv_color_hex(UI_COL_BAD_BG), 0);
-    lv_obj_set_style_bg_color(btn_unlink, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
     lv_obj_set_style_radius(btn_unlink, 8, 0);
-    lv_obj_set_style_shadow_width(btn_unlink, 0, 0);
-    lv_obj_set_style_border_width(btn_unlink, 1, 0);
-    lv_obj_set_style_border_color(btn_unlink, lv_color_hex(UI_COL_CLOSE_LINE), 0);
     lv_obj_add_event_cb(btn_unlink, [](lv_event_t *e) {
       // Build confirmation popup on lv_scr_act() so it sits above more_info
       releaseScreen(&s_unlink_popup);
@@ -1233,32 +1257,23 @@ void buildMoreInfoScreen() {
       lv_obj_t *btn_no = lv_btn_create(box2);
       lv_obj_set_size(btn_no, cu_multi ? 396 : 170, 44);
       lv_obj_set_pos(btn_no, 12, cu_multi ? 204 : 154);
-      lv_obj_set_style_bg_color(btn_no, lv_color_hex(UI_COL_SURFACE), 0);
-      lv_obj_set_style_bg_color(btn_no, lv_color_hex(UI_COL_LINE_SOFT), LV_STATE_PRESSED);
       lv_obj_set_style_radius(btn_no, 8, 0);
       lv_obj_set_style_shadow_width(btn_no, 0, 0);
-      lv_obj_set_style_border_width(btn_no, 1, 0);
-      lv_obj_set_style_border_color(btn_no, lv_color_hex(UI_COL_LINE_SOFT), 0);
       lv_obj_add_event_cb(btn_no, [](lv_event_t *e) {
         releaseScreen(&s_unlink_popup);
       }, LV_EVENT_CLICKED, NULL);
       lv_obj_t *lbl_no = lv_label_create(btn_no);
       char buf_no[32]; copyT(buf_no, sizeof(buf_no), STR_CANCEL);
       lv_label_set_text(lbl_no, buf_no);
-      lv_obj_set_style_text_color(lbl_no, lv_color_hex(UI_COL_CAPTION), 0);
       lv_obj_set_style_text_font(lbl_no, &lv_font_montserrat_ext_14, 0);
       lv_obj_align(lbl_no, LV_ALIGN_CENTER, 0, 0);
+      styleLeaveButton(btn_no);
 
       // Confirm unlink (rechts, rot)
       lv_obj_t *btn_yes = lv_btn_create(box2);
       lv_obj_set_size(btn_yes, cu_multi ? 196 : 220, 44);
       lv_obj_set_pos(btn_yes, cu_multi ? 12 : 190, cu_multi ? 150 : 154);
-      lv_obj_set_style_bg_color(btn_yes, lv_color_hex(UI_COL_BAD_BG), 0);
-      lv_obj_set_style_bg_color(btn_yes, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
       lv_obj_set_style_radius(btn_yes, 8, 0);
-      lv_obj_set_style_shadow_width(btn_yes, 0, 0);
-      lv_obj_set_style_border_width(btn_yes, 1, 0);
-      lv_obj_set_style_border_color(btn_yes, lv_color_hex(UI_COL_BAD_BG_PRESSED), 0);
       // user_data carries whether this button means "all" or "only this one",
       // so both share the handler below.
       lv_obj_set_user_data(btn_yes, (void *)(intptr_t)(cu_multi ? 0 : 1));
@@ -1267,37 +1282,32 @@ void buildMoreInfoScreen() {
       char buf_yes[48];
       copyT(buf_yes, sizeof(buf_yes), cu_multi ? STR_BTN_UNLINK_ONE : STR_UNLINK_CONFIRM);
       lv_label_set_text(lbl_yes, buf_yes);
-      lv_obj_set_style_text_color(lbl_yes, lv_color_hex(UI_COL_BAD_TEXT), 0);
       lv_obj_set_style_text_font(lbl_yes, &lv_font_montserrat_ext_14, 0);
       lv_obj_align(lbl_yes, LV_ALIGN_CENTER, 0, 0);
+      uiBtnRole(btn_yes, BTN_DANGER);
 
       if (cu_multi) {
         lv_obj_t *btn_all = lv_btn_create(box2);
         lv_obj_set_size(btn_all, 196, 44);
         lv_obj_set_pos(btn_all, 212, 150);
-        lv_obj_set_style_bg_color(btn_all, lv_color_hex(UI_COL_BAD_BG), 0);
-        lv_obj_set_style_bg_color(btn_all, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
         lv_obj_set_style_radius(btn_all, 8, 0);
-        lv_obj_set_style_shadow_width(btn_all, 0, 0);
-        lv_obj_set_style_border_width(btn_all, 1, 0);
-        lv_obj_set_style_border_color(btn_all, lv_color_hex(UI_COL_BAD_BG_PRESSED), 0);
         lv_obj_set_user_data(btn_all, (void *)(intptr_t)1);
         lv_obj_add_event_cb(btn_all, unlinkConfirmCb, LV_EVENT_CLICKED, NULL);
         lv_obj_t *lbl_all = lv_label_create(btn_all);
         char buf_all[48];
         copyT(buf_all, sizeof(buf_all), STR_BTN_UNLINK_ALL);
         lv_label_set_text(lbl_all, buf_all);
-        lv_obj_set_style_text_color(lbl_all, lv_color_hex(UI_COL_BAD_TEXT), 0);
         lv_obj_set_style_text_font(lbl_all, &lv_font_montserrat_ext_14, 0);
         lv_obj_align(lbl_all, LV_ALIGN_CENTER, 0, 0);
+        uiBtnRole(btn_all, BTN_DANGER);
       }
     }, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *lbl_unlink = lv_label_create(btn_unlink);
     char buf_ul[16]; copyT(buf_ul, sizeof(buf_ul), STR_UNLINK_BTN);
     lv_label_set_text(lbl_unlink, buf_ul);
-    lv_obj_set_style_text_color(lbl_unlink, lv_color_hex(UI_COL_BAD_TEXT), 0);
     lv_obj_set_style_text_font(lbl_unlink, &lv_font_montserrat_ext_14, 0);
     lv_obj_align(lbl_unlink, LV_ALIGN_CENTER, 0, 0);
+    uiBtnRole(btn_unlink, BTN_DANGER);
   }
 }

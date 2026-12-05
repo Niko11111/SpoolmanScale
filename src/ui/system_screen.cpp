@@ -9,6 +9,7 @@
 #include <lvgl.h>
 #include <nvs_flash.h>
 
+#include "hardware/climate_sensor.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/nfc_reset.h"
@@ -73,32 +74,23 @@ static void showFactoryResetPopup() {
   lv_obj_t *btn_c = lv_btn_create(box);
   lv_obj_set_size(btn_c, 180, 44);
   lv_obj_set_pos(btn_c, 12, 184);
-  lv_obj_set_style_bg_color(btn_c, lv_color_hex(UI_COL_SURFACE), 0);
-  lv_obj_set_style_bg_color(btn_c, lv_color_hex(UI_COL_LINE_SOFT), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_c, 8, 0);
   lv_obj_set_style_shadow_width(btn_c, 0, 0);
-  lv_obj_set_style_border_width(btn_c, 1, 0);
-  lv_obj_set_style_border_color(btn_c, lv_color_hex(UI_COL_LINE_SOFT), 0);
   lv_obj_add_event_cb(btn_c, [](lv_event_t *e){
     releaseScreen(&s_reset_pop);
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_c = lv_label_create(btn_c);
   char buf_c[32]; copyT(buf_c, sizeof(buf_c), STR_CANCEL);
   lv_label_set_text(lbl_c, buf_c);
-  lv_obj_set_style_text_color(lbl_c, lv_color_hex(UI_COL_CAPTION), 0);
   lv_obj_set_style_text_font(lbl_c, &lv_font_montserrat_ext_14, 0);
   lv_obj_align(lbl_c, LV_ALIGN_CENTER, 0, 0);
+  styleLeaveButton(btn_c);
 
   // Confirm, right, red
   lv_obj_t *btn_ok = lv_btn_create(box);
   lv_obj_set_size(btn_ok, 228, 44);
   lv_obj_set_pos(btn_ok, 200, 184);
-  lv_obj_set_style_bg_color(btn_ok, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_ok, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_ok, 8, 0);
-  lv_obj_set_style_shadow_width(btn_ok, 0, 0);
-  lv_obj_set_style_border_width(btn_ok, 1, 0);
-  lv_obj_set_style_border_color(btn_ok, lv_color_hex(UI_COL_BAD_BG_PRESSED), 0);
   lv_obj_add_event_cb(btn_ok, [](lv_event_t *e){
     logSD("Factory Reset: erasing NVS flash partition");
     Serial.println("Factory Reset: erasing NVS flash partition");
@@ -116,15 +108,11 @@ static void showFactoryResetPopup() {
   lv_obj_t *lbl_ok = lv_label_create(btn_ok);
   char buf_ok[48]; copyT(buf_ok, sizeof(buf_ok), STR_FACTORY_RESET_CONFIRM);
   lv_label_set_text(lbl_ok, buf_ok);
-  lv_obj_set_style_text_color(lbl_ok, lv_color_hex(UI_COL_BAD_TEXT), 0);
   lv_obj_set_style_text_font(lbl_ok, &lv_font_montserrat_ext_14, 0);
   lv_obj_align(lbl_ok, LV_ALIGN_CENTER, 0, 0);
+  uiBtnRole(btn_ok, BTN_DANGER);
 }
 
-// How loudly a row warns. A restart costs the user twenty seconds and takes
-// nothing away; a factory reset erases every setting on the device. Painting
-// both red would say they are the same kind of mistake to make.
-enum RowTone { TONE_PLAIN, TONE_WARN, TONE_DANGER };
 
 // One row of the list. All six entries differ only in icon, text and what
 // they do, so the row is built once instead of six times by hand. The toned
@@ -132,28 +120,12 @@ enum RowTone { TONE_PLAIN, TONE_WARN, TONE_DANGER };
 // the bottom and made this screen end at y=313 of 320.
 static lv_obj_t* addRow(lv_obj_t *list, const char *ico, const char *title,
                         const char *sub, lv_event_cb_t cb,
-                        RowTone tone = TONE_PLAIN) {
+                        ListTone tone = TONE_PLAIN) {
   char buf_t[40]; strncpy(buf_t, title, sizeof(buf_t) - 1); buf_t[sizeof(buf_t)-1] = '\0';
   char buf_s[48]; strncpy(buf_s, sub,   sizeof(buf_s) - 1); buf_s[sizeof(buf_s)-1] = '\0';
 
   lv_obj_t *btn = makeListBtn(list, ico, buf_t, buf_s);
-  if (tone != TONE_PLAIN) {
-    // Amber is the same one the status bar and the web UI already warn in,
-    // red the same one the reset dialog uses, so neither introduces a colour.
-    const uint32_t border  = (tone == TONE_DANGER) ? UI_COL_BAD_BG_PRESSED : UI_COL_CAUTION_BG;
-    const uint32_t bg      = (tone == TONE_DANGER) ? UI_COL_DANGER_ROW : UI_COL_CAUTION_ROW;
-    const uint32_t pressed = (tone == TONE_DANGER) ? UI_COL_BAD_BG : UI_COL_AMBER_LINE;
-    const uint32_t text    = (tone == TONE_DANGER) ? UI_COL_DANGER_TEXT : UI_COL_WARN;
-    lv_obj_set_style_border_color(btn, lv_color_hex(border), 0);
-    lv_obj_set_style_bg_color(btn, lv_color_hex(bg), 0);
-    lv_obj_set_style_bg_color(btn, lv_color_hex(pressed), LV_STATE_PRESSED);
-    // Child 0 is the icon, child 1 the title. Both take the tone so the row
-    // reads as a warning before the text is read.
-    lv_obj_t *ico_lbl = lv_obj_get_child(btn, 0);
-    lv_obj_t *ttl_lbl = lv_obj_get_child(btn, 1);
-    if (ico_lbl) lv_obj_set_style_text_color(ico_lbl, lv_color_hex(text), 0);
-    if (ttl_lbl) lv_obj_set_style_text_color(ttl_lbl, lv_color_hex(text), 0);
-  }
+  listBtnTone(btn, tone);
   lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
   return btn;
 }
@@ -195,7 +167,10 @@ void buildSystemScreen() {
   addRow(list, LV_SYMBOL_DOWNLOAD, T(STR_BTN_FW_UPDATE), T(STR_BTN_FW_SUB),
     [](lv_event_t *e){ logSD("BTN: -> OTA"); show_ota_pending = true; });
 
-  addRow(list, LV_SYMBOL_LIST, T(STR_LANG_TITLE), T(STR_BTN_LANG_SUB),
+  // What the screen holds, not the three languages: the room temperature's
+  // unit only shows there with a climate sensor, so only then here.
+  addRow(list, LV_SYMBOL_LIST, T(STR_LANG_TITLE),
+         T(climateSensorPresent() ? STR_BTN_LANG_SUB_TEMP : STR_BTN_LANG_SUB),
     [](lv_event_t *e){ logSD("BTN: System -> Language"); showLanguageScreen(); });
 
   addRow(list, LV_SYMBOL_BELL, T(STR_BTN_INFO), T(STR_BTN_INFO_SUB),

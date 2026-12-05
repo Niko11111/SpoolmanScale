@@ -8,6 +8,7 @@
 // Nothing here needs lang.h, so the plain includes are safe.
 #include "services/backend_http.h"
 #include "services/ams_presence.h"
+#include "services/ams_source.h"
 #include "services/backend_api.h"
 #include "services/bambuddy_device.h"
 #include "services/dried_batch.h"
@@ -21,9 +22,14 @@
 #include "services/ams_assign.h"
 #include "services/ams_pick.h"
 #include "services/location_state.h"
+#include "services/server_refusal.h"
 #include "services/remote_link.h"
+#include "services/server_sets.h"
 #include "services/spool_cache.h"
 #include "services/tag_field.h"
+#include "services/tag_pending.h"
+#include "services/backend_profiles.h"
+#include "services/server_name_rules.h"
 #include "services/user_options.h"
 #include "ui/header_status.h"
 #include "ui/tag_display.h"
@@ -42,24 +48,26 @@ void backendApplyHost(const char *host) {
   filamanForgetLocations();
   backendInvalidateExtraFieldCache();
   amsPresenceForget();
+  serverRefusalForget();
   spoolCacheForget("host changed");
   labelSpoolForget();            // the label editor's spool is the old server's
   labelServerForget();           // and so are its presets and preview
+  tagPendingForget();            // its spool id is the old server's
   sm_reachable = false;          // unknown until the new address answers
 }
 
-void backendApplyMode(BackendMode mode) {
-  if (mode == backendMode()) return;
+bool backendApplyAmsSource(const char *host, const char *key) {
+  if (!amsSourceSet(host, key)) return false;
   s_generation++;
-  backendConnClose();   // open to the old backend's server
-  // Before the mode changes under it: the rest of a drying batch would
-  // otherwise be written through the other backend.
-  driedBatchCancel();
+  amsPresenceForget();
+  return true;
+}
 
-  const char *from = backendName();
-
-  // ---- while the old backend is still the current one --------------------
-
+// ---- while the old backend is still the current one --------------------
+//
+// Shared by a change of mode and a change of server set: both leave the
+// servers the scale talked to until now.
+static void leaveServer() {
   // An armed AMS window belongs to the server the scale is about to stop
   // talking to. Switching away would leave auto_assign_enabled set on it
   // until the next boot, because amsBootReconcile() runs once per boot behind
@@ -80,13 +88,12 @@ void backendApplyMode(BackendMode mode) {
   // line, so the web dialog at the other end sits there until its own timeout.
   remoteLinkClear();
   remote_link_reject_pending = false;
+}
 
-  // ---- the switch itself -------------------------------------------------
-
-  backendSetMode(mode);
-  logSDf("Backend: %s -> %s (full reset)", from, backendName());
-
-  // ---- caches and sessions that belong to the backend just left ----------
+// ---- caches and sessions that belong to the backend just left ----------
+static void forgetServerCaches(const char *why) {
+  // A refusal or a rate limit was about the old key or the old server.
+  serverRefusalForget();
 
   // Keyed by nothing but a five minute TTL, so it would resolve and write ids
   // belonging to the other instance.
@@ -100,7 +107,11 @@ void backendApplyMode(BackendMode mode) {
   // anyway: a spool id resolved against the wrong server is the most expensive
   // mistake there is here, and this gives the PSRAM back a loop pass later
   // instead of at the next link.
-  spoolCacheForget("backend changed");
+  spoolCacheForget(why);
+
+  // A half written tag remembers a spool id, and finishing it would write that
+  // id's spool from the new server onto it.
+  tagPendingForget();
 
   // Resets the BamBuddy registration and asks the new server whether it keeps
   // its own database or proxies to Spoolman. That answer decides where every
@@ -108,9 +119,10 @@ void backendApplyMode(BackendMode mode) {
   // stale - during which the badge names the wrong one too. A no-op in the
   // other two modes.
   backendAfterConnect();
+}
 
-  // ---- state on the panel ------------------------------------------------
-
+// ---- state on the panel ------------------------------------------------
+static void clearPanelState() {
   sm_reachable = false;          // unknown until the new backend answers
 
   // The header abbreviation and the caption above the database weight name the
@@ -159,4 +171,56 @@ void backendApplyMode(BackendMode mode) {
   // protocol holds it up on its own. Ask the one owner of the socket to settle
   // now rather than within the next second.
   webServerSyncState();
+}
+
+static void applySelection(BackendMode mode, uint8_t profile) {
+  if (mode == backendMode() && profile == backendProfileId()) return;
+  s_generation++;
+  backendConnClose();   // open to the old backend's server
+  // Before the mode changes under it: the rest of a drying batch would
+  // otherwise be written through the other backend.
+  driedBatchCancel();
+
+  char from[SERVER_NAME_MAX + 1];
+  snprintf(from, sizeof(from), "%s", backendName());
+  leaveServer();
+  backendSetSelection(mode, profile);
+  logSDf("Backend: %s -> %s (full reset)", from, backendName());
+  forgetServerCaches("backend changed");
+  clearPanelState();
+}
+
+void backendApplyMode(BackendMode mode) { applySelection(mode, BP_SPOOLMAN); }
+
+void backendApplyProfile(uint8_t profile) { applySelection(BACKEND_SPOOLMAN, profile); }
+
+bool backendApplyAuth(uint8_t mode, const char *user, const char *secret) {
+  const uint32_t before = spoolmanAccessStamp();
+  if (!spoolmanSetAuth(mode, user, secret)) return false;
+  // Only requests in Spoolman mode carry this access (spoolman_api.cpp): under
+  // another backend the server the scale talks to has not changed.
+  if (backendMode() == BACKEND_SPOOLMAN && spoolmanAccessStamp() != before) {
+    s_generation++;
+    server_access_change_pending = true;
+  }
+  return true;
+}
+
+void backendApplyAccessChange() {
+  logSD("Backend: access changed, what the old access read is let go");
+  driedBatchCancel();
+  leaveServer();
+  forgetServerCaches("access changed");
+  clearPanelState();
+}
+
+bool backendApplySetSwap() {
+  s_generation++;
+  backendConnClose();   // open to a server of the set being parked
+  driedBatchCancel();
+  leaveServer();
+  const bool ok = serverSetsSwap();
+  forgetServerCaches("server set changed");
+  clearPanelState();
+  return ok;
 }

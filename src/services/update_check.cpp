@@ -17,6 +17,7 @@
 #include "web/web_server.h"
 #include "services/prefs_store.h"
 #include "services/version_compare.h"
+#include "services/worker_heap.h"
 #include "ui/ota_github.h"
 #include "ui/update_badges.h"
 
@@ -42,11 +43,6 @@ constexpr unsigned long RETRY_DELAY_MS = 3600000;
 // At most one check per day per device.
 constexpr uint32_t CHECK_INTERVAL_S = 86400;
 constexpr int HTTP_TIMEOUT_MS = 4000;
-
-// A TLS handshake needs roughly 40 kB. Below this it would either fail or push
-// something else out of memory, and skipping a version check costs nothing
-// while an out of memory reboot costs the user their session.
-constexpr uint32_t MIN_FREE_HEAP = 60000;
 
 // Unix time safely in the past. getLocalTime() reports 1970 until NTP has
 // answered, and a timestamp from then would make the daily window meaningless.
@@ -95,17 +91,24 @@ volatile uint32_t s_found_size = 0;
 unsigned long s_due_ms = 0;
 bool s_scheduled = false;
 
-void updateCheckTask(void* arg) {
-  (void)arg;
-
+// The request itself, in a function of its own that returns. It used to be the
+// body of updateCheckTask(), which ends with vTaskDelete(NULL): that call does
+// not return, so the destructors of the client, the connection and the document
+// declared there never ran. The HTTPClient keeps the socket open after end()
+// for reuse and stops it only in its destructor, so the TLS session and the
+// socket stayed open; the WiFiClientSecure frees its context only in its
+// destructor, and the document keeps its pool: all of it was lost on every
+// check. Freeing them by hand on every way out was rejected: client.stop()
+// ends the TLS session but keeps the client's context, and the next local
+// someone adds would leak again. test/test_task_self_delete.py holds every self-deleting
+// task in src to this.
+static void runUpdateCheck() {
   WiFiClientSecure client;
   githubTrust(client);
   HTTPClient http;
 
   if (!http.begin(client, VERSION_URL)) {
     s_result = RES_FAIL_BEGIN;
-    s_task_running = false;
-    vTaskDelete(NULL);
     return;
   }
 
@@ -120,8 +123,6 @@ void updateCheckTask(void* arg) {
     Serial.printf("[upd] HTTP %d\n", code);
     s_result = RES_FAIL_HTTP;
     http.end();
-    s_task_running = false;
-    vTaskDelete(NULL);
     return;
   }
 
@@ -135,8 +136,6 @@ void updateCheckTask(void* arg) {
   if (err) {
     Serial.printf("[upd] JSON error: %s\n", err.c_str());
     s_result = RES_FAIL_JSON;
-    s_task_running = false;
-    vTaskDelete(NULL);
     return;
   }
 
@@ -159,8 +158,6 @@ void updateCheckTask(void* arg) {
 
   if (!tag || tag[0] == '\0') {
     s_result = RES_FAIL_JSON;
-    s_task_running = false;
-    vTaskDelete(NULL);
     return;
   }
 
@@ -189,7 +186,14 @@ void updateCheckTask(void* arg) {
 
   // Published last. Everything the tick needs is in place by now.
   s_result = (remote > installed) ? RES_AVAILABLE : RES_UP_TO_DATE;
+}
 
+void updateCheckTask(void* arg) {
+  (void)arg;
+  runUpdateCheck();
+  // Only now, with the client, the connection and the document destroyed. The
+  // guard keeps the web jobs and the next check from starting while they still
+  // hold their memory, so it drops after them and not with the result.
   s_task_running = false;
   vTaskDelete(NULL);
 }
@@ -204,11 +208,13 @@ void maybeStartCheck() {
   // Signed difference, so this survives the millis() wrap after 49 days.
   if ((long)(millis() - s_due_ms) < 0) return;
 
-  // Checked here rather than inside the task: the 12 kB stack comes out of the
+  // Checked here rather than inside the task: the stack comes out of the
   // heap the moment the task is created, so testing after the fact would be
   // testing the wrong number. Skipping a version check costs nothing, an out
-  // of memory reboot costs the user their session.
-  if (ESP.getFreeHeap() < MIN_FREE_HEAP) {
+  // of memory reboot costs the user their session. GitHub is always https,
+  // so the TLS floor of services/backend_job_rules.h. A refusal waits
+  // RETRY_DELAY_MS, so it is logged every time.
+  if (!workerHeapReady("[upd]", workerFloorTls(), TASK_STACK_BYTES, nullptr)) {
     Serial.printf("[upd] postponed, heap %u\n", (unsigned)ESP.getFreeHeap());
     s_result = RES_FAIL_HEAP;
     s_due_ms = millis() + RETRY_DELAY_MS;
@@ -352,7 +358,11 @@ void updateCheckTick() {
     // after a reboot as "update available" through updateCheckRestoreBadge().
     const bool keep = update_available && !partitionTagTooBig(gh_latest_version);
     prefsPutString("upd_ver", keep ? gh_latest_version : "");
-    prefsPutString("upd_sha", keep ? gh_latest_sha : "");
+    // The checksum of that version only. A manual check moves gh_latest_version
+    // on and may find no checksum for it, while the pair still holds the one of
+    // an older tag; stored next to the new tag it came back after a reboot as
+    // that tag's checksum, and the install was refused as a mismatch.
+    prefsPutString("upd_sha", keep ? otaExpectedSha(gh_latest_version) : "");
   } else if (answered) {
     // The server answered but NTP has not, so the daily window cannot be
     // measured in wall clock time. Count uptime instead, otherwise the retry

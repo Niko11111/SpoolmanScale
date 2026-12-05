@@ -68,7 +68,7 @@ static bool s_reopen_more_info = false;
 static int presetCaption(uint8_t preset) {
   static const int CAPTIONS[LABEL_PRESET_COUNT] = {
     STR_W_L_P_STANDARD, STR_W_L_P_COMPACT, STR_W_L_P_BIG_QR, STR_W_L_P_MATERIAL_BIG,
-    STR_W_L_P_TEXT_ONLY,
+    STR_W_L_P_TEXT_ONLY, STR_W_L_P_BIG_ID, STR_W_L_P_BIG_ID_SIDE,
   };
   return CAPTIONS[preset < LABEL_PRESET_COUNT ? preset : LABEL_PRESET_STANDARD];
 }
@@ -142,7 +142,8 @@ static void renderPreview() {
   const bool ok = s_kind == LABEL_KIND_FILAMENT ? labelRenderFilament(c, layout, spool, &r)
                                                : labelRenderSpool(c, layout, spool, &r);
   if (ok) showPicture(r, LabelThumbSpec{ labelPrinterContentX(c), r.content_width,
-                                         labelLayoutOption(layout, LO_PORTRAIT),
+                                         labelLayoutOption(layout, LO_PORTRAIT) ||
+                                             labelPrinterIsTape(c.model),
                                          PS_THUMB_MAX_W, PS_THUMB_MAX_H });
   else showMessage(T(STR_W_L_PREVIEW_FAIL));
   labelRasterFree(&r);
@@ -157,6 +158,15 @@ static void styleKind(lv_obj_t* b, bool on) {
   if (l) lv_obj_set_style_text_color(l, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_OFF_TEXT), 0);
 }
 
+// The rows that change our layout: the arrangement and upright or flat.
+static void showLayoutRows(bool show) {
+  lv_obj_t* const rows[] = { s_row_preset, s_row_turn };
+  for (lv_obj_t* r : rows) {
+    if (show) lv_obj_clear_flag(r, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(r, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 // Everything the sheet says, from what is saved now.
 static void refresh() {
   if (!s_scr) return;
@@ -165,16 +175,15 @@ static void refresh() {
   const LabelLayout l = labelLayoutLoad(s_kind);
   const LabelPrinterConfig c = labelPrinterLoadConfig();
   const LabelPrinterProfile& p = labelPrinterProfile(c.model);
-  // FilaMan's preset has its own layout: the rows that change ours step aside.
-  if (server) { lv_obj_add_flag(s_row_preset, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(s_row_turn, LV_OBJ_FLAG_HIDDEN); }
-  else { lv_obj_clear_flag(s_row_preset, LV_OBJ_FLAG_HIDDEN); lv_obj_clear_flag(s_row_turn, LV_OBJ_FLAG_HIDDEN); }
+  // FilaMan's preset has its own layout, and so has a tape printer: the rows
+  // that change ours step aside.
+  showLayoutRows(!server && !labelPrinterIsTape(c.model));
   if (server) lv_obj_clear_flag(s_row_server, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_add_flag(s_row_server, LV_OBJ_FLAG_HIDDEN);
   lv_label_set_text(s_sub_preset, T(presetCaption(l.preset)));
   lv_label_set_text(s_sub_turn, T(labelLayoutOption(l, LO_PORTRAIT) ? STR_W_L_UPRIGHT : STR_W_L_FLAT));
   char buf[64];
-  snprintf(buf, sizeof(buf), T(STR_PRN_MEDIA_FMT), (unsigned)c.media_width_mm,
-           (unsigned)c.media_length_mm);
+  printerMediaText(buf, sizeof(buf), c.media_width_mm, c.media_length_mm);
   lv_label_set_text(s_sub_media, buf);
   snprintf(buf, sizeof(buf), "%s %s  \xE2\x80\xA2  %u dpi", p.brand, p.name, (unsigned)p.dpi);
   lv_label_set_text(s_sub_printer, buf);
@@ -241,17 +250,12 @@ static void buildTopRow(lv_obj_t* list) {
   lv_obj_t* go = lv_btn_create(row);
   lv_obj_set_size(go, PS_PRINT_W, PS_TOP_H);
   lv_obj_set_pos(go, PS_ROW_W - PS_PRINT_W, 0);
-  lv_obj_set_style_bg_color(go, lv_color_hex(UI_COL_GO_BG), 0);
-  lv_obj_set_style_bg_color(go, lv_color_hex(UI_COL_GO_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(go, UI_RADIUS_ROW, 0);
-  lv_obj_set_style_shadow_width(go, 0, 0);
-  lv_obj_set_style_border_width(go, 1, 0);
-  lv_obj_set_style_border_color(go, lv_color_hex(UI_COL_GO_BG_PRESSED), 0);
   lv_obj_t* l = lv_label_create(go);
   lv_label_set_text(l, T(STR_PS_PRINT));
   lv_obj_set_style_text_font(l, UI_FONT_HEADLINE, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_OK_TEXT_2), 0);
   lv_obj_center(l);
+  uiBtnRole(go, BTN_CONFIRM);
   lv_obj_add_event_cb(go, [](lv_event_t*) {
     logSD("BTN: Print sheet -> print");
     print_sheet_print_pending = true;

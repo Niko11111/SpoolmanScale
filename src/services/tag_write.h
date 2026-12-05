@@ -11,6 +11,14 @@ enum TagFormat : uint8_t {
   // differs from OpenSpool in one string and nothing else. It exists so a tag
   // can be labelled the way a FilaMan installation expects to find it.
   TAG_FMT_FILAMAN = 3,
+  // Creality CFS: the encrypted record on a 4 byte MIFARE Classic tag, keyed
+  // to its UID. Never a setting: offered after a blank MIFARE tag was linked
+  // while Creality tags are on, on the tag card and on the tag page. A tag
+  // that holds something is only written after a question about it.
+  TAG_FMT_CREALITY = 4,
+  // TigerTag: raw pages 4 to 0x27 of an NTAG with 144 bytes or more, read by
+  // the TigerTag apps, scales and the printers that speak it.
+  TAG_FMT_TIGERTAG = 5,
 };
 
 // True for the formats that go on the tag as an NDEF JSON record.
@@ -27,6 +35,18 @@ enum TagFormat : uint8_t {
 // NTAG215 (496) and NTAG216 (872) clear it with room to spare. Those are the
 // sizes the capability container reports, the NDEF area rather than the chip.
 #define TAGWRITE_NDEF_MIN_BYTES  176
+// A TigerTag takes pages 4 to 0x27, the whole of an NTAG213.
+#define TAGWRITE_TIGERTAG_BYTES  144
+
+// Whether a write in this format is worth offering on a tag reporting this
+// many bytes. An NDEF record needs the floor above; a tag reporting nothing
+// is not ruled out, the write says what happened. A TigerTag writes fixed
+// pages, which on a smaller chip are its configuration: no size, no offer.
+inline bool tagFormatFitsBytes(uint8_t fmt, uint16_t bytes) {
+  if (fmt == TAG_FMT_TIGERTAG) return bytes >= TAGWRITE_TIGERTAG_BYTES;
+  if (TAG_FMT_IS_NDEF(fmt)) return bytes == 0 || bytes >= TAGWRITE_NDEF_MIN_BYTES;
+  return true;
+}
 
 // The format's name for a log line or a status text. Plain ASCII and not
 // translated - these are protocol names, and this file cannot include lang.h
@@ -46,6 +66,8 @@ enum TagWriteResult : uint8_t {
   TW_ERR_SPACE,       // too small, or no NDEF capability container
   TW_ERR_WRITE,       // a page write failed part way through
   TW_ERR_OTHER_TAG,   // the erase was asked about another tag than the one lying there
+  TW_ERR_NOT_BLANK,   // MIFARE: not on the factory key or not empty, left alone
+  TW_ERR_OTHER_TAG_WRITE,  // the write was for another tag than the one lying there
 };
 
 // How far a write or an erase has come, in pages, for a bar on the device.
@@ -56,8 +78,33 @@ enum TagWriteResult : uint8_t {
 typedef void (*TagWriteProgressFn)(uint16_t done, uint16_t total);
 void tagWriteSetProgress(TagWriteProgressFn fn);
 
-// Parks a request. The write itself runs in tagWriteTick(), because the NFC
-// bus belongs to the loop task and the HTTP handler is not on it.
+// For the next MIFARE write only (Creality CFS and whatever follows it in
+// services/mifare_formats.cpp): the UID it is meant for ("6E:C6:DB:4F", empty
+// for any), and a callback while it waits for a tag that does not answer to
+// be put back - MIFARE_WAIT_BEGIN once, then MIFARE_WAIT_TICK about every
+// 150 ms, and MIFARE_WAIT_OVER when the tag is back. Both are used by one
+// write and then forgotten.
+// overwrite: the tag may already carry the format (an own tag whose spool
+// changed, or an original on a refilled spool); only on an explicit answer.
+void tagWriteMifareTarget(const char* uid_str, void (*wait)(int phase, int seconds_left), bool overwrite = false);
+
+// True for the formats written to a 4 byte MIFARE Classic tag.
+bool tagFormatIsMifare(uint8_t fmt);
+
+// Compares the Creality tag on the reader (as last read) with what the spool
+// in Spoolman would put on it now. own: the UID is in the spool's nfc_uid,
+// so a scale wrote it. differs: anything but the date is different. False
+// when it could not be decided (no record for that UID, spool not fetched).
+// Fetches the spool: loop task only.
+// serial_only: a foreign tag that describes the same filament and lacks only
+// the spool id in its serial - an original Creality tag on a spool that is
+// now in Spoolman. CFSync needs the id there to link the CFS slot.
+bool tagCrealityCheck(int spool_id, const char* uid_str, bool* own, bool* differs,
+                      bool* serial_only = nullptr);
+
+// Parks a request. The write itself runs in tagWriteTick(): the NFC bus
+// belongs to the main poll, and a handler that wrote from inside its request
+// would hold the loop for the whole write with the browser waiting on it.
 // link also writes the tag's UID onto the spool record, so presenting it
 // selects that spool.
 bool tagWriteRequest(int spool_id, TagFormat fmt, bool link);
@@ -66,6 +113,25 @@ bool tagWriteRequest(int spool_id, TagFormat fmt, bool link);
 // by then; the seconds between question and erase are long enough to swap.
 // An empty uid erases whatever writable tag is on the reader, as before.
 bool tagWriteRequestErase(const char* uid_expected);
+// A UID as the cache prints it: 11 characters for a 4 byte MIFARE Classic
+// tag, whose erase empties its CFS sector and keeps its key (mifareErase()),
+// 20 for a 7 byte NTAG.
+#define TAG_UID_STR_LEN_MIFARE 11
+#define TAG_UID_STR_LEN_NTAG   20
+// An 8 byte ISO 15693 UID (PN7160 only), read-only here.
+#define TAG_UID_STR_LEN_VICINITY 23
+// A write bound to one tag the same way: finishing a write that was cut short
+// on exactly that tag (services/tag_pending.h). A MIFARE format is bound
+// through tagWriteMifareTarget() instead.
+bool tagWriteRequestFor(int spool_id, TagFormat fmt, const char* uid_expected);
+// The tag page's Creality CFS write: bound to the 4 byte tag uid (as the cache
+// spells it), with overwrite only when the page's question was answered for a
+// tag that holds something (cfs_offer_rules.h). linked: tag_link.cpp bound the
+// tag to the spool just before, which the report then says. No wait for a
+// tag that stops answering: nothing on the device would say what it waits for.
+bool tagWriteRequestCfs(int spool_id, const char* uid, bool overwrite, bool linked);
+// The tag page's erase of a CFS tag, bound to uid the same way.
+bool tagWriteRequestCfsErase(const char* uid);
 void tagWriteTick();
 
 // The same write without the detour through the parking slot: fetches the
@@ -151,8 +217,9 @@ const char* tagCachedKind();
 // What tagCachedKind() says, as a number, for the translated web page.
 enum TagKind : uint8_t {
   TAG_KIND_NONE   = 0,
-  TAG_KIND_MIFARE = 1,   // 4 byte UID, this firmware only reads those
+  TAG_KIND_MIFARE = 1,   // 4 byte UID; written only as Creality CFS (services/cfs_offer.h)
   TAG_KIND_NTAG   = 2,   // 7 byte UID, writable; tagCachedBytes() has the size
+  TAG_KIND_VICINITY = 3, // 8 byte ISO 15693 UID (PN7160), read-only: OpenPrintTag
 };
 uint8_t     tagCachedKindCode();
 const char* tagCachedContent();
@@ -180,8 +247,8 @@ size_t      tagNdefSizeFor(size_t json_len);
 // them against a record built from the backend, and an ACE tag holds no more
 // than 16. Longer on one side only would call every long vendor a mismatch.
 struct TagInfo {
-  char     fmt[12];        // ACE, OpenSpool, blank, unknown; Bambu, Snapmaker,
-                           // unsupported for a MIFARE tag
+  char     fmt[16];        // ACE, OpenSpool, TigerTag, blank, unknown; Bambu,
+                           // Snapmaker, unsupported for a MIFARE tag; OpenPrintTag
   char     tray_uuid[33];  // Bambu only, 32 hex characters
   char     prod_date[16];  // as the tag's decoder left it
   char     sku[17];
@@ -202,9 +269,26 @@ struct TagInfo {
   uint16_t dry_c, dry_h;
   bool     has_color2;
   uint8_t  r2, g2, b2;
+  // TigerTag only so far: a third colour of a tricolour spool, and the tag's
+  // free text (UTF-8, control bytes already removed).
+  bool     has_color3;
+  uint8_t  r3, g3, b3;
+  char     message[29];
   int      spool_id;      // 0 if none
   char     proto[17];     // e.g. "openspool"
   char     version[12];   // e.g. "1.0"
+  // For the tag view only, where a format has them; 0 or empty when not.
+  // OpenPrintTag: the empty spool, the nominal weight beside the actual one
+  // (weight_g), the density in hundredths, the preheat temperature, what
+  // printers recorded as used (aux) and the workgroup that wrote it, and the
+  // format's tags by name. Creality: serial and batch.
+  uint16_t empty_g, nominal_g, density_x100, preheat_c;
+  bool     has_consumed;
+  uint16_t consumed_g;
+  char     workgroup[9];
+  char     props[48];
+  char     serial[8];
+  char     batch[4];
 };
 
 // Serialises a TagInfo as a JSON object, omitting fields the format lacks.

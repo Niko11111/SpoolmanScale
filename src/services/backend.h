@@ -40,7 +40,9 @@ enum BackendMode : uint8_t {
 void backendLoadSettings();
 
 BackendMode backendMode();
-void        backendSetMode(BackendMode mode);   // persists to NVS
+// Which backend, and on Spoolman's mode which profile (backend_profiles.h).
+// Persists, and reads the address and the access of what is now active.
+void        backendSetSelection(BackendMode mode, uint8_t profile);
 bool        backendIsFilaMan();
 bool        backendIsBamBuddy();
 
@@ -113,19 +115,45 @@ bool        spoolmanAuthSendsTo(const char* url);
 // to the address now set. False, with nothing changed, for a secret longer
 // than SM_SECRET_MAX_LEN.
 bool        spoolmanSetAuth(uint8_t mode, const char* user, const char* secret);
+// The same for an online profile that is not active, from the web form. Its
+// address too, unless the table fixes it. False, with nothing changed, for a
+// secret longer than SM_SECRET_MAX_LEN.
+bool        backendProfileStoreOnline(uint8_t id, const char* addr, uint8_t mode,
+                                      const char* user, const char* secret);
+// One number for what goes out with a request to the address now set, 0 for
+// nothing (access_stamp.h). Different number, possibly a different inventory.
+uint32_t    spoolmanAccessStamp();
 
 // True when the active backend has everything it needs to talk to
 // its server. Spoolman and BamBuddy only need a base URL.
 bool backendIsConfigured();
 
-// Product name of the active backend, "Spoolman", "FilaMan" or "BamBuddy".
+// Product name of the active backend, "Spoolman", "FilaMan" or "BamBuddy", or
+// the name of the active online service.
 const char* backendName();
+
+// The credentials of what is active are entered in the browser: a setup step
+// of their own.
+bool backendAuthInBrowser();
 
 // Same for a mode that is not the active one, which the mode selector needs
 // to label and log a button before the switch has happened.
 const char* backendModeName(BackendMode mode);
 
-// Three letter code for the status bar: "SPM", "FLM", "BBY", and "BBS" for
+// What the setup knows about each backend, in the order it lists them. A new
+// backend, or later a hosted one, is a row here: the setup's tiles and its
+// step count are read from it. The field names follow the backend profile
+// plan, which is to grow this into its profile table.
+struct BackendInfo {
+  BackendMode    mode;
+  bool           auth_in_browser;   // credentials typed in the browser: a setup step of their own
+  const char*    default_port;      // for the address example; "" for a hosted service
+};
+const BackendInfo* backendInfoList(size_t* count);
+// The row of a mode; the first row for one the table does not know.
+const BackendInfo& backendInfo(BackendMode mode);
+
+// Three letter code for the status bar: "SPM", "SPY", "FLM", "BBY", and "BBS" for
 // BamBuddy with a Spoolman server behind it. Three characters exactly: the
 // header leaves 32 px before the scale reading, which is about four at font
 // 12, so a longer code would push into it.
@@ -145,6 +173,14 @@ void backendCaption(char* out, size_t out_size);
 //              that has not been checked on a running instance, and with a
 //              Spoolman server behind it the id is that server's.
 bool backendSpoolPageUrl(int spool_id, char* out, size_t out_size);
+
+// Where a person opens the active backend's own web interface, for the
+// "open" links on the status and backend pages. Spoolman, FilaMan and
+// BamBuddy serve it at the address the scale talks to, the same one the
+// embed card has the backend opened with. An online service goes to its
+// account page instead of to its API. False with out empty when there is no
+// address yet, and for an online service without an account page.
+bool backendWebUiUrl(char* out, size_t out_size);
 
 // One line summary of the active backend for boot logs and diagnostics.
 //
@@ -173,3 +209,8 @@ void backendStatusLine(char* out, size_t out_size);
 //
 // Usage:  char buf[64]; backendText(T(STR_X), buf, sizeof(buf));
 void backendText(const char* src, char* out, size_t out_size);
+
+// The same, for a text that names Spoolman where the two other backends never
+// reach it: only an online service in Spoolman's mode gets its name in. A plain
+// copy for everyone else. src and out may be the same buffer.
+void backendTextOnline(const char* src, char* out, size_t out_size);

@@ -19,14 +19,19 @@
 #include "lang.h"
 #include "services/ams_assign.h"
 #include "services/auto_weight_state.h"
+#include "services/spool_temp_rules.h"
 #include "services/tag_write.h"
 #include "services/user_options.h"
 #include "services/wifi_manager.h"
 #include "ui/confirm_popup.h"
+#include "ui/weight_button.h"
+#include "ui/weight_popup.h"
 #include "ui/diag_banner.h"
 #include "ui/dried_action.h"
 #include "ui/update_badges.h"
 #include "ui/tare_mark.h"
+#include "ui/fair_card_hold.h"
+#include "ui/tare_offset.h"
 #include "ui/live_zone.h"
 #include "ui/header_status.h"
 #include "ui/main_screen_helpers.h"
@@ -34,8 +39,15 @@
 #include "ui/settings_screen.h"
 #include "ui/spool_flow.h"
 #include "ui/spool_id_pad.h"
+#include "ui/status_scroll.h"
+#include "ui/copy_tagless.h"
 #include "ui/theme.h"
 #include "ui_common.h"
+
+// How far past the 42 px colour swatch a tap still opens the colour tile.
+// Upwards the status bar ends it at y=48, see below; what is left is 64 px
+// wide, from the panel edge to the ID column, and 57 px high.
+#define MAIN_SWATCH_TAP_EXT_PX  14
 
 // ============================================================
 //  FILL DISPLAY WITH TAG DATA
@@ -66,7 +78,7 @@ void updateDisplay() {
   char tag_hex[SPOOL_COLOR_HEX_MAX];
   spoolColorFormat(g_tag.color, tag_hex, sizeof(tag_hex));
   lv_label_set_text(lbl_color, tag_hex[0] ? tag_hex : "-");
-  if (g_tag.color.valid) swatchPaint(lbl_color_swatch, g_tag.color);
+  if (g_tag.color.valid) mainSwatchPaint(g_tag.color, tagSecondColor(g_tag.color));
 
   // Temp (Zone 3 Row B)
   char temp_str[24];
@@ -75,7 +87,7 @@ void updateDisplay() {
   } else {
     copyT(temp_str, sizeof(temp_str), STR_UNKNOWN);
   }
-  lv_label_set_text(lbl_temp, temp_str);
+  mainTempSet(temp_str, false);
 
   bool is_bambu = (strlen(g_tag.tray_uuid) == 32) || (countBambuDataBlocksRead(g_tag) > 0);
 
@@ -108,16 +120,16 @@ void showTagInfoOnDisplay(const TagInfo *ti) {
     char hex[SPOOL_COLOR_HEX_MAX];
     spoolColorFormat(c, hex, sizeof(hex));
     lv_label_set_text(lbl_color, hex);
-    swatchPaint(lbl_color_swatch, c);
+    mainSwatchPaint(c, nullptr);
   }
 
   // Both ends or neither: a range printed from a single value would read as a
   // temperature the tag never carried.
+  // A tag written with one value carries it as both ends and reads "240 °C".
   if (ti->et_lo > 0 && ti->et_hi > 0) {
     char temp_str[24];
-    snprintf(temp_str, sizeof(temp_str), "%u - %u C",
-             (unsigned)ti->et_lo, (unsigned)ti->et_hi);
-    lv_label_set_text(lbl_temp, temp_str);
+    spoolTempFormat(spoolTempRange(ti->et_lo, ti->et_hi), false, temp_str, sizeof(temp_str));
+    mainTempSet(temp_str, false);
   }
 
   logSDf("Tag: showing %s record from the tag, %s %s",
@@ -161,6 +173,7 @@ void buildUI() {
   lv_obj_set_style_text_color(hdr_lbl, lv_color_hex(UI_COL_INK_FAINT), 0);
   lv_obj_set_style_text_font(hdr_lbl, &lv_font_montserrat_ext_12, 0);
   lv_obj_align(hdr_lbl, LV_ALIGN_LEFT_MID, 8, 0);
+  lbl_hdr_title = hdr_lbl;
 
   // SD card indicator in header - only visible when sd_available.
   // Positions of this and the five chips right of it come from
@@ -175,6 +188,9 @@ void buildUI() {
   lv_label_set_text(lbl_hdr_wifi, LV_SYMBOL_WIFI);
   lv_obj_set_style_text_color(lbl_hdr_wifi, lv_color_hex(UI_COL_HDR_OFF), 0);
   lv_obj_set_style_text_font(lbl_hdr_wifi, &lv_font_montserrat_ext_12, 0);
+
+  // No battery here: header_battery.cpp builds it the first time a fuel gauge
+  // answers, so a scale without one carries no object for it.
 
   // Bluetooth, left of WiFi. Hidden while the master switch is off, so a
   // device that never uses BLE never shows it; updateHeaderStatus() follows
@@ -262,7 +278,7 @@ void buildUI() {
   lv_obj_set_style_text_font(lbl_hdr_sm, &lv_font_montserrat_ext_12, 0);
 
   // ── ZONE 2: Status bar y=26..47 (22px) ──────────────────
-  // dot + status text centered | #scan_count right
+  // dot + status text left | optional address right
   // Fix 9: status bar same color as background - no odd contrast stripe
   lv_obj_t *status_bar = lv_obj_create(lv_scr_act());
   lv_obj_set_size(status_bar, 480, 22);
@@ -288,41 +304,35 @@ void buildUI() {
   lv_label_set_text(lbl_status, T(STR_BOOTING));
   lv_obj_set_style_text_color(lbl_status, lv_color_hex(UI_COL_STATUS_BLUE), 0);
   lv_obj_set_style_text_font(lbl_status, &lv_font_montserrat_ext_14, 0);
-  lv_obj_align(lbl_status, LV_ALIGN_LEFT_MID, 24, 0);
-  // Bounded so a longer translation can never run into the address on the
-  // right. The longest string that lands here is STR_BOOTING at roughly
-  // 245 px, so 292 leaves room without reaching the address slot.
-  lv_label_set_long_mode(lbl_status, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(lbl_status, HDR_STATUS_W);
+  lv_obj_align(lbl_status, LV_ALIGN_LEFT_MID, HDR_STATUS_X, 0);
+  // Bounded so it can never run into the address on the right; the address
+  // narrows it while it is shown (HDR_STATUS_W_BESIDE). One line high: LVGL
+  // dots a label only where its text is taller than the label, and with the
+  // height left to the text a long message wrapped into the 22 px bar instead
+  // (reported in #87). A message still too long scrolls (status_scroll.h).
+  lv_obj_set_width(lbl_status, HDR_STATUS_W_FULL);
+  lv_obj_set_height(lbl_status, lv_font_get_line_height(&lv_font_montserrat_ext_14));
+  statusScrollAttach(lbl_status);
   tagSpoolViewAttach(lbl_status);
 
-  // Optional address, left of the scan counter. Filled by updateHeaderStatus()
+  // Optional address at the right end of the bar. Filled by updateHeaderStatus()
   // according to g_ip_bar_mode, hidden while the mode is off.
   lbl_hdr_ip = lv_label_create(status_bar);
   lv_label_set_text(lbl_hdr_ip, "");
   lv_obj_set_style_text_color(lbl_hdr_ip, lv_color_hex(UI_COL_INK_FAINT), 0);
   lv_obj_set_style_text_font(lbl_hdr_ip, &lv_font_montserrat_ext_12, 0);
-  // Placed by layoutHeaderChips(), which hangs it off the scan counter so a
-  // growing count can never run into it.
-  // Bounded like lbl_status above it. A device name is user supplied, so
-  // unlike an IP address its width is not something to leave to chance.
+  // Placed by layoutHeaderChips(), flush with the right end of the row.
+  // Bounded and one line high like lbl_status above it. A device name is user
+  // supplied, so unlike an IP address its width is not something to leave to
+  // chance.
   lv_label_set_long_mode(lbl_hdr_ip, LV_LABEL_LONG_DOT);
   lv_obj_set_width(lbl_hdr_ip, HDR_IP_W);
+  lv_obj_set_height(lbl_hdr_ip, lv_font_get_line_height(&lv_font_montserrat_ext_12));
   // A fixed width makes the label a box, and text sits left in a box. Without
-  // this the address would drift away from the scan counter instead of
-  // staying flush against it, which is where it used to sit when the label
-  // still sized itself to its text.
+  // this the address would drift away from the right edge instead of staying
+  // flush with it.
   lv_obj_set_style_text_align(lbl_hdr_ip, LV_TEXT_ALIGN_RIGHT, 0);
   lv_obj_add_flag(lbl_hdr_ip, LV_OBJ_FLAG_HIDDEN);
-
-  // Scan counter: right side of status bar
-  lbl_hdr_scans = lv_label_create(status_bar);
-  lv_label_set_text(lbl_hdr_scans, "#0");
-  lv_obj_set_style_text_color(lbl_hdr_scans, lv_color_hex(UI_COL_INK_FAINT), 0);
-  lv_obj_set_style_text_font(lbl_hdr_scans, &lv_font_montserrat_ext_12, 0);
-  lv_obj_align(lbl_hdr_scans, LV_ALIGN_RIGHT_MID, -8, 0);
-
-  lbl_scan_count = lbl_hdr_scans;
 
   // Thin separator line
   lv_obj_t *sep1 = lv_obj_create(lv_scr_act());
@@ -351,6 +361,11 @@ void buildUI() {
   lv_obj_set_style_border_width(lbl_color_swatch, 1, 0);
   lv_obj_set_style_pad_all(lbl_color_swatch, 0, 0);
   lv_obj_clear_flag(lbl_color_swatch, LV_OBJ_FLAG_SCROLLABLE);
+  colorTileAttach(lbl_color_swatch, mainSwatchTileSpec, MAIN_SWATCH_TAP_EXT_PX);
+  // Behind everything else on the screen, so the header and the status bar,
+  // whose line switches between tag and spool, keep their taps where the
+  // wider touch area reaches into them. Nothing is drawn over the swatch.
+  lv_obj_move_to_index(lbl_color_swatch, 0);
 
   // Cap: ID (x=58, y=53)
   lv_obj_t *lbl_id_cap = lv_label_create(lv_scr_act());
@@ -359,15 +374,15 @@ void buildUI() {
   lv_obj_set_style_text_font(lbl_id_cap, &lv_font_montserrat_ext_12, 0);
   lv_obj_set_pos(lbl_id_cap, 58, 53);
 
-  // SM-ID value (x=58, y=69) - 46 px reserved, which holds five digits.
-  // The old 34 px ran into "Material" at four.
+  // SM-ID value (x=58, y=69) - 54 px, all there is up to "Material" at 112.
+  // Five digits take up to 53.4 px, "00000"; 46 px held 16388 but cut 16400.
   lbl_spoolman_id = lv_label_create(lv_scr_act());
   lv_label_set_text(lbl_spoolman_id, "?");
   lv_obj_set_style_text_color(lbl_spoolman_id, lv_color_hex(UI_COL_ACCENT), 0);
   lv_obj_set_style_text_font(lbl_spoolman_id, &lv_font_montserrat_ext_16, 0);
   lv_obj_set_pos(lbl_spoolman_id, 58, 69);
   lv_label_set_long_mode(lbl_spoolman_id, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(lbl_spoolman_id, 46);
+  lv_obj_set_width(lbl_spoolman_id, 54);
 
   // Cap: Material (x=112, y=53)
   lv_obj_t *lbl_mat_cap = lv_label_create(lv_scr_act());
@@ -447,7 +462,12 @@ void buildUI() {
   lv_obj_set_style_border_color(btn_more, lv_color_hex(UI_COL_ACCENT), 0);  // teal border
   lv_obj_set_style_radius(btn_more, 6, 0);
   lv_obj_set_style_shadow_width(btn_more, 0, 0);
-  lv_obj_add_event_cb(btn_more, [](lv_event_t *e){ logSD("BTN: Main -> MoreInfo"); showMoreInfoScreen(); }, LV_EVENT_CLICKED, NULL);
+  lv_obj_add_event_cb(btn_more, [](lv_event_t *e){
+    if (fairCardHoldTookClick()) return;   // Formnext 2026 only
+    logSD("BTN: Main -> MoreInfo");
+    showMoreInfoScreen();
+  }, LV_EVENT_CLICKED, NULL);
+  fairCardHoldAttach(btn_more);   // Formnext 2026 only, removed with 0.8.5
   lv_obj_t *lbl_more = lv_label_create(btn_more);
   char more_buf[24]; copyT(more_buf, sizeof(more_buf), STR_BTN_MORE_INFO);
   lv_label_set_text(lbl_more, more_buf);
@@ -634,12 +654,17 @@ void buildUI() {
     lv_obj_set_style_radius(btn_tare, 8, 0);
     lv_obj_set_style_shadow_width(btn_tare, 0, 0);
     lv_obj_add_event_cb(btn_tare, [](lv_event_t *e) {
+      if (tareOffsetTookClick()) return;   // the hold opened the empty spool lists
+      // With an empty spool set, a tap only removes it and keeps the zero:
+      // zeroing here took the empty spool still on the pad as the new zero,
+      // and with the spool lifted the pad read minus a spool (05.12.2026).
+      if (tareOffsetClearByTap()) return;
       logSD("UI: Button -> TARE (main)");
       // Presence as well as scale_ready: an ADC that left the bus reads back as
       // all ones, and tare would store -1 as the zero point.
       if (scale_ready && scaleHardwarePresent()) {
         int32_t raw = scaleHardwareReadRaw();
-        saveTareOffset(raw);
+        saveTareOffset(raw, "TARE button");
         scale_weight_g = 0.0f;
         resetScaleFilter();
         lv_label_set_text(lbl_scale_weight, "0 g");
@@ -661,6 +686,7 @@ void buildUI() {
     lv_obj_set_style_text_font(lbl_tare_txt, &lv_font_montserrat_ext_10, 0);
     lv_obj_align(lbl_tare_txt, LV_ALIGN_CENTER, 0, 12);
     tareMarkCreate(btn_tare);   // the "A" while auto-tare is on
+    tareOffsetAttach(btn_tare);   // hold: an empty spool taken off by hand
   } else {
     // The right half of the zone. Left half untouched: remaining, percent and
     // the bar come out of the database and are just as true without a load
@@ -785,23 +811,15 @@ void buildUI() {
     lv_obj_set_style_shadow_width(btn_weight_main, 0, 0);
     lv_obj_add_event_cb(btn_weight_main, [](lv_event_t *e) {
       logSD("UI: Button -> Update Weight");
-      { char qb[64]; backendText(T(STR_POPUP_WEIGHT_Q), qb, sizeof(qb)); showConfirmPopup(qb, 2); }
+      showWeightPopup();
     }, LV_EVENT_CLICKED, NULL);
     lv_obj_t *lbl_wm = lv_label_create(btn_weight_main);
     lbl_weight_main_lbl = lbl_wm;
-    {
-      char wmbuf[48];
-      if (g_auto_weight)
-        snprintf(wmbuf, sizeof(wmbuf), "%s (A)", T(STR_BTN_WEIGHT));
-      else {
-        copyT(wmbuf, sizeof(wmbuf), STR_BTN_WEIGHT);
-      }
-      lv_label_set_text(lbl_wm, wmbuf);
-    }
-    lv_obj_set_style_text_color(lbl_wm, g_auto_weight ? lv_color_hex(UI_COL_WEIGHT_AUTO) : lv_color_hex(UI_COL_WEIGHT_TEXT), 0);
     lv_obj_set_style_text_font(lbl_wm, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_wm, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_wm, LV_ALIGN_CENTER, 0, 0);
+    // Caption, colours and the countdown fill: see weight_button.h.
+    weightButtonAttach(btn_weight_main, lbl_wm);
   } else {
     // Same geometry as the button it stands in for. The colours are the ones
     // the location button in More Info already wears, so the two read as one
@@ -895,6 +913,7 @@ void buildUI() {
   lv_obj_add_flag(btn_copy, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(btn_copy, [](lv_event_t *e) {
     logSD("UI: Button -> Copy Spool");
+    copyTaglessEnd("a tag's flow");
     showCopyEntryPopup();
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_cp = lv_label_create(btn_copy);

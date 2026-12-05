@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "services/ble_service.h"
+#include "services/label_media.h"
 #include "services/label_raster.h"
 
 // ============================================================
@@ -27,13 +28,17 @@ enum LabelPrinterModel : uint8_t {
   LP_MODEL_NIIMBOT_B = 4,     // the 50 mm NIIMBOT class: B1, B21, B203 ...
   LP_MODEL_NIIMBOT_M2 = 5,    // NIIMBOT M2, 300 dpi, thermal transfer
   LP_MODEL_M120 = 6, LP_MODEL_M200 = 7, LP_MODEL_M221 = 8,
-  LP_MODEL_M110S = 9          // the M110's bytes, a row as wide as the label
+  LP_MODEL_M110S = 9,         // the M110's bytes, a row as wide as the label
+  LP_MODEL_NIIMBOT_D110 = 10, // NIIMBOT D110 and D110 M: 12 mm tape, 96 dots, the label turned
+  LP_MODEL_PM241 = 11,        // Phomemo PM241-BT and PM245-BT, 4 x 6 inch shipping label printers, TSPL
+  LP_MODEL_NIIMBOT_B1PRO = 12 // NIIMBOT B1 Pro, 300 dpi, direct thermal, the V4 print task
 };
 
 // Which bytes a model takes. Phomemo's two preambles share one write-only
 // transport; a NIIMBOT talks back and gets a driver of its own.
 enum LabelPrinterProtocol : uint8_t {
-  LP_PROTO_PHOMEMO_M220 = 0, LP_PROTO_PHOMEMO_M110 = 1, LP_PROTO_NIIMBOT = 2
+  LP_PROTO_PHOMEMO_M220 = 0, LP_PROTO_PHOMEMO_M110 = 1, LP_PROTO_NIIMBOT = 2,
+  LP_PROTO_TSPL = 3           // text commands, see services/tspl_printer.h
 };
 
 struct LabelPrinterProfile {
@@ -50,6 +55,10 @@ struct LabelPrinterProfile {
   bool     direct_thermal;
   uint16_t dpi;                 // the head's resolution: 203 or 300
   LabelPrinterProtocol protocol;
+  // Models in the name nobody has printed on yet, written as in the name
+  // and separated the same way (services/printer_names.h); null when every
+  // one has been tried. The browser marks them one by one.
+  const char* untried;
 };
 
 struct LabelPrinterConfig {
@@ -68,15 +77,6 @@ struct LabelPrinterConfig {
 #define LP_OFFSET_RIGHT  LABEL_RASTER_MAX_W
 #define LP_OFFSET_LEFT  (-LABEL_RASTER_MAX_W)
 
-// The label sizes offered on the printer screen: width across the head by
-// length along the feed, in mm. What the vendors sell for these printers.
-struct LabelMediaSize { uint8_t width_mm, length_mm; };
-extern const LabelMediaSize LABEL_MEDIA_SIZES[];
-extern const int LABEL_MEDIA_SIZE_COUNT;
-// Sizes on sale for these printers that no layout of ours fits yet: the
-// printer screen shows them greyed, so the step to them is visible.
-extern const LabelMediaSize LABEL_MEDIA_SIZES_PLANNED[];
-extern const int LABEL_MEDIA_PLANNED_COUNT;
 
 // The models in the order the printer screen's grid and the browser list
 // them: proven first, experimental after. NONE is never in it.
@@ -148,11 +148,25 @@ LabelPrintResult labelPrinterPrint(const LabelPrinterConfig& config,
 // The StringID that says what a result means, for a popup or a status line.
 int labelPrintResultString(LabelPrintResult result);
 
-// Whether the model takes label stock of this size.
-bool labelPrinterTakesMedia(LabelPrinterModel model, uint16_t width_mm, uint16_t length_mm);
+// A tape printer: a head as narrow as the label is high (the D110's 12 mm),
+// so the label is drawn lying, as it reads, and turned onto the roll. Its
+// own small arrangement, not the label editor's: see labelRenderSpool().
+bool labelPrinterIsTape(LabelPrinterModel model);
 
-// The next stock size the model can take, after the current one; the first
-// fitting one when the current one is not in the table. Only the config.
+// Whether the model takes label stock of this size: in its range, and with a
+// canvas the memory holds.
+bool labelPrinterTakesMedia(LabelPrinterModel model, uint16_t width_mm, uint16_t length_mm);
+// The stock the model takes and how wide its print row gets, for
+// labelMediaStatus().
+LabelMediaRange labelPrinterMediaRange(LabelPrinterModel model);
+
+// The last unchecked size picked, else the one in effect when it is
+// unchecked; 0 x 0 when there is none. Remembered across picks of other sizes.
+LabelMediaSize labelPrinterCustomMedia();
+
+// The next stock size the model can take, after the current one: the checked
+// ones, then the own unchecked one; the first when the current one is in
+// neither. Only the config.
 void labelPrinterNextMedia(LabelPrinterConfig& c);
 
 // Whether "Print label" on the scale shows the print sheet first (preview,

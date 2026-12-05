@@ -29,6 +29,8 @@ static bool     s_recovery = false;
 static bool     s_never    = false;
 static uint32_t s_boots    = 0;
 static uint32_t s_due_at   = 0;
+static uint32_t s_probe_runs = 0;   // this boot, for the web page's answer
+static NfcResetOutcome s_last_outcome = NFC_RESET_SKIPPED;
 
 void nfcResetLoad() {
   s_verified = prefsGetBool(KEY_VERIFIED, false);
@@ -45,7 +47,17 @@ int8_t nfcResetPinForBoot() {
 
 bool nfcResetVerified() { return s_verified; }
 
-bool nfcResetSelfTest() {
+uint32_t nfcResetProbeRuns() { return s_probe_runs; }
+
+NfcResetOutcome nfcResetLastOutcome() { return s_last_outcome; }
+
+static NfcResetOutcome probeOnce() {
+  // Pin 7 is the PN7160's VEN: holding it low switches the reader off, and the
+  // verdict would be written for a PN532 that is not there.
+  if (nfcChip() == NFC_CHIP_PN7160) {
+    logSD("NFC reset probe: skipped, the reader is a PN7160");
+    return NFC_RESET_SKIPPED;
+  }
   const int8_t wire = hw_pins::PN532_RESET_WIRE;
 
   // Open drain: the pin sinks and never sources, so on a device that still has
@@ -63,7 +75,16 @@ bool nfcResetSelfTest() {
   uint32_t version = 0;
   const bool back = nfcHardwareReinit(&version);
 
-  const bool works = (!answered_while_held && back);
+  // A reader that does not come back says nothing about the wire: silent
+  // while held and silent after is what a loose cable looks like too. The
+  // stored verdict stays, or a verified line would be revoked, and waking by
+  // tag locked, for a fault somewhere else.
+  if (!back) {
+    logSDf("NFC reset probe: held=%s after=silent -> reader not answering, verdict kept",
+           answered_while_held ? "answers" : "silent");
+    return NFC_RESET_NO_READER;
+  }
+  const bool works = !answered_while_held;
   if (works != s_verified) {
     s_verified = works;
     prefsPutBool(KEY_VERIFIED, works);
@@ -73,7 +94,13 @@ bool nfcResetSelfTest() {
          answered_while_held ? "answers" : "silent",
          back ? "answers" : "silent", (unsigned long)version,
          works ? "line works" : "no effect");
-  return works;
+  return works ? NFC_RESET_WORKS : NFC_RESET_NO_EFFECT;
+}
+
+NfcResetOutcome nfcResetSelfTest() {
+  s_probe_runs++;
+  s_last_outcome = probeOnce();
+  return s_last_outcome;
 }
 
 bool nfcReaderNeededRecovery() { return s_recovery; }
@@ -85,6 +112,7 @@ void nfcReaderNoteRecovery() {
 }
 
 bool nfcResetHintDue() {
+  if (nfcChip() == NFC_CHIP_PN7160) return false;   // the hint is about the PN532's wire
   if (s_verified) return false;   // nothing left to tell them
   if (s_never)    return false;
   if (!s_recovery) return false;  // the modification would buy them nothing yet

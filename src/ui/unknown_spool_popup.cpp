@@ -11,12 +11,14 @@
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
 #include "services/tag_create.h"
+#include "services/tag_create_ntag.h"
 #include "services/user_options.h"
 #include "ui/db_pick_screen.h"
 #include "ui/spool_flow.h"
 #include "ui/spool_flow_internal.h"
 #include "ui/spoolman_lookup.h"
 #include "ui/tag_create_popup.h"
+#include "ui/copy_tagless.h"
 #include "ui/theme.h"
 #include "ui/ui_common.h"
 // Last, see the note on ArduinoJson and T() in tag_create_popup.cpp.
@@ -30,6 +32,8 @@
 #define UNK_ROW_W        412   // what is left between the insets
 #define UNK_GAP            8
 #define UNK_TEXT_W       400
+// The title keeps clear of the close X on both sides, so it stays centred.
+#define UNK_TITLE_W      (UNK_TEXT_W - 2 * (UI_TOUCH_MIN + UNK_GAP))
 #define UNK_TITLE_Y       14
 #define UNK_IDENT_Y       46
 #define UNK_IDENT_H       26
@@ -57,12 +61,20 @@
 // is still climbing, the weight in the head is wrong, and no stored weight can
 // match it. Not for ever - a spool that keeps rocking still gets its card.
 #define UNK_SETTLE_MAX_MS   4000
+// A spool held up to the reader rather than put down - still in its
+// packaging, say - takes its tag away the moment the card opens. Below this
+// load on the pad the card counts the spool as held: it stays when the tag
+// goes, for UNK_HELD_MS, and its Cancel counts that time down, so the card
+// ends on its own without anything being filed. Without a load cell every
+// spool is held.
+#define UNK_HELD_BELOW_G    ID_SPOOL_LOAD_MIN_G
+#define UNK_HELD_MS         60000UL
 
 enum UnkMode : uint8_t { UNK_ONE, UNK_MANY, UNK_CREATE, UNK_TILES };
 
 enum UnkAction : uint8_t {
   UA_NONE = 0, UA_LINK_PICK, UA_LINK_LIST, UA_CREATE, UA_OTHER,
-  UA_LINK_ENTRY, UA_DB, UA_COPY, UA_WEIGH
+  UA_LINK_ENTRY, UA_DB, UA_COPY, UA_WEIGH, UA_CANCEL
 };
 
 static lv_obj_t*     s_scr = nullptr;
@@ -76,6 +88,13 @@ static uint32_t      s_settle_ms = 0;
 // What the open card, or the one this placement already had, is about.
 static bool          s_bambu = false;
 static char          s_asked_key[40] = "";
+// A held spool's card: since when, which tag it opened on, and its countdown.
+static bool          s_held = false;
+static uint32_t      s_held_ms = 0;
+static char          s_held_uid[24] = "";
+static lv_obj_t*     s_held_fill = nullptr;
+static lv_coord_t    s_held_fill_full = 0;
+static lv_coord_t    s_held_fill_w = -1;
 // What was tapped, for the loop.
 static UnkAction     s_action    = UA_NONE;
 static int           s_action_id = 0;
@@ -84,7 +103,10 @@ static int           s_cand_total = 0;
 
 lv_obj_t* unknownSpoolPopupScreen() { return s_scr; }
 
-void closeUnknownSpoolPopup() { releaseScreen(&s_scr); }
+void closeUnknownSpoolPopup() {
+  s_held_fill = nullptr;
+  releaseScreen(&s_scr);
+}
 
 void unknownSpoolOffer(bool is_bambu, const char* key) {
   if (!g_unk_ask || !key || !key[0]) return;
@@ -99,8 +121,14 @@ void unknownSpoolOffer(bool is_bambu, const char* key) {
 }
 
 void unknownSpoolForget() {
-  s_asked_key[0] = '\0';
   s_offer_pending = false;
+  // Leaving the reader is what a held spool does: its card stays for its
+  // countdown, and the same tag again does not ask a second time.
+  if (s_scr && s_held) {
+    logSD("UnknownSpool: the tag left a held spool, the card stays");
+    return;
+  }
+  s_asked_key[0] = '\0';
   s_action = UA_NONE;
   if (s_scr) logSD("UnknownSpool: the spool left the pad, card closed");
   closeUnknownSpoolPopup();
@@ -122,6 +150,15 @@ static bool stillUnknown(bool bambu, const char* key) {
   return !sm_found && !lookupPending() && keyIsOnPad(bambu, key);
 }
 
+// The open card still belongs on screen. A held spool's tag comes and goes,
+// and a read of the same tag again empties the fields on the way, so its card
+// ends only on an answer: the spool was found, or another tag was read.
+static bool cardStillFits() {
+  if (!s_held) return stillUnknown(s_bambu, s_asked_key);
+  if (sm_found) return false;
+  return !g_tag.uid_str[0] || strcmp(g_tag.uid_str, s_held_uid) == 0;
+}
+
 // The reading has stood still long enough, or the card has waited long enough.
 static bool weightReady() {
   if (!g_scale_fitted) return true;
@@ -133,22 +170,6 @@ static bool weightReady() {
     return false;
   }
   return now - s_settle_ms >= PAD_SETTLE_MS;
-}
-
-// Something lies over the main screen. Every overlay of this firmware covers
-// the whole panel, and nothing of the main screen does, so the size says it
-// without a list of screens that would fall behind the next one added.
-static bool mainScreenCovered() {
-  lv_obj_t* const layers[] = { lv_scr_act(), lv_layer_top() };
-  for (lv_obj_t* layer : layers) {
-    const uint32_t n = lv_obj_get_child_cnt(layer);
-    for (uint32_t i = 0; i < n; i++) {
-      lv_obj_t* o = lv_obj_get_child(layer, i);
-      if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) continue;
-      if (lv_obj_get_width(o) >= LV_HOR_RES && lv_obj_get_height(o) >= LV_VER_RES) return true;
-    }
-  }
-  return false;
 }
 
 // ------------------------------------------------------------
@@ -183,13 +204,14 @@ static lv_obj_t* label(lv_obj_t* p, const char* text, const lv_font_t* font, uin
   return l;
 }
 
-static void centredLine(lv_obj_t* box, const char* text, const lv_font_t* font,
-                        uint32_t color, int y) {
+static lv_obj_t* centredLine(lv_obj_t* box, const char* text, const lv_font_t* font,
+                             uint32_t color, int y) {
   lv_obj_t* l = label(box, text, font, color);
-  lv_obj_set_width(l, UNK_TEXT_W);
+  lv_obj_set_size(l, UNK_TEXT_W, lv_font_get_line_height(font));
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
   lv_obj_align(l, LV_ALIGN_TOP_MID, 0, y);
+  return l;
 }
 
 static lv_obj_t* swatch(lv_obj_t* p, int size) {
@@ -230,26 +252,51 @@ static lv_obj_t* surface(lv_obj_t* p, int x, int y, int w, int h, bool framed_go
 // An answer: the suggested step in green, the others quiet. "Just weigh" is
 // one of them, not a red Cancel - weighing a spool without filing it is a
 // fine thing to do, nothing is being abandoned.
-static void answer(lv_obj_t* box, int x, int w, int text_id, UnkAction a, bool primary) {
+static lv_obj_t* answer(lv_obj_t* box, int x, int w, int text_id, UnkAction a, bool primary) {
   lv_obj_t* b = surface(box, x, UNK_ANSWER_Y, w, UI_POPUP_BTN_H, false);
   lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
-  if (primary) {
-    lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_OK_BG), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_OK_BG_PRESSED), LV_STATE_PRESSED);
-    lv_obj_set_style_border_width(b, 0, 0);
-  }
   lv_obj_add_event_cb(b, onAction, LV_EVENT_CLICKED, (void*)(intptr_t)a);
-  lv_obj_t* l = label(b, T(text_id), primary ? UI_FONT_TITLE : UI_FONT_BODY,
-                      primary ? UI_COL_OK_TEXT : UI_COL_INK_2);
+  lv_obj_t* l = label(b, T(text_id), primary ? UI_FONT_TITLE : UI_FONT_BODY, UI_COL_INK_2);
   lv_obj_center(l);
+  if (primary) uiBtnRole(b, BTN_CONFIRM);
+  return b;
 }
 
-// The suggested step, "Other ways" and "Just weigh", one width each.
+// The countdown of a held spool, as the lighter fill the other questions
+// drain, inside the border and behind the label.
+static void addHeldFill(lv_obj_t* btn, int w) {
+  const lv_coord_t border = lv_obj_get_style_border_width(btn, LV_PART_MAIN);
+  s_held_fill_full = w - 2 * border;
+  s_held_fill = lv_obj_create(btn);
+  lv_obj_remove_style_all(s_held_fill);
+  lv_obj_set_size(s_held_fill, s_held_fill_full, UI_POPUP_BTN_H - 2 * border);
+  lv_obj_set_pos(s_held_fill, 0, 0);
+  lv_obj_set_style_bg_color(s_held_fill, lv_color_hex(UI_COL_COUNTDOWN_FILL), 0);
+  lv_obj_set_style_bg_opa(s_held_fill, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(s_held_fill, UI_RADIUS_BTN, 0);
+  lv_obj_clear_flag(s_held_fill, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_move_to_index(s_held_fill, 0);
+  s_held_fill_w = s_held_fill_full;
+}
+
+// The way out. On the pad that is "Just weigh"; for a spool only held up there
+// is nothing to weigh, so it is Cancel, with the time left in it.
+static void answerOut(lv_obj_t* box, int x, int w) {
+  if (!s_held) {
+    answer(box, x, w, STR_UNK_BTN_WEIGH, UA_WEIGH, false);
+    return;
+  }
+  lv_obj_t* cancel = answer(box, x, w, STR_CANCEL, UA_CANCEL, false);
+  styleLeaveButton(cancel);   // first: the fill sits inside its border
+  addHeldFill(cancel, w);
+}
+
+// The suggested step, "Other ways" and the way out, one width each.
 static void answerRow(lv_obj_t* box, int text_id, UnkAction a) {
   const int w = (UNK_ROW_W - 2 * UNK_GAP) / 3;
   answer(box, UNK_X, w, text_id, a, true);
   answer(box, UNK_X + w + UNK_GAP, w, STR_UNK_BTN_OTHER, UA_OTHER, false);
-  answer(box, UNK_X + 2 * (w + UNK_GAP), w, STR_UNK_BTN_WEIGH, UA_WEIGH, false);
+  answerOut(box, UNK_X + 2 * (w + UNK_GAP), w);
 }
 
 // ------------------------------------------------------------
@@ -285,7 +332,10 @@ static void identityRow(lv_obj_t* box, const char* name, const TagCreateInput* i
   lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
 
   lv_obj_t* sw = swatch(row, UNK_SWATCH_HEAD);
-  if (!s_bambu) {
+  if (!s_bambu && in && in->color_count > 0) {
+    // Another maker's tag: its colour is in the input, g_tag has none for an NTAG.
+    swatchPaintHex(sw, in->color_hex);
+  } else if (!s_bambu) {
     swatchUnknown(sw);
   } else {
     swatchPaint(sw, g_tag.color);
@@ -300,13 +350,25 @@ static void identityRow(lv_obj_t* box, const char* name, const TagCreateInput* i
   lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_INK), 0);
 }
 
+// The tag's own input, when one of the input files recognises it (tag_create.cpp).
+// For a tag other than Bambu only while it is the one this card is about: the
+// card is keyed by link_tag_uid, and the input it offers to create from must
+// be linked to the same tag.
+static bool cardInput(TagCreateInput* in) {
+  if (!tagCreateInputFromTag(in)) return false;
+  if (s_bambu) return true;
+  return strcmp(g_tag.uid_str, link_tag_uid) == 0 && strcmp(in->link_id, link_tag_uid) == 0;
+}
+
 static void buildHead(lv_obj_t* box) {
   char title[48];
   backendText(T(STR_NOT_IN_SPOOLMAN), title, sizeof(title));
-  centredLine(box, title, UI_FONT_HEADLINE, UI_COL_INK, UNK_TITLE_Y);
+  lv_obj_set_width(centredLine(box, title, UI_FONT_HEADLINE, UI_COL_INK, UNK_TITLE_Y), UNK_TITLE_W);
+  // The X does what the way out at the bottom does: just weigh, or Cancel.
+  uiPopupCloseX(box, onAction, (void*)(intptr_t)(s_held ? UA_CANCEL : UA_WEIGH));
 
   TagCreateInput in;
-  const bool known = s_bambu && tagCreateInputFromTag(&in);
+  const bool known = cardInput(&in);
   char name[80], meta[96] = "", weight[32];
   if (known && in.product[0])
     joinMaterialName(in.product, in.color_name, name, sizeof(name));
@@ -317,7 +379,7 @@ static void buildHead(lv_obj_t* box) {
   identityRow(box, name, known ? &in : nullptr);
 
   weightPart(weight, sizeof(weight), known ? in.spool_weight_g : 0);
-  if (s_bambu) appendPart(meta, sizeof(meta), known ? in.vendor : g_tag.vendor);
+  if (s_bambu || known) appendPart(meta, sizeof(meta), known ? in.vendor : g_tag.vendor);
   if (known)   appendPart(meta, sizeof(meta), in.article);
   appendPart(meta, sizeof(meta), weight);
   centredLine(box, meta, UI_FONT_SMALL, UI_COL_INK_SOFT, UNK_META_Y);
@@ -359,12 +421,13 @@ static void buildOne(lv_obj_t* box) {
   lv_obj_align(l3, LV_ALIGN_TOP_RIGHT, -UNK_X, UNK_LINE1_Y);
   lv_obj_t* l1 = label(r, c.name, UI_FONT_BODY, UI_COL_INK);
   lv_label_set_long_mode(l1, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(l1, UNK_ROW_W - UNK_TEXT_X - UNK_X - UNK_ID_W);
+  // The height too: with only a width a long name wraps onto the line below.
+  lv_obj_set_size(l1, UNK_ROW_W - UNK_TEXT_X - UNK_X - UNK_ID_W, lv_font_get_line_height(UI_FONT_BODY));
   lv_obj_set_pos(l1, UNK_TEXT_X, UNK_LINE1_Y);
   storedText(sub, sizeof(sub), c, true);
   lv_obj_t* l2 = label(r, sub, UI_FONT_SMALL, c.weight_hit ? UI_COL_GOOD : UI_COL_INK_SOFT);
   lv_label_set_long_mode(l2, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(l2, UNK_ROW_W - UNK_TEXT_X - UNK_X);
+  lv_obj_set_size(l2, UNK_ROW_W - UNK_TEXT_X - UNK_X, lv_font_get_line_height(UI_FONT_SMALL));
   lv_obj_set_pos(l2, UNK_TEXT_X, UNK_LINE2_Y);
   answerRow(box, STR_REMOTE_LINK_CONFIRM, UA_LINK_PICK);
 }
@@ -433,15 +496,18 @@ static void tile(lv_obj_t* box, int i, int n, const char* symbol, int text_id, U
 // Every way in, none suggested: the tag says nothing about the spool, or the
 // spool cache could not say which spool it might be.
 static void buildTiles(lv_obj_t* box) {
-  const bool from_tag = s_bambu && tagCreateOffered();
-  const bool from_db  = !s_bambu && dbPickOffered();
+  // A tag an input file recognises takes the third tile for "New from tag",
+  // instead of the database pick: the same layout either way.
+  TagCreateInput in;
+  const bool from_tag = cardInput(&in) && tagCreateOffered();
+  const bool from_db  = !s_bambu && !from_tag && dbPickOffered();
   const int n = (from_tag || from_db) ? 3 : 2;
   int i = 0;
   tile(box, i++, n, LV_SYMBOL_LIST, STR_REMOTE_LINK_CONFIRM, UA_LINK_ENTRY);
   if (from_tag) tile(box, i++, n, LV_SYMBOL_PLUS, STR_NEWTAG_BTN, UA_CREATE);
   if (from_db)  tile(box, i++, n, LV_SYMBOL_PLUS, STR_DBPICK_BTN, UA_DB);
   tile(box, i, n, LV_SYMBOL_COPY, STR_UNK_TILE_COPY, UA_COPY);
-  answer(box, UNK_X, UNK_ROW_W, STR_UNK_BTN_WEIGH, UA_WEIGH, false);
+  answerOut(box, UNK_X, UNK_ROW_W);
 }
 
 static void buildCard(UnkMode mode) {
@@ -481,11 +547,23 @@ static void buildCard(UnkMode mode) {
 //  The loop's part
 // ------------------------------------------------------------
 
+// A tag this scale wrote names the spool it was written for. When that spool
+// is still on file, unbound and the same filament, linking it again is the
+// suggestion, and "New from tag" waits under "Other ways" (Nikolai,
+// 25.11.2026: both on offer). Anything else gets the tiles.
+static UnkMode ownTagMode() {
+  TagOwnSpool own;
+  if (strcmp(g_tag.uid_str, link_tag_uid) != 0 || !tagOwnSpoolOnReader(&own)) return UNK_TILES;
+  if (linkSuggestOwnSpool(own, &s_cands[0]) != 1) return UNK_TILES;
+  s_cand_total = 1;
+  return UNK_ONE;
+}
+
 // Which card the spool gets. The candidates cost one stamp request and are
 // read from the spool cache, which the lookup's own scan has just filled.
 static UnkMode chooseMode() {
   s_cand_total = 0;
-  if (!s_bambu) return UNK_TILES;
+  if (!s_bambu) return ownTagMode();
   const int total = linkSuggestCandidates(s_cands, UNK_CHIPS);
   if (total < 0) return UNK_TILES;
   s_cand_total = total;
@@ -502,13 +580,29 @@ static void openOffered() {
   }
   if (!weightReady()) return;
   s_offer_pending = false;
-  if (mainScreenCovered()) {
+  if (uiMainScreenCovered()) {
     logSD("UnknownSpool: the main screen is covered, not asked");
     return;
   }
   s_bambu = s_offer_bambu;
   snprintf(s_asked_key, sizeof(s_asked_key), "%s", s_offer_key);
+  s_held = !g_scale_fitted || scale_weight_g < UNK_HELD_BELOW_G;
+  s_held_ms = millis();
+  snprintf(s_held_uid, sizeof(s_held_uid), "%s", g_tag.uid_str);
+  if (s_held) logSDf("UnknownSpool: %.0fg on the pad, the spool is held up", scale_weight_g);
   buildCard(chooseMode());
+}
+
+// A held spool's card counts down and then closes as if Cancel was tapped.
+static void heldTick() {
+  if (!s_scr || !s_held) return;
+  const uint32_t elapsed = millis() - s_held_ms;
+  const uint32_t left = elapsed >= UNK_HELD_MS ? 0 : UNK_HELD_MS - elapsed;
+  uiCountdownFillSet(s_held_fill, s_held_fill_full, &s_held_fill_w, left, UNK_HELD_MS);
+  if (left > 0) return;
+  logSDf("UnknownSpool: nothing chosen in %lu s, card closed", UNK_HELD_MS / 1000UL);
+  s_action = UA_NONE;
+  closeUnknownSpoolPopup();
 }
 
 // Every way out closes the card first; the flow it leads to builds its own.
@@ -521,24 +615,26 @@ static void runAction() {
     return;
   }
   closeUnknownSpoolPopup();
+  copyTaglessEnd("a tag's flow");
   switch (a) {
-    case UA_LINK_PICK:  linkSuggestOpenList(s_action_id);  break;
-    case UA_LINK_LIST:  linkSuggestOpenList(0);            break;
-    case UA_CREATE:     newtag_open_pending = true;        break;
-    case UA_LINK_ENTRY: showLinkEntryPopup(s_bambu);       break;
-    case UA_DB:         dbPickEntryTap(nullptr);           break;
-    case UA_COPY:       showCopyEntryPopup();              break;
+    case UA_LINK_PICK:  linkSuggestOpenList(s_action_id, s_bambu); break;
+    case UA_LINK_LIST:  linkSuggestOpenList(0, s_bambu);           break;
+    case UA_CREATE:     newtag_open_pending = true;                break;
+    case UA_LINK_ENTRY: showLinkEntryPopup(s_bambu);               break;
+    case UA_DB:         dbPickEntryTap(nullptr);                   break;
+    case UA_COPY:       showCopyEntryPopup();                      break;
     default:            break;
   }
 }
 
 void unknownSpoolTick() {
-  if (s_scr && !stillUnknown(s_bambu, s_asked_key)) {
+  if (s_scr && !cardStillFits()) {
     logSD("UnknownSpool: the spool was found or replaced, card closed");
     s_action = UA_NONE;
     closeUnknownSpoolPopup();
   }
   if (s_action != UA_NONE && s_scr) runAction();
   s_action = UA_NONE;
+  heldTick();
   if (s_offer_pending) openOffered();
 }

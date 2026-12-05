@@ -2,6 +2,7 @@
 
 #include "services/tag_field.h"
 #include "services/tag_uid.h"
+#include "services/text_util.h"
 #include "services/user_options.h"
 
 int     bright_normal   = BRIGHT_NORMAL_DEFAULT;
@@ -18,7 +19,6 @@ char cfg_spoolman_base[80] = "";
 bool cfg_lang_set          = false;
 bool cfg_first_boot        = true;
 bool cfg_setup_resume      = false;
-bool spoolman_fail_is_setup  = false;
 bool setup_active            = false;
 
 bool nfc_ok = false;
@@ -37,25 +37,26 @@ lv_obj_t *scr_main   = nullptr;
 lv_obj_t *scr_settings   = nullptr;
 lv_obj_t *scr_wifi       = nullptr;
 lv_obj_t *scr_backend    = nullptr;
+lv_obj_t *scr_online     = nullptr;
 lv_obj_t *scr_filaman_options = nullptr;
 lv_obj_t *scr_ams_assign = nullptr;
 lv_obj_t *scr_filaman_fields = nullptr;
 lv_obj_t *scr_bambuddy_options = nullptr;
 lv_obj_t *scr_bambuddy_dried = nullptr;
 lv_obj_t *scr_tagwrite       = nullptr;
+lv_obj_t *scr_tagread        = nullptr;
+lv_obj_t *scr_picker         = nullptr;
 lv_obj_t *scr_timezone = nullptr;
 lv_obj_t *scr_spoolman_options = nullptr;
 lv_obj_t *scr_tag_comp = nullptr;
 lv_obj_t *scr_spoolman   = nullptr;
-lv_obj_t *scr_spoolman_fail = nullptr;
 lv_obj_t *scr_welcome    = nullptr;
 lv_obj_t *scr_first_boot = nullptr;
 lv_obj_t *scr_extra_fields = nullptr;
 lv_obj_t *scr_tag_field    = nullptr;
-lv_obj_t *scr_cal_reminder = nullptr;
+lv_obj_t *scr_setup_done = nullptr;
 lv_obj_t *scr_wifi_setup = nullptr;
 lv_obj_t *scr_factor     = nullptr;
-lv_obj_t *scr_bag        = nullptr;
 lv_obj_t *scr_lastused   = nullptr;
 
 lv_obj_t *scr_connection = nullptr;
@@ -98,6 +99,7 @@ float sm_total = 1000;
 float sm_spool_weight = 0;
 uint8_t sm_tare_source = TARE_NONE;
 char  sm_last_dried[32] = "";
+char  sm_page_url[SPOOL_LINK_LEN] = "";
 char  sm_tag_values[TAG_FIELD_COUNT][CARD_UIDS_MAX] = {};
 char  sm_hw_uid_value[CARD_UIDS_MAX] = "";
 bool  sm_archived = false;
@@ -147,6 +149,15 @@ int smBoundSourceCount() {
 }
 char  sm_article_nr[32] = "";
 char  sm_filament_name[32] = "";
+char  sm_filament_name_label[LABEL_NAME_BYTES] = "";
+void smFilamentNameSet(const char* name) {
+  utf8Cut(name, sizeof(sm_filament_name) - 1, sm_filament_name, sizeof(sm_filament_name));
+  utf8Cut(name, sizeof(sm_filament_name_label) - 1, sm_filament_name_label, sizeof(sm_filament_name_label));
+}
+void smFilamentNameClear() {
+  sm_filament_name[0] = '\0';
+  sm_filament_name_label[0] = '\0';
+}
 char  sm_material_global[32] = "";
 char  sm_vendor_g[32] = "";
 char  sm_color_global[16] = "";
@@ -155,6 +166,7 @@ int   sm_location_id = 0;
 int   sm_status_id = 0;
 
 float scale_weight_g = 0.0f;
+float g_spool_offset_g = 0.0f;
 bool scale_ready = false;
 float cal_factor = CAL_FACTOR_DEFAULT;
 int32_t zero_offset = 0;
@@ -198,7 +210,6 @@ lv_obj_t *lbl_temp;
 lv_obj_t *lbl_detail;
 lv_obj_t *lbl_date;
 lv_obj_t *lbl_spoolman_id;
-lv_obj_t *lbl_scan_count;
 lv_obj_t *lbl_keys;
 lv_obj_t *lbl_raw_info;
 
@@ -212,19 +223,15 @@ lv_obj_t *lbl_spoolman_dried;
 lv_obj_t *lbl_spoolman_dried_val;
 lv_obj_t *lbl_dried_sym = nullptr;
 int  s_dry_numpad_target = 0;
-int  s_dry_numpad_value  = 0;
-lv_obj_t* s_dry_numpad_scr = nullptr;
-lv_obj_t* s_dry_numpad_lbl = nullptr;
 
 int  s_ams_numpad_value = 0;
-lv_obj_t* s_ams_numpad_scr = nullptr;
-lv_obj_t* s_ams_numpad_lbl = nullptr;
 lv_obj_t *lbl_nfc_dot;
 lv_obj_t *lbl_hdr_wifi;
+lv_obj_t *lbl_hdr_title = nullptr;
+lv_obj_t *lbl_hdr_bat = nullptr;
 lv_obj_t *lbl_hdr_bt = nullptr;
 lv_obj_t *lbl_hdr_nfc;
 lv_obj_t *lbl_hdr_scl = nullptr;
-lv_obj_t *lbl_hdr_scans;
 lv_obj_t *lbl_hdr_ip = nullptr;
 lv_obj_t *lbl_hdr_sm = nullptr;
 lv_obj_t *lbl_hdr_sd = nullptr;

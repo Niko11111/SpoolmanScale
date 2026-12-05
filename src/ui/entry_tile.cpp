@@ -2,6 +2,7 @@
 
 #include "lang.h"
 #include "ui/theme.h"
+#include "ui/ui_common.h"
 
 // The screen's own coordinates: tiles from under the context line at y 60
 // down to the low row, which ends 16 px above the bottom edge.
@@ -74,19 +75,13 @@ lv_obj_t* entryTile(lv_obj_t* parent, const EntryRect& r, const char* symbol,
 static lv_obj_t* entryLowButton(lv_obj_t* parent, const EntryRect& r, const char* caption,
                                 bool cancel, lv_event_cb_t cb) {
   lv_obj_t* b = entryBase(parent, r, cb);
-  if (cancel) {
-    lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_BAD_BG), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-    lv_obj_set_style_border_width(b, 0, 0);
-  } else {
-    neutralLook(b);
-  }
+  if (!cancel) neutralLook(b);
   lv_obj_t* l = lv_label_create(b);
   lv_label_set_text(l, caption);
   lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
   lv_obj_set_width(l, r.w - 2 * TILE_TEXT_PAD_X);
   lv_obj_set_style_text_font(l, UI_FONT_BODY, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(cancel ? UI_COL_BAD_TEXT : UI_COL_INK_2), 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_center(l);
   return b;
@@ -99,5 +94,5 @@ void entryBottomRow(lv_obj_t* parent, const char* id_caption, lv_event_cb_t id_c
   const EntryRect cancel_r = { (lv_coord_t)(ENTRY_X + half_w + ENTRY_GAP), ENTRY_LOW_Y,
                                half_w, ENTRY_LOW_H };
   entryLowButton(parent, id_r, id_caption, false, id_cb);
-  entryLowButton(parent, cancel_r, T(STR_CANCEL), true, cancel_cb);
+  styleLeaveButton(entryLowButton(parent, cancel_r, T(STR_CANCEL), true, cancel_cb));
 }

@@ -1,6 +1,7 @@
 #include "backend_http.h"
 
 #include <Network.h>
+#include <string.h>
 #include <strings.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -9,7 +10,10 @@
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
 #include "services/github_release.h"
+#include "services/host_lookup.h"
 #include "services/prefs_store.h"
+#include "services/server_refusal.h"
+#include "services/worker_heap.h"
 
 // Opening the connection ahead of time is a task of its own: the handshake
 // would otherwise stand the loop still for 0.6 s. The stack is the update
@@ -18,7 +22,6 @@
 #define WARM_STACK_BYTES     14336
 #define WARM_PRIORITY        1
 #define WARM_CORE            0
-#define WARM_MIN_HEAP        60000
 // A request that finds the connection being opened waits this long for it:
 // longer than a handshake, shorter than doing a second one beside it.
 #define WARM_WAIT_MS         3000
@@ -98,15 +101,10 @@ static bool splitHost(const char* url, String& host, uint16_t& port) {
 // resolves here as well, and the second lookup comes out of lwIP's cache.
 // Network.hostByName() answers 1 on success and an lwIP error code otherwise,
 // and core 3's connect() tests it with "!", so a failure went on to 0.0.0.0.
+// A name that failed is answered at once from then on: lwIP takes 7 s to give
+// up on a ".local" server that is gone, see services/host_lookup.h.
 static bool hostResolves(const String& host) {
-  // An IPv6 literal in brackets is the client's to parse; an IPv4 literal
-  // comes back from hostByName() without a lookup.
-  if (host.length() == 0 || host[0] == '[') return true;
-  IPAddress ip;
-  const int r = Network.hostByName(host.c_str(), ip);
-  if (r == 1) return true;
-  logSDf("Backend: %s does not resolve (DNS error %d), request not sent", host.c_str(), r);
-  return false;
+  return hostLookupOk(host.c_str());
 }
 
 // The host of an http or https address: no scheme, user, port or path.
@@ -333,15 +331,37 @@ void BackendHttp::settle() {
   if (s_pool->available() > 0) s_pool->stop();
 }
 
+// Here because this is the one place that sees the header, whichever backend
+// and whichever request it was. Only for the backend's own address: GitHub says
+// 403 for its rate limit, which is no verdict on the key entered for the server.
+void BackendHttp::noteRefusal() {
+  if (serverRefusalOf(_returnCode) == REFUSAL_NONE) return;
+  if (!sameServerAddress(backendBaseUrl(), _host.c_str(), _port)) return;
+  serverRefusalRecord(_returnCode, Http::header("Retry-After").c_str());
+}
+
+void BackendHttp::collectHeaders(const char* keys[], size_t count) {
+  static constexpr size_t COLLECT_MAX = 6;
+  const char* all[COLLECT_MAX];
+  size_t n = 0;
+  for (; n < count && n + 1 < COLLECT_MAX; n++) all[n] = keys[n];
+  all[n++] = "Retry-After";
+  Http::collectHeaders(all, n);
+  collecting_ = true;
+}
+
 void BackendHttp::end() {
+  noteRefusal();
   settle();
   Http::end();
 }
 
 bool BackendHttp::begin(const String& url) {
   // Begun again on the same object: the answer before is done with.
+  noteRefusal();
   settle();
   newAnswer();
+  if (!collecting_) collectHeaders(nullptr, 0);
   const bool first = !begun_;
   begun_ = true;
 
@@ -394,6 +414,7 @@ bool BackendHttp::begin(const String& url) {
 }
 
 BackendHttp::~BackendHttp() {
+  noteRefusal();   // end() clears the code, so an answer is only ever noted once
   if (!pooled_) return;
   // An answer not read to its end would be read as the start of the next
   // one: read to its end here, or closed so the next request opens afresh.
@@ -435,7 +456,8 @@ static void warmTask(void*) {
 
 static void warmStart() {
   if (s_warming || !ensureMux()) return;
-  if (ESP.getFreeHeap() < WARM_MIN_HEAP) return;
+  // Silent: the warm-up is a nicety, the request after it handshakes anyway.
+  if (!workerHeapReady(nullptr, workerFloorBackend(), WARM_STACK_BYTES, nullptr)) return;
   s_warming = true;
   if (xTaskCreatePinnedToCore(warmTask, "tlswarm", WARM_STACK_BYTES, nullptr,
                               WARM_PRIORITY, nullptr, WARM_CORE) != pdPASS) {

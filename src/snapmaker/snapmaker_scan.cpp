@@ -4,7 +4,9 @@
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
 #include "bambu/bambu_tag.h"
+#include "services/mifare_write.h"
 #include "services/spool_color.h"
+#include "services/tag_read_mode.h"
 #include <Arduino.h>
 #include <cstring>
 #include <stdio.h>
@@ -32,6 +34,7 @@ SnapmakerScanResult scanSnapmakerTag(uint8_t *uid, uint8_t uid_len) {
   if (!nfcReadMifareSector(0, keyA[0], uid, sec0_blocks, NFC_KEY_A)) {
     return SNAPMAKER_SCAN_NO_AUTH; // Fast fail
   }
+  tagReadNoteSeen(TAG_READ_SNAPMAKER);   // a key that opens cannot be mistaken
 
   uint8_t sec1_blocks[4][16];
   bool sec1_ok = nfcReadMifareSector(1, keyA[1], uid, sec1_blocks, NFC_KEY_A);
@@ -135,4 +138,27 @@ SnapmakerScanResult scanSnapmakerTag(uint8_t *uid, uint8_t uid_len) {
 
   g_tag_ready = true;
   return result;
+}
+
+// The sector the probe asks: the first one, which holds the vendor.
+static constexpr int SNAPMAKER_PROBE_SECTOR = 0;
+
+SnapmakerScanResult probeSnapmakerTag(uint8_t *uid, uint8_t uid_len) {
+  if (uid_len != 4) return SNAPMAKER_SCAN_NO_AUTH;
+  uint8_t keyA[16][6];
+  if (!deriveSnapmakerKeys(uid, keyA)) return SNAPMAKER_SCAN_NO_AUTH;
+  char uid_str[24];
+  snprintf(uid_str, sizeof(uid_str), "%02X:%02X:%02X:%02X", uid[0], uid[1], uid[2], uid[3]);
+  const bool opened =
+      nfcAuthMifareSector(SNAPMAKER_PROBE_SECTOR, keyA[SNAPMAKER_PROBE_SECTOR], uid, NFC_KEY_A);
+  const char* answer = nfcLastAuthWord();
+  // Woken either way: an authenticated card does not answer the next poll
+  // (creality_scan.cpp), a refused one is off the reader for a while. The
+  // same wake the Creality path uses after its reads.
+  bool silent = false;
+  const int woke = mifareWakeCard(uid, uid_str, &silent);
+  if (opened) return scanSnapmakerTag(uid, uid_len);
+  logSDf("NFC: %s not opened with the Snapmaker keys, one try, %s (woke=%d)", uid_str, answer,
+         woke);
+  return SNAPMAKER_SCAN_NO_AUTH;
 }

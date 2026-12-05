@@ -28,14 +28,31 @@ int8_t nfcResetPinForBoot();
 
 bool nfcResetVerified();
 
+// How many probes have run since boot, skipped ones included. The web page
+// asks for a probe, which the loop runs later, and waits for this to move.
+uint32_t nfcResetProbeRuns();
+
 // Drives the candidate line open drain for a few milliseconds and asks the
 // reader whether it noticed, then puts it back. Open drain only sinks, so on
 // unmodified hardware it cannot fight the module's output - which is the whole
 // reason this is safe to offer to everyone.
 //
-// Persists the outcome. Takes effect on the next boot, because the library
-// binds its reset pin in the constructor.
-bool nfcResetSelfTest();
+// What a probe found. NO_READER: the reader did not answer afterwards, which
+// says nothing about the wire (a loose cable, a reader not ready), so the
+// stored verdict is left as it was. SKIPPED: a PN7160, whose pin 7 is VEN.
+enum NfcResetOutcome : uint8_t {
+  NFC_RESET_WORKS     = 0,
+  NFC_RESET_NO_EFFECT = 1,
+  NFC_RESET_NO_READER = 2,
+  NFC_RESET_SKIPPED   = 3,
+};
+
+// Persists a verdict of WORKS or NO_EFFECT. Takes effect on the next boot,
+// because the library binds its reset pin in the constructor.
+NfcResetOutcome nfcResetSelfTest();
+
+// The outcome of the last probe this boot, NFC_RESET_SKIPPED before any.
+NfcResetOutcome nfcResetLastOutcome();
 
 // Whether the reader has ever had to be re-initialised on this device. The
 // hint is only worth showing to people this has actually happened to: on a

@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <lvgl.h>
 
+#include "services/spool_color.h"
+#include "ui/color_tile_popup.h"
+
 void updateLinkButton();
 
 // The status line's resting text while a tag lies on the pad: found, found
@@ -21,9 +24,41 @@ void statusMessageShow(const char* text, uint32_t color);
 // everything else stay as they are. Nothing but repainting three labels.
 void applyTagSpoolView();
 
+// The main screen's colour swatch, painted and remembered for the colour tile
+// it opens. Every paint of that swatch goes through here, or the tile would
+// show another colour than the square it was opened from. `second` is a two
+// colour spool's other colour, nullptr for one colour.
+void mainSwatchPaint(const SpoolColor& c, const SpoolColor* second);
+
+// The second colour of the Bambu tag on the pad when `shown` is the tag's own
+// colour, nullptr otherwise: a server colour that won is one colour only.
+const SpoolColor* tagSecondColor(const SpoolColor& shown);
+
+// What the tile shows for the main screen's swatch: the colour remembered
+// above and the filament name on screen.
+ColorTileSpec mainSwatchTileSpec();
+
 // Makes the status line the switch between the two: tappable, and only
 // answering while tag and spool differ. Once, where the line is built.
 void tagSpoolViewAttach(lv_obj_t* status_label);
+
+// The temperature label's text and colour, always together, so a guide
+// value's quieter colour never stays behind for the next spool.
+void mainTempSet(const char* text, bool guide);
+
+// What mainShowBackendTemp() needs from the backend's answer.
+struct SpoolTempInput {
+  int         backend_lo;   // x_extruder_temp_min, 0 for none
+  int         backend_hi;   // settings_extruder_temp, 0 for none
+  bool        maker_tag;    // a Bambu, Creality or Snapmaker tag decoded into g_tag
+  const char* material;     // the material on screen, for the family's guide value
+};
+
+// The nozzle temperature once the backend has answered: the backend's value,
+// the tag's on the pad when the backend has none, the material family's as a
+// quieter "~200 - 220 °C" when neither has one. spoolTempPick() holds the
+// rule. Nothing known on any side leaves the label as it is.
+void mainShowBackendTemp(const SpoolTempInput& in);
 
 // Shows or hides every way into the AMS view: the header chip on any device,
 // and on one without a load cell zone 4's right half, which also decides where

@@ -12,6 +12,7 @@
 #include "bambu/bambu_catalog.h"
 #include "bambu/bambu_tag.h"
 #include "bambu/material_match.h"
+#include "creality/creality_scan.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/list_limits.h"
@@ -28,8 +29,12 @@
 #include "services/backend_job.h"
 #include "app/backend_switch.h"
 #include "ui/link_wait_card.h"
+#include "ui/list_row.h"
+#include "ui/num_pad.h"
 #include "ui/spool_flow_internal.h"
+#include "services/tag_tiger.h"
 #include "services/tag_write.h"
+#include "services/tag_family.h"
 #include "ui/confirm_popup.h"
 #include "ui/info_popup.h"
 #include "ui/loading_overlay.h"
@@ -41,12 +46,16 @@
 #include "ui/tag_spool_compare.h"
 #include "ui/theme.h"
 #include "ui/db_pick_screen.h"
+#include "ui/copy_tagless.h"
 #include "ui/tag_create_popup.h"
+#include "ui/spool_options_popup.h"
+#include "ui/tare_offset.h"
 #include "ui/unknown_spool_popup.h"
 #include "ui/entry_tile.h"
 #include "ui/ui_common.h"
 #include "services/backend.h"
 #include "services/breadcrumb.h"
+#include "services/tag_create_ntag.h"
 #include "services/tag_spool_match.h"
 
 namespace {
@@ -81,36 +90,6 @@ struct SpiRamAllocator : ArduinoJson::Allocator {
 // These rows are cheap anyway: 716 bytes each measured on hardware, so all 20
 // cost 14 kB against the 56 kB free when the picker opens.
 #define LINK_GROUP_MAX 20
-
-// True when the filament name already opens with the material. Spoolman's own
-// naming does this, and BamBuddy's mapping always does ("PETG HF Orange"), so
-// prefixing the material a second time would read "PETG PETG HF Orange".
-bool nameStartsWithMaterial(const char* name, const char* material) {
-  if (!name || !name[0]) return false;
-  if (!material || !material[0]) return true;   // nothing left to prefix with
-  return strncasecmp(name, material, strlen(material)) == 0;
-}
-
-// Material and filament name as one line, without saying anything twice.
-// Besides a name that repeats the whole material, a name may repeat its
-// subtype: Spoolman libraries hold "PLA Tough+" with "Tough+ Cyan" and
-// "PETG Translucent" with "Translucent Gray", which read "PLA Tough+ Tough+
-// Cyan". The words the two share are written once, and only whole words.
-void joinMaterialName(const char* material, const char* name, char* out, size_t out_size) {
-  if (!name) name = "";
-  if (!material) material = "";
-  if (nameStartsWithMaterial(name, material)) { snprintf(out, out_size, "%s", name); return; }
-  for (const char* p = strchr(material, ' '); p; p = strchr(p + 1, ' ')) {
-    const char* tail = p + 1;
-    const size_t n = strlen(tail);
-    if (n && strncasecmp(name, tail, n) == 0 && (name[n] == '\0' || name[n] == ' ')) {
-      snprintf(out, out_size, "%s%s", material, name + n);
-      return;
-    }
-  }
-  // No name: the material alone, without a trailing space.
-  snprintf(out, out_size, "%s%s%s", material, name[0] ? " " : "", name);
-}
 
 // Sort order of the link and copy lists: vendor, material, name, id, all
 // case insensitive except the id. Spools without a vendor go last rather
@@ -182,7 +161,6 @@ static lv_obj_t     *scr_link_list = nullptr; // Spool selection overlay (old, k
 
 // Neuer Link-Flow Overlays
 static lv_obj_t *scr_link_entry   = nullptr;  // Entry popup
-static lv_obj_t *scr_link_id      = nullptr;  // Numeric keypad
 static lv_obj_t *scr_link_warn_a  = nullptr;  // Warning popup A (already linked)
 static lv_obj_t *scr_link_warn_b  = nullptr;  // Warning popup B (material mismatch)
 static lv_obj_t *scr_link_vendor  = nullptr;  // Vendor-Auswahl (Flow B Pfad 2)
@@ -192,8 +170,6 @@ static lv_obj_t *scr_link_spools  = nullptr;  // Spool list (all path 2)
 
 // State for ID input
 char link_id_input[8] = "";            // Input buffer for numeric keypad
-static lv_obj_t *lbl_link_id_display = nullptr; // Label for digit display
-static lv_obj_t *lbl_link_id_status  = nullptr; // Error label in numeric keypad
 
 // State for path-2 navigation
 static char link_selected_vendor[32]   = "";   // selected vendor
@@ -239,6 +215,11 @@ lv_obj_t *btn_copy = nullptr;
 // Popup control: prevents immediate re-display after cancel
 static bool id_popup_is_bambu = false;  // shared between numpad lambdas
 static bool id_popup_is_copy   = false;  // true = copy flow, false = link flow
+static void idPadSay(const char *text, bool refusal);
+static void showLinkConfirmPopup(int idx);
+static void idPadRelease();
+// Six digits: more spools than any inventory holds.
+#define ID_PAD_MAX_DIGITS 6
 static int  copy_id_lookup_pending = 0;  // >0 = deferred copy ID fetch (avoids stack overflow in lambda)
 static int  link_id_lookup_pending = 0;  // >0 = deferred linkIdLookupAndPatch (avoids stack overflow in lambda)
 static bool link_id_lookup_is_bambu = false;
@@ -380,10 +361,12 @@ static bool linkSpoolBound(const UnlinkedSpool& s) {
 // "is extra.tag set" check in six places. Bound spools simply stopped
 // appearing, with nothing in the log to say why.
 //
-// The copy-from-archived flow is the exception it always was: there a tagged
-// spool is a template, not a conflict.
+// A copy through the picker is the exception: there a tagged spool is a
+// template, not a conflict, and the fetch keeps it in the active list as well
+// as in the archived one (linkFilterVerdict()). Keeping it only for the
+// archived list dropped exactly the roll that is bought again.
 static bool linkSpoolSkip(const UnlinkedSpool& s) {
-  if (copy_flow_via_list && copy_flow_archived) return false;
+  if (copy_flow_via_list) return false;
   if (link_cu_ok) return false;
   return linkSpoolBound(s);
 }
@@ -1228,6 +1211,12 @@ static void closeLinkOverlays() {
 // handler, and an overlay must never be built out of the callback of the one
 // it covers.
 static int tagwrite_after_link_id = 0;
+// The format that question writes: the setting, or Creality CFS for a blank
+// MIFARE tag (see armLinkFollowUps()).
+static uint8_t tagwrite_after_link_fmt = 0;
+// For a Creality tag that was linked: compare it with the spool before asking
+// (the answer decides between "update", "overwrite" and no question at all).
+static bool tagwrite_after_link_check = false;
 
 // Same idea for the second tag question, and picked up in the same handler -
 // but only once the tag write above is out of the way, or the two would fight
@@ -1272,19 +1261,21 @@ static void fetchSpoolSummary(int spool_id, SpoolSummary &out) {
   const char* material = f["material"]       | "";
   const char* name     = f["name"]           | "";
   const char* color    = f["color_hex"]      | "";
-  snprintf(out.text, sizeof(out.text), "#%d  %s %s  %s", spool_id, vendor, material, name);
+  char joined[64]; joinMaterialName(material, name, joined, sizeof(joined));
+  char line[160]; snprintf(line, sizeof(line), "#%d  %s  %s", spool_id, vendor, joined);
+  utf8Cut(line, sizeof(out.text) - 1, out.text, sizeof(out.text));
   snprintf(out.color, sizeof(out.color), "%s", color);
 }
 
 // One spool of the move question: caption column, swatch, words.
-static void moveRow(lv_obj_t *box, int y, StringID caption_id, const SpoolSummary &sum) {
+static void moveRow(lv_obj_t *box, int y, StringID caption_id, const SpoolSummary &sum, int value_x) {
   lv_obj_t *cap = lv_label_create(box);
   { char cb[24]; copyT(cb, sizeof(cb), caption_id);
     lv_label_set_text(cap, cb); }
   lv_obj_set_style_text_color(cap, lv_color_hex(UI_COL_INK_SOFT), 0);
   lv_obj_set_style_text_font(cap, &lv_font_montserrat_ext_14, 0);
   lv_obj_set_pos(cap, 20, y + 2);
-  int x = 20 + 104;
+  int x = value_x;
   if (sum.color[0]) {
     lv_obj_t *sw = lv_obj_create(box);
     lv_obj_remove_style_all(sw);
@@ -1300,10 +1291,9 @@ static void moveRow(lv_obj_t *box, int y, StringID caption_id, const SpoolSummar
   }
   lv_obj_t *l = lv_label_create(box);
   lv_label_set_text(l, sum.text);
-  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(l, 400 - 20 - x);
   lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_16, 0);
+  labelDotLine(l, 400 - 20 - x);
   lv_obj_set_pos(l, x, y);
 }
 
@@ -1339,9 +1329,37 @@ static bool s_last_link_ok = false;
 // and the second tag question. Called by doLinkPatch() for a link from the
 // scale, and from the loop for one that arrived from outside - Spoolman's own
 // web page binding the tag that lies on the reader.
+// The tag just linked is a 4 byte MIFARE tag that nothing could read: not
+// recorded as Creality or Bambu, and not decoded as anything this time either.
+// A CFS tag erased by the scale counts too: it keeps Creality's key but its
+// sector is empty, and the tag view offers it the write as well. Without it,
+// such a tag linked as the second tag of a spool was never written (18.11.2026).
+static bool blankMifareCandidate() {
+  if (strlen(g_tag.uid_str) != 11) return false;
+  unsigned b[4];
+  if (sscanf(g_tag.uid_str, "%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3]) != 4) return false;
+  uint8_t uid[4] = {(uint8_t)b[0], (uint8_t)b[1], (uint8_t)b[2], (uint8_t)b[3]};
+  const TagFamily fam = tagFamilyGet(uid);
+  if (fam == TAG_FAMILY_BAMBU) return false;
+  if (fam == TAG_FAMILY_CREALITY && !crealityTagEmpty(uid)) return false;
+  // g_tag can still describe the tag read before (the link entry copies only
+  // the UID over), so its decoder counts only when it is about this UID.
+  if (memcmp(g_tag.uid, uid, 4) == 0 && g_tag.decoder[0]) return false;
+  return true;
+}
+
+// The tag just linked is the Creality tag the poll read: same UID, decoded.
+static bool linkedCrealityTag() {
+  if (strlen(g_tag.uid_str) != 11 || strcmp(g_tag.decoder, "Creality") != 0) return false;
+  unsigned b[4];
+  if (sscanf(g_tag.uid_str, "%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3]) != 4) return false;
+  const uint8_t uid[4] = {(uint8_t)b[0], (uint8_t)b[1], (uint8_t)b[2], (uint8_t)b[3]};
+  return memcmp(g_tag.uid, uid, 4) == 0;
+}
+
 static void armLinkFollowUps(int spool_id, bool is_bambu) {
   // The spool is known and an NTAG is lying on the reader, so its data could go
-  // onto the tag as well. Three things have to hold before that is worth
+  // onto the tag as well. Four things have to hold before that is worth
   // asking about:
   //
   //  - the user asked for the question at all. It used to appear after every
@@ -1354,13 +1372,38 @@ static void armLinkFollowUps(int spool_id, bool is_bambu) {
   //    than by tag type, so a tag reporting its size honestly decides for
   //    itself. A tag that reports nothing at all (0) is not ruled out - the
   //    write says what happened either way.
-  if (g_tagwrite_mode != TAGWRITE_OFF && !is_bambu && tagIsWritableNtag()) {
+  //  - it is no maker's TigerTag: linking it needed no write, and writing
+  //    would cost its signature (tag_tiger.h).
+  if (g_tagwrite_mode != TAGWRITE_OFF && !is_bambu && tagIsWritableNtag() &&
+      !tagOnReaderIsMakersTiger()) {
     const uint16_t have = tagCachedBytes();
-    const bool fits = !TAG_FMT_IS_NDEF(g_tagwrite_fmt) ||
-                      have == 0 || have >= TAGWRITE_NDEF_MIN_BYTES;
-    if (fits) tagwrite_after_link_id = spool_id;
+    const bool fits = tagFormatFitsBytes(g_tagwrite_fmt, have);
+    if (fits) {
+      tagwrite_after_link_id  = spool_id;
+      tagwrite_after_link_fmt = g_tagwrite_fmt;
+      tagwrite_after_link_check = false;
+    }
     else logSDf("Tag write: not asking, %u bytes on the tag is too small for %s",
                 (unsigned)have, tagFormatLabel(g_tagwrite_fmt));
+  } else if (g_creality_tags && !is_bambu && blankMifareCandidate()) {
+    // A 4 byte MIFARE tag that is neither Creality nor Bambu, linked while
+    // Creality tags are on: most likely a blank sticker on a third party
+    // spool, which the CFS can read once it carries Creality's record. Asked
+    // whatever the write setting says, since that setting is about NTAG
+    // records; mifareWrite() checks for itself that the tag is blank
+    // and leaves anything else alone.
+    logSDf("Tag write: %s may be a blank MIFARE tag, offering Creality CFS",
+           g_tag.uid_str);
+    tagwrite_after_link_id  = spool_id;
+    tagwrite_after_link_fmt = TAG_FMT_CREALITY;
+    tagwrite_after_link_check = false;
+  } else if (g_creality_tags && !is_bambu && linkedCrealityTag()) {
+    // A Creality tag bound to a spool: when the tag describes another
+    // filament - an original tag on a refilled spool, or a tag of ours whose
+    // spool was changed - the next pass offers to write the spool's data.
+    tagwrite_after_link_id    = spool_id;
+    tagwrite_after_link_fmt   = TAG_FMT_CREALITY;
+    tagwrite_after_link_check = true;
   }
 
   // The tag on the other flange, once the write above has settled. Three
@@ -1373,7 +1416,23 @@ static void armLinkFollowUps(int spool_id, bool is_bambu) {
 
 }
 
+// The UID the link was started for, kept while the user picks a spool. The
+// tag display, and link_tag_uid with it, is cleared a few seconds after the
+// tag stops answering, and a 4 byte tag that refused a key can stop answering
+// while it still lies on the pad: on 13.10.2026 every link of a blank MIFARE
+// tag ended in "no tag UID". The user chose the spool for the tag that was
+// there when they pressed Link, so that is the one bound.
+static char s_link_uid_hold[24] = "";
+
 void doLinkPatch(int spool_id, bool is_bambu) {
+  // Creality tags only: the weak 4 byte tags this is for are read only with
+  // them on, and with them off a link behaves exactly as before.
+  if (g_creality_tags && !is_bambu && !link_tag_uid[0] && s_link_uid_hold[0]) {
+    logSDf("Link: %s dropped off the reader while the spool was picked, linking it anyway",
+           s_link_uid_hold);
+    snprintf(link_tag_uid, sizeof(link_tag_uid), "%s", s_link_uid_hold);
+  }
+  s_link_uid_hold[0] = '\0';
   doLinkPatchUid(spool_id, is_bambu, is_bambu ? g_tag.tray_uuid : link_tag_uid);
 }
 
@@ -1429,8 +1488,11 @@ bool doLinkPatchUid(int spool_id, bool is_bambu, const char* link_uuid) {
   // Both stores go along: the list is appended to when there is one, and the
   // tag field's UID becomes the list's first entry when there is not. Null for
   // an unbound spool, and for every spool at all while the switch is off.
+  // A Bambu link carries the tray uuid, except for a further chip that is
+  // linked by its UID (linkAdditionalTag): the format has to come along then.
+  const bool bambu_chip_uid = is_bambu && !tagIsBambu(link_uuid);
   if (!patchSpoolTag(spool_id, link_uuid, linkTargetValues(spool_id),
-                     s_additional_link)) {
+                     s_additional_link, bambu_chip_uid)) {
     // Nothing was written - the list was full, or the request failed. Saying
     // nothing here would look like a successful link right up to the next scan.
     logSDf("LINK ABORT: tag field of spool %d not written", spool_id);
@@ -1507,21 +1569,27 @@ bool doLinkPatchUid(int spool_id, bool is_bambu, const char* link_uuid) {
   return true;
 }
 
-void linkAdditionalTag(int spool_id, const char* uid) {
+void linkAdditionalTag(int spool_id, const char* uid, bool bambu_chip) {
   if (spool_id <= 0 || !uid || !uid[0]) return;
 
-  // One source for the tag type, the same one doLinkPatch() reads. A Bambu
-  // spool keeps its 32 character tray uuid across both chips, while a second
-  // NTAG cleared the field when it was seen - so the length answers this
-  // without anybody having to carry a flag along.
-  const bool is_bambu = tagIsBambu(g_tag.tray_uuid);
+  // The source doLinkPatch() reads: a Bambu chip read as far as its tray uuid
+  // has the 32 characters in g_tag, while a second NTAG cleared the field
+  // when it was seen.
+  const bool tray_read = tagIsBambu(g_tag.tray_uuid);
+  // A chip that opened with the Bambu keys is a Bambu chip without its tray
+  // uuid too. Waiting for that read linked it as a plain tag (06.11.2026,
+  // spool 40) - and its UID is all that gets stored for it.
+  const bool by_uid = bambu_chip && !tray_read;
+  const bool is_bambu = tray_read || by_uid;
 
   strncpy(link_tag_uid, uid, sizeof(link_tag_uid) - 1);
   link_tag_uid[sizeof(link_tag_uid) - 1] = '\0';
-  logSDf("TAG2: linking '%s' to spool %d (bambu=%d)", uid, spool_id, is_bambu ? 1 : 0);
+  logSDf("TAG2: linking '%s' to spool %d (bambu=%d%s)", uid, spool_id, is_bambu ? 1 : 0,
+         by_uid ? ", by its UID" : "");
 
   s_additional_link = true;
-  doLinkPatch(spool_id, is_bambu);
+  if (by_uid) doLinkPatchUid(spool_id, true, link_tag_uid);
+  else        doLinkPatch(spool_id, is_bambu);
   s_additional_link = false;
 
   if (!s_last_link_ok) {
@@ -1538,7 +1606,8 @@ void linkAdditionalTag(int spool_id, const char* uid) {
   // as well. querySpoolmanById() above refreshed sm_hw_uid_value but does not
   // write, and waiting for the next placement would leave the spool answering
   // at one gate only. Free while the switch is off, which it checks first.
-  syncHwUidField(spool_id, g_tag.tray_uuid);
+  // A chip linked by its UID has no tray uuid in g_tag to name it by.
+  syncHwUidField(spool_id, by_uid ? link_tag_uid : g_tag.tray_uuid);
 
   if (lbl_status) {
     char buf[48];
@@ -1599,8 +1668,13 @@ static void showTagMovePopup() {
   lv_obj_align(lbl_q, LV_ALIGN_TOP_MID, 0, 52);
 
   // The two spools, so the decision is between things the user recognises.
-  moveRow(box, 96,  STR_TAGMOVE_FROM, s_move_from_sum);
-  moveRow(box, 124, STR_TAGMOVE_TO,   s_move_to_sum);
+  // The spools start past the longer caption: a fixed 104 px put "Umhängen
+  // zu:" under the swatch, and French "Déplacer vers :" is longer still.
+  const lv_font_t *cap_font = &lv_font_montserrat_ext_14;
+  const int value_x = 20 + 8 + LV_MAX(uiTextWidth(T(STR_TAGMOVE_FROM), cap_font),
+                                      uiTextWidth(T(STR_TAGMOVE_TO), cap_font));
+  moveRow(box, 96,  STR_TAGMOVE_FROM, s_move_from_sum, value_x);
+  moveRow(box, 124, STR_TAGMOVE_TO,   s_move_to_sum,   value_x);
 
   lv_obj_t *lbl_hint = lv_label_create(box);
   { char hb[64]; snprintf(hb, sizeof(hb), T(STR_TAGMOVE_HINT), s_move_from_id);
@@ -1614,10 +1688,7 @@ static void showTagMovePopup() {
   lv_obj_t *btn_ok = lv_btn_create(box);
   lv_obj_set_size(btn_ok, btn_w, btn_h);
   lv_obj_set_pos(btn_ok, 12, box_h - btn_h - 18);
-  lv_obj_set_style_bg_color(btn_ok, lv_color_hex(UI_COL_OK_BG), 0);
-  lv_obj_set_style_bg_color(btn_ok, lv_color_hex(UI_COL_OK_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_ok, 8, 0);
-  lv_obj_set_style_shadow_width(btn_ok, 0, 0);
   lv_obj_add_event_cb(btn_ok, [](lv_event_t *e) {
     // Flags only: the move costs two requests, and this button sits on the
     // popup that has to go first.
@@ -1626,15 +1697,13 @@ static void showTagMovePopup() {
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_ok = lv_label_create(btn_ok);
   { char bb[32]; copyT(bb, sizeof(bb), STR_TAGMOVE_BTN); lv_label_set_text(lbl_ok, bb); }
-  lv_obj_set_style_text_color(lbl_ok, lv_color_hex(UI_COL_OK_TEXT), 0);
   lv_obj_set_style_text_font(lbl_ok, &lv_font_montserrat_ext_18, 0);
   lv_obj_center(lbl_ok);
+  uiBtnRole(btn_ok, BTN_CONFIRM);
 
   lv_obj_t *btn_no = lv_btn_create(box);
   lv_obj_set_size(btn_no, btn_w, btn_h);
   lv_obj_set_pos(btn_no, box_w - btn_w - 12, box_h - btn_h - 18);
-  lv_obj_set_style_bg_color(btn_no, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_no, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_no, 8, 0);
   lv_obj_set_style_shadow_width(btn_no, 0, 0);
   lv_obj_add_event_cb(btn_no, [](lv_event_t *e) {
@@ -1642,9 +1711,9 @@ static void showTagMovePopup() {
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_no = lv_label_create(btn_no);
   { char cb[32]; copyT(cb, sizeof(cb), STR_CANCEL); lv_label_set_text(lbl_no, cb); }
-  lv_obj_set_style_text_color(lbl_no, lv_color_hex(UI_COL_BAD_TEXT), 0);
   lv_obj_set_style_text_font(lbl_no, &lv_font_montserrat_ext_18, 0);
   lv_obj_center(lbl_no);
+  styleLeaveButton(btn_no);
 
   logSDf("SHOW: TagMovePopup tag '%s' from spool %d to %d", s_move_uid,
          s_move_from_id, s_move_spool_id);
@@ -1661,7 +1730,7 @@ static void runTagMove() {
     return;
   }
   if (s_move_additional) {
-    linkAdditionalTag(s_move_spool_id, s_move_uid);
+    linkAdditionalTag(s_move_spool_id, s_move_uid, s_move_is_bambu);
   } else {
     strncpy(link_tag_uid, s_move_uid, sizeof(link_tag_uid) - 1);
     link_tag_uid[sizeof(link_tag_uid) - 1] = '\0';
@@ -1784,8 +1853,10 @@ void showWarnPopupA(int spool_id, const char* existing_tag, bool is_bambu,
   lv_obj_set_pos(btn_force, 10, 114);
   // Adding is not the destructive act overwriting is, so it gets the calm
   // green of a normal confirmation rather than the warning amber.
-  lv_obj_set_style_bg_color(btn_force, lv_color_hex(add_mode ? UI_COL_GO_BG : UI_COL_CAUTION_BG), 0);
-  lv_obj_set_style_bg_color(btn_force, lv_color_hex(add_mode ? UI_COL_GO_BG_PRESSED : UI_COL_CAUTION_BG_PRESSED), LV_STATE_PRESSED);
+  if (!add_mode) {
+    lv_obj_set_style_bg_color(btn_force, lv_color_hex(UI_COL_CAUTION_BG), 0);
+    lv_obj_set_style_bg_color(btn_force, lv_color_hex(UI_COL_CAUTION_BG_PRESSED), LV_STATE_PRESSED);
+  }
   lv_obj_set_style_radius(btn_force, 8, 0);
   lv_obj_set_style_shadow_width(btn_force, 0, 0);
   lv_obj_set_style_border_width(btn_force, 0, 0);
@@ -1798,9 +1869,10 @@ void showWarnPopupA(int spool_id, const char* existing_tag, bool is_bambu,
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_force = lv_label_create(btn_force);
   lv_label_set_text(lbl_force, T(add_mode ? STR_BTN_ADD_UID : STR_BTN_OVERWRITE));
-  lv_obj_set_style_text_color(lbl_force, lv_color_hex(add_mode ? UI_COL_OK_TEXT_2 : UI_COL_WARN), 0);
+  if (!add_mode) lv_obj_set_style_text_color(lbl_force, lv_color_hex(UI_COL_WARN), 0);
   lv_obj_set_style_text_font(lbl_force, &lv_font_montserrat_ext_16, 0);
   lv_obj_center(lbl_force);
+  if (add_mode) uiBtnRole(btn_force, BTN_CONFIRM);
 
   lv_obj_t *btn_retry = lv_btn_create(box);
   lv_obj_set_size(btn_retry, 420, 44);
@@ -1814,7 +1886,7 @@ void showWarnPopupA(int spool_id, const char* existing_tag, bool is_bambu,
   lv_obj_add_event_cb(btn_retry, [](lv_event_t *e) {
     logSD("BTN: WarnA -> retry IdInput (flag)");
     releaseScreen(&scr_link_warn_a);
-    releaseScreen(&scr_link_id);
+    idPadRelease();
     link_id_input[0] = '\0';
     link_id_lookup_pending = 0;
     show_id_input_rebuild = true;  // loop rebuilds IdInputPopup safely
@@ -1828,20 +1900,17 @@ void showWarnPopupA(int spool_id, const char* existing_tag, bool is_bambu,
   lv_obj_t *btn_cancel = lv_btn_create(box);
   lv_obj_set_size(btn_cancel, 420, 36);
   lv_obj_set_pos(btn_cancel, 10, 218);  // 166+44+8
-  lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_cancel, 8, 0);
   lv_obj_set_style_shadow_width(btn_cancel, 0, 0);
-  lv_obj_set_style_border_width(btn_cancel, 0, 0);
   lv_obj_add_event_cb(btn_cancel, [](lv_event_t *e) {
     releaseScreen(&scr_link_warn_a);
-    releaseScreen(&scr_link_id);
+    idPadRelease();
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_cancel = lv_label_create(btn_cancel);
   lv_label_set_text(lbl_cancel, T(STR_CANCEL));
-  lv_obj_set_style_text_color(lbl_cancel, lv_color_hex(UI_COL_BAD_TEXT), 0);
   lv_obj_set_style_text_font(lbl_cancel, &lv_font_montserrat_ext_14, 0);
   lv_obj_center(lbl_cancel);
+  styleLeaveButton(btn_cancel);
 }
 
 // ============================================================
@@ -1925,11 +1994,7 @@ void showWarnPopupB(int spool_id, bool is_bambu) {
   lv_obj_t *btn_force = lv_btn_create(box);
   lv_obj_set_size(btn_force, 420, 48);
   lv_obj_align(btn_force, LV_ALIGN_TOP_MID, 0, force_y);
-  lv_obj_set_style_bg_color(btn_force, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_force, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_force, 8, 0);
-  lv_obj_set_style_shadow_width(btn_force, 0, 0);
-  lv_obj_set_style_border_width(btn_force, 0, 0);
   lv_obj_add_event_cb(btn_force, [](lv_event_t *e) {
     // A bound spool still gets its own question: this one accepted the
     // difference, that one decides between replacing and adding the tag.
@@ -1946,9 +2011,9 @@ void showWarnPopupB(int spool_id, bool is_bambu) {
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_force = lv_label_create(btn_force);
   lv_label_set_text(lbl_force, T(STR_BTN_LINK_ANYWAY));
-  lv_obj_set_style_text_color(lbl_force, lv_color_hex(UI_COL_BAD_TEXT), 0);
   lv_obj_set_style_text_font(lbl_force, &lv_font_montserrat_ext_16, 0);
   lv_obj_center(lbl_force);
+  uiBtnRole(btn_force, BTN_DANGER);
 
   lv_obj_t *btn_retry = lv_btn_create(box);
   lv_obj_set_size(btn_retry, 420, 44);
@@ -1963,7 +2028,7 @@ void showWarnPopupB(int spool_id, bool is_bambu) {
     // Same route as the retry on popup A: the loop rebuilds the numpad once
     // this popup is gone.
     releaseScreen(&scr_link_warn_b);
-    releaseScreen(&scr_link_id);
+    idPadRelease();
     link_id_input[0] = '\0';
     link_id_lookup_pending = 0;
     show_id_input_rebuild = true;
@@ -1977,29 +2042,26 @@ void showWarnPopupB(int spool_id, bool is_bambu) {
   lv_obj_t *btn_cancel = lv_btn_create(box);
   lv_obj_set_size(btn_cancel, 420, WARN_B_CANCEL_H);
   lv_obj_align(btn_cancel, LV_ALIGN_TOP_MID, 0, cancel_y);
-  lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(UI_COL_ROW), 0);
-  lv_obj_set_style_bg_color(btn_cancel, lv_color_hex(UI_COL_QUIET_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_cancel, 8, 0);
   lv_obj_set_style_shadow_width(btn_cancel, 0, 0);
-  lv_obj_set_style_border_width(btn_cancel, 0, 0);
   lv_obj_add_event_cb(btn_cancel, [](lv_event_t *e) {
     releaseScreen(&scr_link_warn_b);
-    releaseScreen(&scr_link_id);
+    idPadRelease();
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_cancel = lv_label_create(btn_cancel);
   lv_label_set_text(lbl_cancel, T(STR_CANCEL));
-  lv_obj_set_style_text_color(lbl_cancel, lv_color_hex(UI_COL_CAPTION), 0);
   lv_obj_set_style_text_font(lbl_cancel, &lv_font_montserrat_ext_14, 0);
   lv_obj_center(lbl_cancel);
+  styleLeaveButton(btn_cancel);
 }
 
 // ============================================================
 //  LINK-FLOW: HTTP-LOOKUP + VERKNUEPFUNG (ausgelagert vom Lambda)
 // ============================================================
 void linkIdLookupAndPatch(int entered_id, bool is_bambu) {
-  if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_LINK_CHECKING));
+  idPadSay(T(STR_LINK_CHECKING), false);
   lv_timer_handler();
-  if (!wifi_ok) { if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_NO_WIFI)); return; }
+  if (!wifi_ok) { idPadSay(T(STR_NO_WIFI), true); return; }
 
   // The ID path skips the list fetch, so it has to settle this for itself.
   link_cu_ok = tagFieldIsList() && g_card_uids_write &&
@@ -2011,22 +2073,33 @@ void linkIdLookupAndPatch(int entered_id, bool is_bambu) {
   // Before the "not found" below, which takes every negative code: a server
   // that never answered said nothing about the id.
   if (serverReachIsNetworkFailure(code)) {
-    if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_NO_CONNECTION));
+    idPadSay(T(STR_NO_CONNECTION), true);
+    return;
+  }
+  // Before "not found" too: -2 is a spool the server did send, as a document
+  // the scale could not read, and the catch-all below swallowed it.
+  if (code == -2) {
+    idPadSay(T(STR_LINK_JSON_ERR), true);
     return;
   }
   if (code == 404 || code < 0) {
-    if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_LINK_ID_NOT_FOUND));
-    return;
-  }
-  if (code == -2) {
-    if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_LINK_JSON_ERR));
+    idPadSay(T(STR_LINK_ID_NOT_FOUND), true);
     return;
   }
   if (code != 200) {
     char err[32]; snprintf(err, sizeof(err), T(STR_LINK_HTTP_ERR), code);
-    if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, err);
+    idPadSay(err, true);
     return;
   }
+  // Back or Cancel during the one LVGL pass above: the user left, so the
+  // spool found meanwhile is not linked behind their back.
+  if (!numPadOpen()) {
+    logSDf("Link by id: pad left during the lookup of spool %d, dropped", entered_id);
+    return;
+  }
+  // Found: the pad has said all it can, the warnings or the link take over.
+  idPadRelease();
+  id_input_open = false;
 
   String existing = "";
   if (!doc["extra"]["tag"].isNull()) {
@@ -2074,7 +2147,19 @@ void linkIdLookupAndPatch(int entered_id, bool is_bambu) {
     UnlinkedSpool &s = link_spools[link_spool_count];
     s.id = entered_id;
     s.from_cache = false;   // read from the server a moment ago
-    s.article_hit = false;  // typed in, not offered by the list
+    // Typed in, not offered by the list, but judged as the list judges its
+    // rows: the question behind the number compares the row with the tag
+    // (showLinkConfirmPopup()), and without the article a spool the catalog's
+    // article number vouches for came up as "does not match", while the
+    // warning above (tagSpoolCompareTag()) found the same spool fine. Only in
+    // the Bambu flow, as the list's linkArticleHit() only knows an article
+    // there.
+    {
+      char tag_article[16];
+      tagSpoolTagArticle(tag_article, sizeof(tag_article));
+      const char* sp_article = doc["filament"]["article_number"] | "";
+      s.article_hit = is_bambu && tag_article[0] && strcasecmp(tag_article, sp_article) == 0;
+    }
     // Same rule as the list fetch: too long is stored as empty, never cut.
     linkFillTagValues(s, doc.as<JsonObjectConst>());
     String mat = doc["filament"]["material"] | String("");
@@ -2144,229 +2229,102 @@ void linkIdLookupAndPatch(int entered_id, bool is_bambu) {
     showWarnPopupA(entered_id, a_tag.c_str(), is_bambu, "", a_add);
     return;
   }
+  // A typed number can be a wrong number, so it gets the question a tap on the
+  // list gets: which spool it is, and whether to link it. It went straight to
+  // the link unless the spool was bound or did not match.
+  for (int i = 0; i < link_spool_count; i++) {
+    if (link_spools[i].id != entered_id) continue;
+    link_flow_is_bambu = is_bambu;
+    showLinkConfirmPopup(i);
+    return;
+  }
+  logSDf("Link by id: no room for the row of spool %d, linked without asking", entered_id);
   doLinkPatch(entered_id, is_bambu);
 }
 
 // ============================================================
 //  LINK-FLOW: ZIFFERNBLOCK (Pfad 1 - ID eingeben)
 // ============================================================
+// The ID pad's answer line: a lookup under way, or why it did not work.
+// Nothing to say once the pad is gone.
+static void idPadSay(const char *text, bool refusal) {
+  if (id_input_open) numPadSetHint(text, refusal);
+}
+
+// The ID pad is the shared keypad; only this flow opens it while the flag
+// stands, so closing it here closes nobody else's.
+static void idPadRelease() {
+  if (id_input_open) numPadClose();
+}
+
+static bool onIdDone(const char *text) {
+  snprintf(link_id_input, sizeof(link_id_input), "%s", text);
+  if (!text[0]) {
+    idPadSay(T(STR_BTN_ENTER_ID), true);
+    return false;
+  }
+  const int id = atoi(text);
+  if (id <= 0) {
+    idPadSay(T(STR_LINK_ID_NOT_FOUND), true);
+    return false;
+  }
+  // HTTP and JSON do not belong in a callback: the loop asks the server.
+  if (id_popup_is_copy) {
+    if (!wifi_ok) {
+      idPadSay(T(STR_LINK_NO_WIFI), true);
+      return false;
+    }
+    copy_id_lookup_pending = id;
+  } else {
+    link_id_lookup_pending = id;
+    link_id_lookup_is_bambu = id_popup_is_bambu;
+  }
+  idPadSay(T(STR_LINK_CHECKING), false);
+  return false;   // open until the lookup answers
+}
+
+// Back and Cancel: the entry it was opened from shows again, the loop
+// clears the flags.
+static void onIdLeave() {
+  lv_obj_t *entry = id_popup_is_copy ? scr_copy_entry : scr_link_entry;
+  if (entry) lv_obj_clear_flag(entry, LV_OBJ_FLAG_HIDDEN);
+  show_id_input_pending = true;
+}
+
 void showIdInputPopup(bool is_bambu, bool is_copy) {
   logSDf("SHOW: IdInputPopup bambu=%d copy=%d", (int)is_bambu, (int)is_copy);
-  id_input_open = true;  // suppress NFC Spoolman query while numpad open
-  releaseScreen(&scr_link_id);
-  lbl_link_id_display = nullptr;
-  lbl_link_id_status  = nullptr;
-
-  scr_link_id = buildLinkOverlay();
-
-  // ── Header like settings menu ───────────────────────────
-  // Title zentriert
-  lv_obj_t *lbl_title = lv_label_create(scr_link_id);
-  { char tb[40]; backendText(T(STR_LINK_ID_TITLE), tb, sizeof(tb)); lv_label_set_text(lbl_title, tb); }
-  lv_obj_set_style_text_color(lbl_title, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_set_style_text_font(lbl_title, &lv_font_montserrat_ext_18, 0);
-  lv_obj_align(lbl_title, LV_ALIGN_TOP_MID, 0, 12);
-
-  // Zurueck-Button (←) oben links
-  lv_obj_t *btn_back = lv_btn_create(scr_link_id);
-  lv_obj_set_size(btn_back, 44, 44);
-  lv_obj_set_pos(btn_back, 4, 2);
-  lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_SURFACE), 0);
-  lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-  lv_obj_set_style_radius(btn_back, 8, 0);
-  lv_obj_set_style_shadow_width(btn_back, 0, 0);
-  lv_obj_set_style_border_width(btn_back, 0, 0);
-  lv_obj_add_event_cb(btn_back, [](lv_event_t *e) {
-    logSD("BTN: IdInput -> Back (flag)");
-    show_id_input_pending = false;  // cancel any pending re-open
-    // Use flag pattern - cannot delete own parent screen in callback
-    if (id_popup_is_copy) {
-      // Close and show copy entry - deferred via loop
-      if (scr_link_id) { lv_obj_add_flag(scr_link_id, LV_OBJ_FLAG_HIDDEN); }
-      if (scr_copy_entry) lv_obj_clear_flag(scr_copy_entry, LV_OBJ_FLAG_HIDDEN);
-      // Delete scr_link_id safely after callback via pending flag
-      show_id_input_pending = true;  // reuse flag to signal cleanup
-    } else {
-      if (scr_link_id) { lv_obj_add_flag(scr_link_id, LV_OBJ_FLAG_HIDDEN); }
-      if (scr_link_entry) lv_obj_clear_flag(scr_link_entry, LV_OBJ_FLAG_HIDDEN);
-      show_id_input_pending = true;
-    }
-  }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *lbl_bk = lv_label_create(btn_back);
-  lv_label_set_text(lbl_bk, LV_SYMBOL_LEFT);
-  lv_obj_set_style_text_color(lbl_bk, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_set_style_text_font(lbl_bk, &lv_font_montserrat_ext_18, 0);
-  lv_obj_center(lbl_bk);
-
-  // X-Button oben rechts → komplett schliessen
-  lv_obj_t *btn_x = lv_btn_create(scr_link_id);
-  lv_obj_set_size(btn_x, 44, 44);
-  lv_obj_align(btn_x, LV_ALIGN_TOP_RIGHT, -4, 2);
-  lv_obj_set_style_bg_color(btn_x, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_x, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_radius(btn_x, 8, 0);
-  lv_obj_set_style_shadow_width(btn_x, 0, 0);
-  lv_obj_set_style_border_width(btn_x, 0, 0);
-  lv_obj_add_event_cb(btn_x, [](lv_event_t *e) {
-    logSD("BTN: IdInput -> X Close");
-    // Flag pattern: cannot delete own parent screen from callback
-    id_input_open = false;
-    link_id_lookup_pending = 0;
-    copy_id_lookup_pending = 0;
-    show_id_input_pending = true;  // loop will delete scr_link_id safely
-    // Also mark entry popup for deletion
-    if (id_popup_is_copy) {
-      if (scr_copy_entry) lv_obj_add_flag(scr_copy_entry, LV_OBJ_FLAG_HIDDEN);
-    } else {
-      if (scr_link_entry) lv_obj_add_flag(scr_link_entry, LV_OBJ_FLAG_HIDDEN);
-    }
-  }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *lbl_x = lv_label_create(btn_x);
-  lv_label_set_text(lbl_x, LV_SYMBOL_CLOSE);
-  lv_obj_set_style_text_color(lbl_x, lv_color_hex(UI_COL_BAD_TEXT), 0);
-  lv_obj_set_style_text_font(lbl_x, &lv_font_montserrat_ext_18, 0);
-  lv_obj_center(lbl_x);
-
-  // Separator line
-  lv_obj_t *div = lv_obj_create(scr_link_id);
-  lv_obj_set_size(div, 472, 1); lv_obj_set_pos(div, 4, 48);
-  lv_obj_set_style_bg_color(div, lv_color_hex(UI_COL_LINE), 0);
-  lv_obj_set_style_border_width(div, 0, 0);
-  lv_obj_set_style_radius(div, 0, 0);
-  lv_obj_set_style_pad_all(div, 0, 0);
-
-  // Kontext-Info
-  lv_obj_t *lbl_ctx = lv_label_create(scr_link_id);
-  char ctx_buf[48];
-  if (is_bambu) {
-    snprintf(ctx_buf, sizeof(ctx_buf), "Bambu  %s", g_tag.material[0] ? g_tag.material : "Tag");
-  } else {
-    snprintf(ctx_buf, sizeof(ctx_buf), "UID: %.14s", link_tag_uid);
-  }
-  lv_label_set_text(lbl_ctx, ctx_buf);
-  lv_obj_set_style_text_color(lbl_ctx, lv_color_hex(UI_COL_CAPTION), 0);
-  lv_obj_set_style_text_font(lbl_ctx, &lv_font_montserrat_ext_14, 0);
-  lv_obj_set_style_text_align(lbl_ctx, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(lbl_ctx, LV_ALIGN_TOP_MID, 0, 56);
-
-  // Input field - kompakter, y=76
-  lv_obj_t *input_box = lv_obj_create(scr_link_id);
-  lv_obj_set_size(input_box, 260, 44);
-  lv_obj_align(input_box, LV_ALIGN_TOP_MID, 0, 76);
-  lv_obj_set_style_bg_color(input_box, lv_color_hex(UI_COL_SURFACE), 0);
-  lv_obj_set_style_border_color(input_box, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_set_style_border_width(input_box, 1, 0);
-  lv_obj_set_style_radius(input_box, 6, 0);
-  lv_obj_set_style_pad_all(input_box, 0, 0);
-  lv_obj_clear_flag(input_box, LV_OBJ_FLAG_SCROLLABLE);
-
-  lbl_link_id_display = lv_label_create(input_box);
-  lv_label_set_text(lbl_link_id_display, link_id_input[0] ? link_id_input : "_");
-  lv_obj_set_style_text_color(lbl_link_id_display, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_set_style_text_font(lbl_link_id_display, &lv_font_montserrat_ext_24, 0);
-  lv_obj_set_style_text_align(lbl_link_id_display, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_center(lbl_link_id_display);
-
-  // Status label inside input box (replaces digit display when error occurs)
-  lbl_link_id_status = lv_label_create(input_box);
-  lv_label_set_text(lbl_link_id_status, "");
-  lv_obj_set_style_text_color(lbl_link_id_status, lv_color_hex(UI_COL_BAD_TEXT), 0);
-  lv_obj_set_style_text_font(lbl_link_id_status, &lv_font_montserrat_ext_12, 0);
-  lv_obj_set_style_text_align(lbl_link_id_status, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(lbl_link_id_status, LV_ALIGN_BOTTOM_MID, 0, -2);
-
-  // ── Numeric keypad: 4x3, START_Y=132 ─────────────────────
-  // BTN 80x38, GAP 5 → 4 rows: 4*38+3*5=167px → ends at 132+167=299 ✓
-  // No separate cancel button needed (X top right)
-  const int BTN_W = 80, BTN_H = 38, GAP = 5;
-  const int PAD_X = (480 - 3*BTN_W - 2*GAP) / 2;
-  const int START_Y = 132;
-
-  // 12 buttons: 1-9, then 0 / ⌫ / ✓
-  const char* digits12[] = {"1","2","3","4","5","6","7","8","9","0",LV_SYMBOL_BACKSPACE,LV_SYMBOL_OK};
-  int pos_x12[] = {0,1,2, 0,1,2, 0,1,2, 0,1,2};
-  int pos_y12[] = {0,0,0, 1,1,1, 2,2,2, 3,3,3};
-
   id_popup_is_bambu = is_bambu;
   id_popup_is_copy  = is_copy;
+  // Which tag this is for, then where the id is found.
+  char ctx[48];
+  if (is_bambu) snprintf(ctx, sizeof(ctx), "Bambu  %s", g_tag.material[0] ? g_tag.material : "Tag");
+  else if (copyTaglessActive()) copyT(ctx, sizeof(ctx), STR_CTX_NO_TAG);
+  else          snprintf(ctx, sizeof(ctx), "UID: %.14s", link_tag_uid);
+  char where[96];
+  backendText(T(STR_ID_PAD_WHERE), where, sizeof(where));
+  char hint[160];
+  snprintf(hint, sizeof(hint), "%s\n%s", ctx, where);
 
-  for (int d = 0; d < 12; d++) {
-    lv_obj_t *btn = lv_btn_create(scr_link_id);
-    int bx = PAD_X + pos_x12[d] * (BTN_W + GAP);
-    int by = START_Y + pos_y12[d] * (BTN_H + GAP);
-    lv_obj_set_size(btn, BTN_W, BTN_H);
-    lv_obj_set_pos(btn, bx, by);
-
-    bool is_ok        = (d == 11);
-    bool is_backspace = (d == 10);
-    uint32_t bg_col = is_ok ? UI_COL_GO_BG : UI_COL_ROW;
-    uint32_t bg_pr  = is_ok ? UI_COL_GO_BG_PRESSED : UI_COL_PRESS_FILL;
-    uint32_t bd_col = is_ok ? UI_COL_GO_BG_PRESSED : UI_COL_LINE;
-    uint32_t tx_col = is_ok ? UI_COL_OK_TEXT_2 : (is_backspace ? UI_COL_WARN : UI_COL_INK);
-
-    lv_obj_set_style_bg_color(btn, lv_color_hex(bg_col), 0);
-    lv_obj_set_style_bg_color(btn, lv_color_hex(bg_pr), LV_STATE_PRESSED);
-    lv_obj_set_style_radius(btn, 8, 0);
-    lv_obj_set_style_shadow_width(btn, 0, 0);
-    lv_obj_set_style_border_width(btn, 1, 0);
-    lv_obj_set_style_border_color(btn, lv_color_hex(bd_col), 0);
-
-    lv_obj_t *lbl = lv_label_create(btn);
-    lv_label_set_text(lbl, digits12[d]);
-    lv_obj_set_style_text_color(lbl, lv_color_hex(tx_col), 0);
-    lv_obj_set_style_text_font(lbl, is_ok ? &lv_font_montserrat_ext_20 : &lv_font_montserrat_ext_18, 0);
-    lv_obj_center(lbl);
-
-    lv_obj_add_event_cb(btn, [](lv_event_t *e) {
-      const char* digit_str = lv_label_get_text(lv_obj_get_child(lv_event_get_target(e), 0));
-      bool is_bs     = (strcmp(digit_str, LV_SYMBOL_BACKSPACE) == 0);
-      bool is_ok_btn = (strcmp(digit_str, LV_SYMBOL_OK) == 0);
-
-      if (is_ok_btn) {
-        if (strlen(link_id_input) == 0) {
-          if (lbl_link_id_status) { char tb[40]; backendText(T(STR_LINK_ID_TITLE), tb, sizeof(tb)); lv_label_set_text(lbl_link_id_status, tb); }
-          return;
-        }
-        int entered_id = atoi(link_id_input);
-        if (entered_id <= 0) {
-          if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_LINK_ID_NOT_FOUND));
-          return;
-        }
-        if (id_popup_is_copy) {
-          // Defer to loop - HTTP + JSON in lambda causes stack overflow
-          if (!wifi_ok) { if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_LINK_NO_WIFI)); return; }
-          copy_id_lookup_pending = entered_id;
-          if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_LINK_CHECKING));
-        } else {
-          // Defer to loop - direct call causes stack overflow in LVGL lambda
-          link_id_lookup_pending = entered_id;
-          link_id_lookup_is_bambu = id_popup_is_bambu;
-          if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_LINK_CHECKING));
-        }
-      } else if (is_bs) {
-        int len = strlen(link_id_input);
-        if (len > 0) link_id_input[len-1] = '\0';
-        if (lbl_link_id_display)
-          lv_label_set_text(lbl_link_id_display, link_id_input[0] ? link_id_input : "_");
-        if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, "");
-      } else {
-        int len = strlen(link_id_input);
-        if (len < 6) { link_id_input[len] = digit_str[0]; link_id_input[len+1] = '\0'; }
-        if (lbl_link_id_display)
-          lv_label_set_text(lbl_link_id_display, link_id_input[0] ? link_id_input : "_");
-        if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, "");
-      }
-    }, LV_EVENT_CLICKED, NULL);
-  }
+  NumPadSpec spec = {};
+  spec.title      = T(is_copy ? STR_ID_PAD_COPY_TITLE : STR_ID_PAD_LINK_TITLE);
+  spec.hint       = hint;
+  spec.unit       = "";
+  spec.primary    = T(STR_IDPAD_SEARCH);
+  spec.initial    = "";
+  spec.max_chars  = ID_PAD_MAX_DIGITS;
+  spec.help_title = -1;
+  spec.on_done    = onIdDone;
+  spec.on_leave   = onIdLeave;
+  idPadRelease();
+  showNumPad(spec);
+  id_input_open = true;  // suppress NFC Spoolman query while the pad is open
 }
 
 void closeIdInputPopup() {
+  idPadRelease();
   id_input_open = false;
-  link_id_lookup_pending = 0;  // cancel any pending lookup when popup closes
+  link_id_lookup_pending = 0;  // cancel any pending lookup when the pad closes
   copy_id_lookup_pending = 0;
-  releaseScreen(&scr_link_id);
-  lbl_link_id_display = nullptr;
-  lbl_link_id_status  = nullptr;
 }
 
 // ============================================================
@@ -2469,17 +2427,15 @@ void listReloadStrip(lv_obj_t* scr, time_t at, uint32_t age_ms, lv_event_cb_t on
   lv_obj_t *btn_reload = lv_btn_create(scr);
   lv_obj_set_size(btn_reload, LINK_RELOAD_W, LINK_RELOAD_H);
   lv_obj_set_pos(btn_reload, 480 - 12 - LINK_RELOAD_W, strip_y + (LINK_STRIP_H - LINK_RELOAD_H) / 2);
-  lv_obj_set_style_bg_color(btn_reload, lv_color_hex(UI_COL_ROW_PRESSED), 0);
-  lv_obj_set_style_bg_color(btn_reload, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_reload, UI_RADIUS_INPUT, 0);
   lv_obj_set_style_shadow_width(btn_reload, 0, 0);
-  lv_obj_set_style_border_width(btn_reload, 0, 0);
   lv_obj_add_event_cb(btn_reload, on_reload, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_reload = lv_label_create(btn_reload);
   lv_label_set_text(lbl_reload, T(STR_LIST_RELOAD));
-  lv_obj_set_style_text_color(lbl_reload, lv_color_hex(UI_COL_ACCENT), 0);
   lv_obj_set_style_text_font(lbl_reload, UI_FONT_SMALL, 0);
   lv_obj_center(lbl_reload);
+  // Neither go-ahead nor a way out: the quiet outline of the alternative.
+  uiBtnRole(btn_reload, BTN_NEUTRAL);
 }
 
 
@@ -2502,18 +2458,14 @@ static void linkCopyConfirmFromRow(int cidx) {
   copy_confirm_initial = cs.total;
   copy_confirm_spool_w = cs.spool_weight;
   {
-    bool nm = (cs.material[0] && cs.name[0] &&
-               strncasecmp(cs.name, cs.material, strlen(cs.material)) == 0);
-    if (nm)
-      snprintf(copy_confirm_name, sizeof(copy_confirm_name), "%s (%s)", cs.name, cs.vendor);
-    else
-      snprintf(copy_confirm_name, sizeof(copy_confirm_name), "%s %s (%s)", cs.material, cs.name, cs.vendor);
+    char joined[96]; joinMaterialName(cs.material, cs.name, joined, sizeof(joined));
+    char full[sizeof(joined) + sizeof(cs.vendor) + 4];
+    snprintf(full, sizeof(full), "%s (%s)", joined, cs.vendor);
+    utf8Cut(full, sizeof(copy_confirm_name) - 1, copy_confirm_name, sizeof(copy_confirm_name));
   }
   copyLookFromRow(copy_confirm_look, cs);
   copy_confirm_pending = true;
 }
-
-static void showLinkConfirmPopup(int idx);
 
 // What a tap on a row of the spool list leads to, once the row is true.
 static void linkRowChosen(int idx) {
@@ -2525,6 +2477,31 @@ static void linkRowChosen(int idx) {
 // under the two lines of spool info, and the room kept under them.
 #define LINK_CONFIRM_ROWS_Y    96
 #define LINK_CONFIRM_ROWS_GAP   6
+// The spool on its two lines, the same room the two wrapped lines had.
+#define LINK_CONFIRM_ROW_W    400
+#define LINK_CONFIRM_ROW_H     22
+#define LINK_CONFIRM_NAME_Y    46
+#define LINK_CONFIRM_WEIGHT_Y  70
+#define LINK_CONFIRM_SWATCH    18
+#define LINK_CONFIRM_SWATCH_GAP 8
+// The house answer row: two equal buttons side by side, the answer first and
+// the way out second. Placed inside the box's border.
+#define LINK_CONFIRM_BOX_W    440
+#define LINK_CONFIRM_BORDER     2
+#define LINK_CONFIRM_BTN_Y    110
+#define LINK_CONFIRM_BTN_GAP   12
+#define LINK_CONFIRM_BTN_W    ((LINK_CONFIRM_BOX_W - 2 * LINK_CONFIRM_BORDER - 2 * UI_CARD_ROW_X - LINK_CONFIRM_BTN_GAP) / 2)
+#define LINK_CONFIRM_BOX_H    (LINK_CONFIRM_BTN_Y + UI_POPUP_BTN_H + UI_CARD_ROW_X + 2 * LINK_CONFIRM_BORDER)
+
+// A caption of the answer row: the popup's title size, and a long one such as
+// "Trotzdem verknüpfen" wraps onto two lines instead of being cut.
+static void linkConfirmCaption(lv_obj_t* lbl) {
+  lv_obj_set_width(lbl, LINK_CONFIRM_BTN_W - 2 * UI_CARD_ROW_X);
+  lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_font(lbl, UI_FONT_TITLE, 0);
+  lv_obj_center(lbl);
+}
 
 static void showLinkConfirmPopup(int idx) {
   if (idx < 0 || idx >= link_spool_count) return;
@@ -2560,11 +2537,11 @@ static void showLinkConfirmPopup(int idx) {
   lv_obj_clear_flag(popup, LV_OBJ_FLAG_SCROLLABLE);
 
   lv_obj_t *box = lv_obj_create(popup);
-  lv_obj_set_size(box, 440, 220);
+  lv_obj_set_size(box, LINK_CONFIRM_BOX_W, LINK_CONFIRM_BOX_H);
   lv_obj_align(box, LV_ALIGN_CENTER, 0, 0);
   lv_obj_set_style_bg_color(box, lv_color_hex(UI_COL_SURFACE), 0);
   lv_obj_set_style_border_color(box, lv_color_hex(mismatch ? UI_COL_BAD_TEXT : UI_COL_GOOD), 0);
-  lv_obj_set_style_border_width(box, 2, 0);
+  lv_obj_set_style_border_width(box, LINK_CONFIRM_BORDER, 0);
   lv_obj_set_style_radius(box, 12, 0);
   lv_obj_set_style_pad_all(box, 0, 0);
   lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
@@ -2578,20 +2555,41 @@ static void showLinkConfirmPopup(int idx) {
   lv_obj_set_style_text_align(lbl_q, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(lbl_q, LV_ALIGN_TOP_MID, 0, 16);
 
-  // Spulen-Info
-  char info[80];
+  // The spool: its colour and name as one centred group, its weight below.
+  lv_obj_t *row = lv_obj_create(box);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, LINK_CONFIRM_ROW_W, LINK_CONFIRM_ROW_H);
+  lv_obj_align(row, LV_ALIGN_TOP_MID, 0, LINK_CONFIRM_NAME_Y);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(row, LINK_CONFIRM_SWATCH_GAP, 0);
+  lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+  if (s.color_hex[0]) {
+    lv_obj_t *sw = lv_obj_create(row);
+    lv_obj_set_size(sw, LINK_CONFIRM_SWATCH, LINK_CONFIRM_SWATCH);
+    lv_obj_set_style_radius(sw, 4, 0);
+    lv_obj_set_style_border_width(sw, 1, 0);
+    lv_obj_set_style_border_color(sw, lv_color_hex(UI_COL_POPUP_BORDER), 0);
+    lv_obj_set_style_pad_all(sw, 0, 0);
+    lv_obj_clear_flag(sw, LV_OBJ_FLAG_SCROLLABLE);
+    swatchPaintHex(sw, s.color_hex);
+  }
   char joined[64];
   joinMaterialName(s.material, s.name, joined, sizeof(joined));
-  snprintf(info, sizeof(info), "#%d  %s\n%.0f g / %.0f g",
-    s.id, joined, s.remaining, s.total);
+  char name_line[80];
+  snprintf(name_line, sizeof(name_line), "#%d  %s", s.id, joined);
+  lv_obj_t *lbl_name = labelOneLine(row, name_line, &lv_font_montserrat_ext_16,
+                                    LINK_CONFIRM_ROW_W - LINK_CONFIRM_SWATCH - LINK_CONFIRM_SWATCH_GAP);
+  lv_obj_set_style_text_color(lbl_name, lv_color_hex(UI_COL_INK_2), 0);
+
+  char weight_line[32];
+  snprintf(weight_line, sizeof(weight_line), "%.0f g / %.0f g", s.remaining, s.total);
   lv_obj_t *lbl_info = lv_label_create(box);
-  lv_label_set_text(lbl_info, info);
+  lv_label_set_text(lbl_info, weight_line);
   lv_obj_set_style_text_color(lbl_info, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(lbl_info, &lv_font_montserrat_ext_16, 0);
-  lv_obj_set_style_text_align(lbl_info, LV_TEXT_ALIGN_CENTER, 0);
-  lv_label_set_long_mode(lbl_info, LV_LABEL_LONG_WRAP);
-  lv_obj_set_width(lbl_info, 400);
-  lv_obj_align(lbl_info, LV_ALIGN_TOP_MID, 0, 48);
+  lv_obj_align(lbl_info, LV_ALIGN_TOP_MID, 0, LINK_CONFIRM_WEIGHT_Y);
 
   // The tag and the spool side by side, and the buttons below them move down
   // by as much. Built only when there is something to show.
@@ -2599,18 +2597,13 @@ static void showLinkConfirmPopup(int idx) {
   if (mismatch) {
     extra = tagSpoolCompareRows(box, LINK_CONFIRM_ROWS_Y, verdict, s.material,
                                 s.color_hex, s.vendor) + LINK_CONFIRM_ROWS_GAP;
-    lv_obj_set_height(box, 220 + extra);
+    lv_obj_set_height(box, LINK_CONFIRM_BOX_H + extra);
   }
 
-  // Link button - y=110, h=46
   lv_obj_t *btn_yes = lv_btn_create(box);
-  lv_obj_set_size(btn_yes, 420, 46);
-  lv_obj_set_pos(btn_yes, 10, 110 + extra);
-  lv_obj_set_style_bg_color(btn_yes, lv_color_hex(mismatch ? UI_COL_BAD_BG : UI_COL_GO_BG), 0);
-  lv_obj_set_style_bg_color(btn_yes, lv_color_hex(mismatch ? UI_COL_BAD_BG_PRESSED : UI_COL_GO_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_radius(btn_yes, 8, 0);
-  lv_obj_set_style_shadow_width(btn_yes, 0, 0);
-  lv_obj_set_style_border_width(btn_yes, 0, 0);
+  lv_obj_set_size(btn_yes, LINK_CONFIRM_BTN_W, UI_POPUP_BTN_H);
+  lv_obj_set_pos(btn_yes, UI_CARD_ROW_X, LINK_CONFIRM_BTN_Y + extra);
+  lv_obj_set_style_radius(btn_yes, UI_RADIUS_BTN, 0);
   lv_obj_set_user_data(btn_yes, (void*)(intptr_t)idx);
   lv_obj_add_event_cb(btn_yes, [](lv_event_t *e) {
     int cidx = (intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
@@ -2646,27 +2639,20 @@ static void showLinkConfirmPopup(int idx) {
   lv_label_set_text(lbl_yes, copy_flow_via_list ? T(STR_BTN_CONFIRMED)
                           : mismatch           ? T(STR_BTN_LINK_ANYWAY)
                                                : T(STR_LINK_OK));
-  lv_obj_set_style_text_color(lbl_yes, lv_color_hex(mismatch ? UI_COL_BAD_TEXT : UI_COL_OK_TEXT_2), 0);
-  lv_obj_set_style_text_font(lbl_yes, &lv_font_montserrat_ext_18, 0);
-  lv_obj_center(lbl_yes);
+  linkConfirmCaption(lbl_yes);
+  uiBtnRole(btn_yes, mismatch ? BTN_DANGER : BTN_CONFIRM);
 
-  // Cancel button - y=164 (gap=8 after btn_yes ends at 156)
   lv_obj_t *btn_no = lv_btn_create(box);
-  lv_obj_set_size(btn_no, 420, 40);
-  lv_obj_set_pos(btn_no, 10, 164 + extra);
-  lv_obj_set_style_bg_color(btn_no, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_no, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_radius(btn_no, 8, 0);
-  lv_obj_set_style_shadow_width(btn_no, 0, 0);
-  lv_obj_set_style_border_width(btn_no, 0, 0);
+  lv_obj_set_size(btn_no, LINK_CONFIRM_BTN_W, UI_POPUP_BTN_H);
+  lv_obj_set_pos(btn_no, UI_CARD_ROW_X + LINK_CONFIRM_BTN_W + LINK_CONFIRM_BTN_GAP, LINK_CONFIRM_BTN_Y + extra);
+  lv_obj_set_style_radius(btn_no, UI_RADIUS_BTN, 0);
   lv_obj_add_event_cb(btn_no, [](lv_event_t *e) {
     releaseScreen(&scr_link_confirm);
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_no = lv_label_create(btn_no);
   lv_label_set_text(lbl_no, T(STR_CANCEL));
-  lv_obj_set_style_text_color(lbl_no, lv_color_hex(UI_COL_BAD_TEXT), 0);
-  lv_obj_set_style_text_font(lbl_no, &lv_font_montserrat_ext_14, 0);
-  lv_obj_center(lbl_no);
+  linkConfirmCaption(lbl_no);
+  styleLeaveButton(btn_no);
 }
 
 // What is on the scale as the list opens, or -1 when nothing may be compared
@@ -2724,19 +2710,18 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
     display_count++;
   }
 
-  char title_buf[48];
+  char title_buf[96];
+  char head[80], count_tail[12];
+  snprintf(count_tail, sizeof(count_tail), " - %d", display_count);
   if (link_flow_is_bambu) {
     snprintf(title_buf, sizeof(title_buf), "Bambu %s - %d",
       g_tag.material[0] ? g_tag.material : "", display_count);
   } else if (material_full && material_full[0]) {
-    char v8[9], m10[11];
-    utf8Cut(vendor_name, 8, v8, sizeof(v8));
-    utf8Cut(material_full, 10, m10, sizeof(m10));
-    snprintf(title_buf, sizeof(title_buf), "%s %s - %d", v8, m10, display_count);
+    snprintf(head, sizeof(head), "%s %s", vendor_name, material_full);
+    uiFitHeaderTitle(title_buf, sizeof(title_buf), head, count_tail, &lv_font_montserrat_ext_16);
   } else if (material_prefix[0]) {
-    char v8[9];
-    utf8Cut(vendor_name, 8, v8, sizeof(v8));
-    snprintf(title_buf, sizeof(title_buf), "%s %.4s - %d", v8, material_prefix, display_count);
+    snprintf(head, sizeof(head), "%s %.4s", vendor_name, material_prefix);
+    uiFitHeaderTitle(title_buf, sizeof(title_buf), head, count_tail, &lv_font_montserrat_ext_16);
   } else {
     snprintf(title_buf, sizeof(title_buf), "%s - %d", T(STR_SPOOLS_ALL), display_count);
   }
@@ -2780,11 +2765,7 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
   lv_obj_t *btn_hdr_cancel = lv_btn_create(hdr);
   lv_obj_set_size(btn_hdr_cancel, 44, 44);
   lv_obj_align(btn_hdr_cancel, LV_ALIGN_RIGHT_MID, -4, 0);
-  lv_obj_set_style_bg_color(btn_hdr_cancel, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_hdr_cancel, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_hdr_cancel, 8, 0);
-  lv_obj_set_style_shadow_width(btn_hdr_cancel, 0, 0);
-  lv_obj_set_style_border_width(btn_hdr_cancel, 0, 0);
   lv_obj_add_event_cb(btn_hdr_cancel, [](lv_event_t *e) {
     logSD("BTN: SpoolList -> Cancel");
     // Out to the main screen like every other X of the flow. It left the copy
@@ -2800,9 +2781,9 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
   }, LV_EVENT_CLICKED, NULL);
   { lv_obj_t *l = lv_label_create(btn_hdr_cancel);
     lv_label_set_text(l, LV_SYMBOL_CLOSE);
-    lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_BAD_TEXT), 0);
     lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_18, 0);
     lv_obj_center(l); }
+  uiBtnRole(btn_hdr_cancel, BTN_CLOSE);
 
   // Separator
   lv_obj_t *div = lv_obj_create(scr_link_spools);
@@ -2879,34 +2860,23 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
       logSDf("FilteredSpoolList: LVGL pool low, list cut at %d rows", count);
       break;
     }
-    lv_obj_t *row = lv_btn_create(list);
+    lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 56);
     if (!row) { logSDf("FilteredSpoolList: no room for a row, list cut at %d", count); break; }
     // Counted once the row exists, so a cut at the very first candidate leaves
     // count == 0 and the "no spools" message below still appears.
     count++;
-    lv_obj_set_size(row, 452, 56);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_radius(row, 6, 0);
-    lv_obj_set_style_shadow_width(row, 0, 0);
     // An article number hit is framed in the house green: the same row, no
     // extra object, which the pool could not spare for every row.
-    lv_obj_set_style_border_width(row, s.article_hit ? 2 : 1, 0);
-    lv_obj_set_style_border_color(row, lv_color_hex(s.article_hit ? UI_COL_GOOD : UI_COL_LINE_SOFT), 0);
-    lv_obj_set_style_pad_all(row, 0, 0);
+    if (s.article_hit) listRowMarkHit(row);
 
     // ── Zeile 1: #ID + Material+Name ──────────────────────
-    lv_obj_t *lbl_id = lv_label_create(row);
     char id_buf[10]; snprintf(id_buf, sizeof(id_buf), "%d", s.id);
-    lv_label_set_text(lbl_id, id_buf);
-    lv_obj_set_style_text_color(lbl_id, lv_color_hex(UI_COL_ACCENT), 0);
-    lv_obj_set_style_text_font(lbl_id, &lv_font_montserrat_ext_16, 0);
+    lv_obj_t *lbl_id = listRowLabel(row, LR_TEXT_ID, id_buf);
     lv_obj_align(lbl_id, LV_ALIGN_TOP_LEFT, 6, 5);
 
     // Material + Name zusammen, abgeschnitten wenn zu lang
     // Avoid duplication when the filament name already starts with the material
     // (Spoolman often stores names like "PLA+ White" while material is "PLA+")
-    lv_obj_t *lbl_name = lv_label_create(row);
     char full_name[64];
     if (s.material[0]) {
       joinMaterialName(s.material, s.name, full_name, sizeof(full_name));
@@ -2914,38 +2884,24 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
       strncpy(full_name, s.name, sizeof(full_name)-1);
     }
     full_name[sizeof(full_name)-1] = '\0';
-    lv_label_set_text(lbl_name, full_name);
-    lv_obj_set_style_text_color(lbl_name, lv_color_hex(UI_COL_INK), 0);
-    lv_obj_set_style_text_font(lbl_name, &lv_font_montserrat_ext_16, 0);
+    lv_obj_t *lbl_name = listRowLabel(row, LR_TEXT_NAME, full_name);
     lv_obj_align(lbl_name, LV_ALIGN_TOP_LEFT, 50, 5);
-    lv_label_set_long_mode(lbl_name, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(lbl_name, 396);  // volle Breite - kein Hersteller in Zeile 1
+    labelDotLine(lbl_name, 396);  // full width: no maker on line 1
 
     // ── Zeile 2: Farbkachel + Gewicht + Hersteller rechts ─
-    // Color tile (14x14px)
-    lv_obj_t *swatch = lv_obj_create(row);
-    lv_obj_set_size(swatch, 14, 14);
+    lv_obj_t *swatch = listRowSwatch(row, s.color_hex);
     lv_obj_align(swatch, LV_ALIGN_BOTTOM_LEFT, 6, -6);
-    lv_obj_set_style_radius(swatch, 3, 0);
-    lv_obj_set_style_border_width(swatch, 1, 0);
-    lv_obj_set_style_border_color(swatch, lv_color_hex(UI_COL_RULE), 0);
-    lv_obj_set_style_pad_all(swatch, 0, 0);
-    lv_obj_clear_flag(swatch, LV_OBJ_FLAG_SCROLLABLE);
-    swatchPaintHex(swatch, s.color_hex);
 
     // Gewicht neben Kachel
-    lv_obj_t *lbl_rest = lv_label_create(row);
     char rest_buf[24];
     if (s.remaining <= 0 && s.total > 0)
       snprintf(rest_buf, sizeof(rest_buf), T(STR_NEW_SPOOL_WEIGHT_FMT), s.total);
     else
       snprintf(rest_buf, sizeof(rest_buf), "%.0f g", s.remaining);
-    lv_label_set_text(lbl_rest, rest_buf);
+    lv_obj_t *lbl_rest = listRowLabel(row, LR_TEXT_WEIGHT, rest_buf);
     // A weight that matches the scale in the house green, on the label that
     // is there anyway: the frame already says "article number".
-    if (weight_hit) weight_hits++;
-    lv_obj_set_style_text_color(lbl_rest, lv_color_hex(weight_hit ? UI_COL_GOOD : UI_COL_CAPTION), 0);
-    lv_obj_set_style_text_font(lbl_rest, &lv_font_montserrat_ext_14, 0);
+    if (weight_hit) { weight_hits++; listRowLabelHit(lbl_rest); }
     lv_obj_align(lbl_rest, LV_ALIGN_BOTTOM_LEFT, 26, -5);
 
     // Click → Sicherheits-Popup
@@ -2984,14 +2940,16 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
 //  One rule for both, so the card never suggests what the list would bury.
 // ============================================================
 
-// What showLinkEntryPopup() resets before a Bambu link, without its screen.
-static void linkBambuFlowBegin() {
+// What showLinkEntryPopup() resets before a link, without its screen.
+static void linkSuggestFlowBegin(bool is_bambu) {
   link_selected_material[0] = 0;
   link_selected_material_full[0] = 0;
   link_stage3_shown = false;
-  link_flow_is_bambu = true;
+  link_flow_is_bambu = is_bambu;
   link_id_input[0] = '\0';
   copy_flow_via_list = false;
+  // An NTAG's link holds its UID, as the entry popup does.
+  if (!is_bambu) snprintf(s_link_uid_hold, sizeof(s_link_uid_hold), "%s", link_tag_uid);
 }
 
 static void candidateFromRow(LinkCandidate& c, const UnlinkedSpool& s, bool weight_hit) {
@@ -3005,7 +2963,7 @@ static void candidateFromRow(LinkCandidate& c, const UnlinkedSpool& s, bool weig
 }
 
 int linkSuggestCandidates(LinkCandidate* out, int max) {
-  linkBambuFlowBegin();
+  linkSuggestFlowBegin(true);
   if (fetchAllSpoolsForLink(true, g_tag.material, false, true) != LINK_FETCH_DONE) {
     linkSpoolsFree();
     return -1;
@@ -3030,11 +2988,50 @@ int linkSuggestCandidates(LinkCandidate* out, int max) {
   return total;
 }
 
-void linkSuggestOpenList(int pick_spool_id) {
-  linkBambuFlowBegin();
+// The own tag's record against the row of the spool it names. The material
+// and colour rules of the Bambu comparison; the maker by the record's brand,
+// "Generic" being buildAce()'s word for none, and an ACE brand cut at 16.
+// A record with neither a colour nor a maker leaves only the material and a
+// number, and the number may be another server's spool: no suggestion.
+static bool ownTagDiffers(const TagOwnSpool& t, const UnlinkedSpool& s) {
+  const bool brand = t.brand[0] && strcasecmp(t.brand, "Generic") != 0;
+  if (!t.color_hex[0] && !brand) return true;
+  const TagSpoolVerdict v = tagSpoolCompare(t.material, t.color_hex, s.material, s.name,
+                                            s.vendor, s.color_hex, false);
+  if (v.material || v.color) return true;
+  if (!brand || !s.vendor[0]) return false;
+  return strncasecmp(s.vendor, t.brand, strlen(t.brand)) != 0;
+}
+
+int linkSuggestOwnSpool(const TagOwnSpool& tag, LinkCandidate* out) {
+  linkSuggestFlowBegin(false);
+  if (fetchAllSpoolsForLink(false, "", false, true) != LINK_FETCH_DONE) {
+    linkSpoolsFree();
+    return -1;
+  }
+  const char* why = "not in the list (gone, archived or bound)";
+  int found = 0;
+  for (int i = 0; i < link_spool_count; i++) {
+    const UnlinkedSpool& s = link_spools[i];
+    if (s.id != tag.spool_id) continue;
+    // Unbound, also where the field takes a list: the card says "this spool
+    // without a tag", and a spool that has one is not that.
+    if (!linkRowMatches(s, "", "", "") || linkSpoolBound(s)) break;
+    if (ownTagDiffers(tag, s)) { why = "another filament than the tag's"; break; }
+    candidateFromRow(*out, s, linkWeightHit(s, linkListGross()));
+    found = 1;
+    break;
+  }
+  logSDf("link suggest: the tag names spool %d, %s", tag.spool_id, found ? "offered" : why);
+  linkSpoolsFree();
+  return found;
+}
+
+void linkSuggestOpenList(int pick_spool_id, bool is_bambu) {
+  linkSuggestFlowBegin(is_bambu);
   // The list opens from linkFetchFinish(), now or once the worker has it.
   s_lf_pick_id = pick_spool_id;
-  linkFetchRun(true, g_tag.material, false, LF_NEXT_DIRECT_LIST);
+  linkFetchRun(is_bambu, is_bambu ? g_tag.material : "", false, LF_NEXT_DIRECT_LIST);
 }
 
 // ============================================================
@@ -3050,9 +3047,9 @@ void showMaterialList(const char* vendor_name) {
 
   scr_link_mat = buildLinkOverlay();
 
-  char title_buf[48], v16[17];
-  utf8Cut(vendor_name, 16, v16, sizeof(v16));
-  snprintf(title_buf, sizeof(title_buf), "%s | %s", T(STR_MAT_TITLE), v16);
+  char title_buf[96], head[80];
+  snprintf(head, sizeof(head), "%s | %s", T(STR_MAT_TITLE), vendor_name);
+  uiFitHeaderTitle(title_buf, sizeof(title_buf), head, "", &lv_font_montserrat_ext_16);
 
   // Header with Back + Cancel
   lv_obj_t *hdr_mat = lv_obj_create(scr_link_mat);
@@ -3084,11 +3081,7 @@ void showMaterialList(const char* vendor_name) {
   lv_obj_t *btn_mat_cancel = lv_btn_create(hdr_mat);
   lv_obj_set_size(btn_mat_cancel, 44, 44);
   lv_obj_align(btn_mat_cancel, LV_ALIGN_RIGHT_MID, -4, 0);
-  lv_obj_set_style_bg_color(btn_mat_cancel, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_mat_cancel, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_mat_cancel, 8, 0);
-  lv_obj_set_style_shadow_width(btn_mat_cancel, 0, 0);
-  lv_obj_set_style_border_width(btn_mat_cancel, 0, 0);
   lv_obj_add_event_cb(btn_mat_cancel, [](lv_event_t *e) {
     logSD("BTN: MatList -> Cancel");
     copy_flow_via_list = false;
@@ -3099,8 +3092,8 @@ void showMaterialList(const char* vendor_name) {
     releaseScreen(&scr_copy_entry);
   }, LV_EVENT_CLICKED, NULL);
   { lv_obj_t *l = lv_label_create(btn_mat_cancel); lv_label_set_text(l, LV_SYMBOL_CLOSE);
-    lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_BAD_TEXT), 0);
     lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_18, 0); lv_obj_center(l); }
+  uiBtnRole(btn_mat_cancel, BTN_CLOSE);
   lv_obj_t *div = lv_obj_create(scr_link_mat);
   lv_obj_set_size(div, 480, 1); lv_obj_set_pos(div, 0, 52);
   lv_obj_set_style_bg_color(div, lv_color_hex(UI_COL_LINE), 0);
@@ -3156,28 +3149,14 @@ void showMaterialList(const char* vendor_name) {
       logSDf("MaterialList: LVGL pool low, list cut at %d rows", m);
       break;
     }
-    lv_obj_t *row = lv_btn_create(list);
+    lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 50);
     if (!row) { logSDf("MaterialList: no room for a row, list cut at %d", m); break; }
-    lv_obj_set_size(row, 452, 50);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_radius(row, 6, 0);
-    lv_obj_set_style_shadow_width(row, 0, 0);
-    lv_obj_set_style_border_width(row, 1, 0);
-    lv_obj_set_style_border_color(row, lv_color_hex(UI_COL_LINE_SOFT), 0);
-    lv_obj_set_style_pad_all(row, 0, 0);
 
-    lv_obj_t *lbl_mat = lv_label_create(row);
-    lv_label_set_text(lbl_mat, seen_mats[m]);
-    lv_obj_set_style_text_color(lbl_mat, lv_color_hex(UI_COL_WARN), 0);
-    lv_obj_set_style_text_font(lbl_mat, &lv_font_montserrat_ext_18, 0);
+    lv_obj_t *lbl_mat = listRowLabel(row, LR_TEXT_MATERIAL, seen_mats[m]);
     lv_obj_align(lbl_mat, LV_ALIGN_LEFT_MID, 16, 0);
 
-    lv_obj_t *lbl_cnt = lv_label_create(row);
     char cnt_buf[12]; snprintf(cnt_buf, sizeof(cnt_buf), "%d x", mat_counts[m]);
-    lv_label_set_text(lbl_cnt, cnt_buf);
-    lv_obj_set_style_text_color(lbl_cnt, lv_color_hex(UI_COL_CAPTION), 0);
-    lv_obj_set_style_text_font(lbl_cnt, &lv_font_montserrat_ext_16, 0);
+    lv_obj_t *lbl_cnt = listRowLabel(row, LR_TEXT_COUNT, cnt_buf);
     lv_obj_align(lbl_cnt, LV_ALIGN_RIGHT_MID, -16, 0);
 
     lv_obj_add_event_cb(row, [](lv_event_t *e) {
@@ -3253,9 +3232,9 @@ void showMaterialSubList(const char* vendor_name, const char* material_prefix) {
   releaseScreen(&scr_link_mat_sub);
   scr_link_mat_sub = buildLinkOverlay();
 
-  char title_buf[48], v16[17];
-  utf8Cut(vendor_name, 16, v16, sizeof(v16));
-  snprintf(title_buf, sizeof(title_buf), "%s | %.4s", v16, material_prefix);
+  char title_buf[96], mat_tail[12];
+  snprintf(mat_tail, sizeof(mat_tail), " | %.4s", material_prefix);
+  uiFitHeaderTitle(title_buf, sizeof(title_buf), vendor_name, mat_tail, &lv_font_montserrat_ext_16);
 
   // Header with Back + Cancel
   lv_obj_t *hdr_ms = lv_obj_create(scr_link_mat_sub);
@@ -3289,11 +3268,7 @@ void showMaterialSubList(const char* vendor_name, const char* material_prefix) {
   lv_obj_t *btn_ms_cancel = lv_btn_create(hdr_ms);
   lv_obj_set_size(btn_ms_cancel, 44, 44);
   lv_obj_align(btn_ms_cancel, LV_ALIGN_RIGHT_MID, -4, 0);
-  lv_obj_set_style_bg_color(btn_ms_cancel, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_ms_cancel, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_ms_cancel, 8, 0);
-  lv_obj_set_style_shadow_width(btn_ms_cancel, 0, 0);
-  lv_obj_set_style_border_width(btn_ms_cancel, 0, 0);
   lv_obj_add_event_cb(btn_ms_cancel, [](lv_event_t *e) {
     logSD("BTN: MatSubList -> Cancel");
     copy_flow_via_list = false;
@@ -3304,8 +3279,8 @@ void showMaterialSubList(const char* vendor_name, const char* material_prefix) {
     releaseScreen(&scr_copy_entry);
   }, LV_EVENT_CLICKED, NULL);
   { lv_obj_t *l = lv_label_create(btn_ms_cancel); lv_label_set_text(l, LV_SYMBOL_CLOSE);
-    lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_BAD_TEXT), 0);
     lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_18, 0); lv_obj_center(l); }
+  uiBtnRole(btn_ms_cancel, BTN_CLOSE);
 
   lv_obj_t *div = lv_obj_create(scr_link_mat_sub);
   lv_obj_set_size(div, 480, 1); lv_obj_set_pos(div, 0, 52);
@@ -3335,30 +3310,15 @@ void showMaterialSubList(const char* vendor_name, const char* material_prefix) {
       logSDf("MaterialSubList: LVGL pool low, list cut at %d rows", m);
       break;
     }
-    lv_obj_t *row = lv_btn_create(list);
+    lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 50);
     if (!row) { logSDf("MaterialSubList: no room for a row, list cut at %d", m); break; }
-    lv_obj_set_size(row, 452, 50);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_radius(row, 6, 0);
-    lv_obj_set_style_shadow_width(row, 0, 0);
-    lv_obj_set_style_border_width(row, 1, 0);
-    lv_obj_set_style_border_color(row, lv_color_hex(UI_COL_LINE_SOFT), 0);
-    lv_obj_set_style_pad_all(row, 0, 0);
 
-    lv_obj_t *lbl_full = lv_label_create(row);
-    lv_label_set_text(lbl_full, seen_full[m]);
-    lv_obj_set_style_text_color(lbl_full, lv_color_hex(UI_COL_WARN), 0);
-    lv_obj_set_style_text_font(lbl_full, &lv_font_montserrat_ext_18, 0);
+    lv_obj_t *lbl_full = listRowLabel(row, LR_TEXT_MATERIAL, seen_full[m]);
     lv_obj_align(lbl_full, LV_ALIGN_LEFT_MID, 16, 0);
-    lv_label_set_long_mode(lbl_full, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(lbl_full, 340);
+    labelDotLine(lbl_full, 340);
 
-    lv_obj_t *lbl_cnt = lv_label_create(row);
     char cnt_buf[12]; snprintf(cnt_buf, sizeof(cnt_buf), "%d x", full_counts[m]);
-    lv_label_set_text(lbl_cnt, cnt_buf);
-    lv_obj_set_style_text_color(lbl_cnt, lv_color_hex(UI_COL_CAPTION), 0);
-    lv_obj_set_style_text_font(lbl_cnt, &lv_font_montserrat_ext_16, 0);
+    lv_obj_t *lbl_cnt = listRowLabel(row, LR_TEXT_COUNT, cnt_buf);
     lv_obj_align(lbl_cnt, LV_ALIGN_RIGHT_MID, -16, 0);
 
     lv_obj_add_event_cb(row, [](lv_event_t *e) {
@@ -3434,11 +3394,7 @@ void showVendorList() {
   lv_obj_t *btn_vnd_x = lv_btn_create(hdr_vnd);
   lv_obj_set_size(btn_vnd_x, 44, 44);
   lv_obj_align(btn_vnd_x, LV_ALIGN_RIGHT_MID, -4, 0);
-  lv_obj_set_style_bg_color(btn_vnd_x, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_vnd_x, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_vnd_x, 8, 0);
-  lv_obj_set_style_shadow_width(btn_vnd_x, 0, 0);
-  lv_obj_set_style_border_width(btn_vnd_x, 0, 0);
   lv_obj_add_event_cb(btn_vnd_x, [](lv_event_t *e) {
     logSD("BTN: VendorList -> Cancel");
     copy_flow_via_list = false;
@@ -3447,8 +3403,8 @@ void showVendorList() {
     releaseScreen(&scr_copy_entry);
   }, LV_EVENT_CLICKED, NULL);
   { lv_obj_t *l = lv_label_create(btn_vnd_x); lv_label_set_text(l, LV_SYMBOL_CLOSE);
-    lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_BAD_TEXT), 0);
     lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_18, 0); lv_obj_center(l); }
+  uiBtnRole(btn_vnd_x, BTN_CLOSE);
   lv_obj_t *div = lv_obj_create(scr_link_vendor);
   lv_obj_set_size(div, 480, 1); lv_obj_set_pos(div, 0, 52);
   lv_obj_set_style_bg_color(div, lv_color_hex(UI_COL_LINE), 0);
@@ -3502,30 +3458,15 @@ void showVendorList() {
       logSDf("VendorList: LVGL pool low, list cut at %d rows", v);
       break;
     }
-    lv_obj_t *row = lv_btn_create(list);
+    lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 50);
     if (!row) { logSDf("VendorList: no room for a row, list cut at %d", v); break; }
-    lv_obj_set_size(row, 452, 50);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_radius(row, 6, 0);
-    lv_obj_set_style_shadow_width(row, 0, 0);
-    lv_obj_set_style_border_width(row, 1, 0);
-    lv_obj_set_style_border_color(row, lv_color_hex(UI_COL_LINE_SOFT), 0);
-    lv_obj_set_style_pad_all(row, 0, 0);
 
-    lv_obj_t *lbl_vnd = lv_label_create(row);
-    lv_label_set_text(lbl_vnd, seen_vendors[v]);
-    lv_obj_set_style_text_color(lbl_vnd, lv_color_hex(UI_COL_INK), 0);
-    lv_obj_set_style_text_font(lbl_vnd, &lv_font_montserrat_ext_18, 0);
+    lv_obj_t *lbl_vnd = listRowLabel(row, LR_TEXT_MAKER, seen_vendors[v]);
     lv_obj_align(lbl_vnd, LV_ALIGN_LEFT_MID, 16, 0);
-    lv_label_set_long_mode(lbl_vnd, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(lbl_vnd, 320);
+    labelDotLine(lbl_vnd, 320);
 
-    lv_obj_t *lbl_cnt = lv_label_create(row);
     char cnt_buf[12]; snprintf(cnt_buf, sizeof(cnt_buf), "%d x", vendor_counts[v]);
-    lv_label_set_text(lbl_cnt, cnt_buf);
-    lv_obj_set_style_text_color(lbl_cnt, lv_color_hex(UI_COL_CAPTION), 0);
-    lv_obj_set_style_text_font(lbl_cnt, &lv_font_montserrat_ext_16, 0);
+    lv_obj_t *lbl_cnt = listRowLabel(row, LR_TEXT_COUNT, cnt_buf);
     lv_obj_align(lbl_cnt, LV_ALIGN_RIGHT_MID, -16, 0);
 
     lv_obj_add_event_cb(row, [](lv_event_t *e) {
@@ -3565,21 +3506,18 @@ void flowCloseButton(lv_obj_t* parent, lv_event_cb_t cb) {
   lv_obj_t *btn = lv_btn_create(parent);
   lv_obj_set_size(btn, 44, 44);
   lv_obj_set_pos(btn, 480 - 4 - 44, 4);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(btn, 0, 0);
-  lv_obj_set_style_border_width(btn, 0, 0);
   lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
   lv_obj_t *l = lv_label_create(btn);
   lv_label_set_text(l, LV_SYMBOL_CLOSE);
-  lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_BAD_TEXT), 0);
   lv_obj_set_style_text_font(l, UI_FONT_TITLE, 0);
   lv_obj_center(l);
+  uiBtnRole(btn, BTN_CLOSE);
 }
 
 void showLinkEntryPopup(bool is_bambu) {
   logSDf("SHOW: LinkEntryPopup bambu=%d", (int)is_bambu);
+  snprintf(s_link_uid_hold, sizeof(s_link_uid_hold), "%s", is_bambu ? "" : link_tag_uid);
   link_selected_material[0] = 0;  // reset material selection for each new flow
   link_selected_material_full[0] = 0;
   link_stage3_shown = false;
@@ -3657,7 +3595,7 @@ void showLinkEntryPopup(bool is_bambu) {
 void closeLinkList() {
   releaseScreen(&scr_link_list);
   releaseScreen(&scr_link_entry);
-  releaseScreen(&scr_link_id);
+  idPadRelease();
   releaseScreen(&scr_link_vendor);
   releaseScreen(&scr_link_mat);
   releaseScreen(&scr_link_mat_sub);
@@ -3690,7 +3628,7 @@ void hideSpoolFlowOverlays() {
   // stayed drawn on top of whatever was built next, with rows pointing into
   // the freed list.
   lv_obj_t *const link_scr[] = {
-    scr_link_entry, scr_link_id, scr_link_warn_a, scr_link_warn_b,
+    scr_link_entry, scr_link_warn_a, scr_link_warn_b,
     scr_link_vendor, scr_link_mat, scr_link_mat_sub, scr_link_spools,
     scr_link_list, scr_link_confirm, scr_tag_move,
     scr_copy_entry, scr_copy_list, scr_copy_confirm, tagCreatePopupScreen(), dbPickScreen(),
@@ -3701,6 +3639,9 @@ void hideSpoolFlowOverlays() {
       lv_obj_add_flag(link_scr[i], LV_OBJ_FLAG_HIDDEN);
       link_overlays_close_pending = true;
     }
+  // The ID pad is the shared keypad (num_pad.h), hidden by navigation; its
+  // flags still have to be cleared with the rest of the flow.
+  if (id_input_open) link_overlays_close_pending = true;
 
   linkSpoolsFree();
 }
@@ -3856,6 +3797,10 @@ void handleSpoolFlowDeferredActions() {
   copyFlowDeferredActions();
   // A new spool from the tag: its lookup and its creation.
   tagCreatePopupTick();
+  // The Options of either card: the page that comes next, and the pads.
+  spoolOptionsTick();
+  // The empty spool taken off by hand: the mark on Tare follows it.
+  tareOffsetTick();
   // A new spool from the filament database: its lists as they come in.
   dbPickTick();
   // ---- a tag another spool holds ------------------------------------------
@@ -3892,8 +3837,22 @@ void handleSpoolFlowDeferredActions() {
     // "Always" skips the question, not the answer: the write is parked the same
     // way and its result still appears, because a tag that silently failed to
     // take the record would be the worst of both.
-    if (g_tagwrite_mode == TAGWRITE_ALWAYS) startTagWriteNoAsk(id);
-    else                                    showTagWriteAskPopup(id);
+    // A CFS write is always asked: it changes the tag's keys for good.
+    if (tagwrite_after_link_fmt == TAG_FMT_CREALITY && tagwrite_after_link_check) {
+      tagwrite_after_link_check = false;
+      bool own = false, differs = false, serial_only = false;
+      if (tagCrealityCheck(id, g_tag.uid_str, &own, &differs, &serial_only) && differs)
+        showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, own ? 1 : (serial_only ? 3 : 2));
+    }
+    else if (tagwrite_after_link_fmt == TAG_FMT_CREALITY)  showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY);
+    else if (g_tagwrite_mode != TAGWRITE_ALWAYS)      showTagWriteAskPopup(id);
+    // "Always" is about the scale's own records: a maker's is asked about,
+    // its question says the old content is lost.
+    else if (tagOnReaderHoldsForeign()) {
+      logSD("Tag: holds a record the scale did not write, asked despite \"always\"");
+      showTagWriteAskPopup(id);
+    }
+    else                                              startTagWriteNoAsk(id);
   }
   // Behind the tag write on purpose, and behind whatever it started. The
   // record goes onto the tag that is still lying on the reader, so asking for
@@ -3923,12 +3882,10 @@ void handleSpoolFlowDeferredActions() {
   }
   if (show_id_input_pending) {
     show_id_input_pending = false;
+    idPadRelease();
     id_input_open = false;
     link_id_lookup_pending = 0;
     copy_id_lookup_pending = 0;
-    releaseScreen(&scr_link_id);
-    lbl_link_id_display = nullptr;
-    lbl_link_id_status  = nullptr;
     // Clean up entry popups if they were hidden by X button
     if (scr_copy_entry && (lv_obj_has_flag(scr_copy_entry, LV_OBJ_FLAG_HIDDEN))) {
       lv_obj_del(scr_copy_entry); scr_copy_entry = nullptr;
@@ -3942,12 +3899,10 @@ void handleSpoolFlowDeferredActions() {
     link_id_lookup_pending = 0;
     copy_id_lookup_pending = 0;
     link_id_input[0] = '\0';
-    lbl_link_id_display = nullptr;
-    lbl_link_id_status  = nullptr;
     // The old numpad goes first. From the loop this may be synchronous, and
     // it should be: the new one is built a few lines down, and two numpads
     // in the pool at once is room the spool list would have used.
-    if (scr_link_id) { lv_obj_del(scr_link_id); scr_link_id = nullptr; }
+    idPadRelease();
     // Free the link_spools buffer grown during the failed lookup so the next
     // lookup starts with a clean slate and no out-of-bounds risk.
     linkSpoolsFree();
@@ -3985,10 +3940,8 @@ void handleSpoolFlowDeferredActions() {
     int pid = link_id_lookup_pending;
     bool pbambu = link_id_lookup_is_bambu;
     link_id_lookup_pending = 0;
-    // Close numpad before HTTP call
-    releaseScreen(&scr_link_id);
-    lbl_link_id_display = nullptr; lbl_link_id_status = nullptr;
-    id_input_open = false;
+    // The pad stays open during the lookup: a refusal is written into its
+    // answer line, and only a spool that was found closes it.
     linkIdLookupAndPatch(pid, pbambu);
   }
   if (copy_id_lookup_pending > 0) {
@@ -3999,9 +3952,8 @@ void handleSpoolFlowDeferredActions() {
     DeserializationError derr2 = DeserializationError::Ok;
     int hcode = serverReachNote(backendGetSpoolJson(cfg_spoolman_base, cid, cdoc, 5000, &derr2), true);
     if (hcode != 200) {
-      if (lbl_link_id_status)
-        lv_label_set_text(lbl_link_id_status, T(serverReachIsNetworkFailure(hcode)
-                                                ? STR_NO_CONNECTION : STR_LINK_ID_NOT_FOUND));
+      idPadSay(T(serverReachIsNetworkFailure(hcode) ? STR_NO_CONNECTION : STR_LINK_ID_NOT_FOUND),
+               true);
     } else {
       if (!derr2) {
         int cfid   = cdoc["filament"]["id"] | 0;
@@ -4015,9 +3967,8 @@ void handleSpoolFlowDeferredActions() {
         char cjoined[64];
         joinMaterialName(cfmat, cfname, cjoined, sizeof(cjoined));
         snprintf(ctmpl, sizeof(ctmpl), "%s (%s)", cjoined, cfvnd);
-        lbl_link_id_display = nullptr;
-        lbl_link_id_status  = nullptr;
-        releaseScreen(&scr_link_id);
+        idPadRelease();
+        id_input_open = false;   // the pad is gone; NFC lookups may run again
         CopyLook look = {};
         snprintf(look.material, sizeof(look.material), "%s", cfmat);
         snprintf(look.name,     sizeof(look.name),     "%s", cfname);
@@ -4027,7 +3978,7 @@ void handleSpoolFlowDeferredActions() {
         if (ccol[0]) snprintf(look.color_hex, sizeof(look.color_hex), "#%s", ccol);
         showCopyConfirmPopup(cid, cfid, ctmpl, crem, cini, cspw, &look);
       } else {
-        if (lbl_link_id_status) lv_label_set_text(lbl_link_id_status, T(STR_LINK_JSON_ERR));
+        idPadSay(T(STR_LINK_JSON_ERR), true);
       }
     }
   }

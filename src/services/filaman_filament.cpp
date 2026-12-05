@@ -1,4 +1,5 @@
 #include "filaman_filament.h"
+#include "text_util.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -9,14 +10,19 @@
 #include <strings.h>
 
 #include "../hardware/sd_logger.h"
+#include "filament_field_rules.h"
 #include "filaman_api.h"
 #include "filaman_filament_db.h"
+#include "json_util.h"
+#include "tag_create_record.h"
 #include "tag_db_match.h"
 
 #define FM_FIL_TIMEOUT_MS   8000
+#define FM_FIL_DRYING_TEXT_MAX  24
 // prepare-filament fetches a new maker's two logos from the FilamentDB, 15 s
 // each at the most; usually it answers within a second.
 #define FM_PREPARE_TIMEOUT_MS  20000
+
 // FilaMan's page ceiling. Bambu's PLA alone came to 234 filaments on a test
 // instance, so a lookup reads more than one page.
 #define FM_FIL_PAGE_SIZE     200
@@ -51,10 +57,12 @@ struct FilamentHit {
   int  id;                // 0: none yet
   char name[64];
   int  spool_weight_g;    // the filament's default empty spool, 0 when none
+  int  net_weight_g;      // its full weight, 0 when none
 };
 struct FilamentSearch {
   const TagCreateInput* in;
   char material_type[24]; // FilamentDB entry: the type FilaMan files it under
+  char material_key[24];  // and its key, the type of an import before FilaMan 1.6
   FilamentHit by_article; // lowest id carrying the article number
   FilamentHit by_look;    // lowest id with the colour and the product line
 };
@@ -94,7 +102,7 @@ static int findManufacturer(const char* base_url, const char* api_key, const cha
     const int n = readPage(base_url, api_key, path, doc, filter);
     if (n < 0) return n;
     for (JsonObjectConst m : doc["items"].as<JsonArrayConst>()) {
-      if (strcasecmp(m["name"] | "", vendor) != 0) continue;
+      if (!tagCreateVendorIs(m["name"] | "", vendor)) continue;
       plan->vendor_spool_weight_g = (int)lroundf(m["empty_spool_weight_g"] | 0.0f);
       return m["id"] | 0;
     }
@@ -172,6 +180,7 @@ static void keepLowest(JsonObjectConst fil, int id, const char* name, FilamentHi
   if (best->id != 0 && id >= best->id) return;
   best->id = id;
   best->spool_weight_g = (int)lroundf(fil["default_spool_weight_g"] | 0.0f);
+  best->net_weight_g   = (int)lroundf(fil["raw_material_weight_g"] | 0.0f);
   snprintf(best->name, sizeof(best->name), "%s", name);
 }
 
@@ -212,8 +221,11 @@ static void judgeDbFilament(JsonObjectConst fil, FilamentSearch* s) {
     keepLowest(fil, id, designation, &s->by_article);
     return;
   }
-  if (strcasecmp(designation, s->in->db_name) == 0 &&
-      strcasecmp(fil["material_type"] | "", s->material_type) == 0)
+  if (strcasecmp(designation, s->in->db_name) != 0) return;
+  // Filed under either, so a filament of an older import is not made again.
+  const char* type = fil["material_type"] | "";
+  if (strcasecmp(type, s->material_type) == 0 ||
+      (s->material_key[0] && strcasecmp(type, s->material_key) == 0))
     keepLowest(fil, id, designation, &s->by_look);
 }
 
@@ -226,6 +238,7 @@ static void filamentFilter(JsonDocument& filter) {
   f["manufacturer_color_name"] = true;
   f["shop_url"]                = true;
   f["default_spool_weight_g"]  = true;
+  f["raw_material_weight_g"]   = true;
   f["custom_fields"]["article_number"]     = true;
   f["custom_fields"]["bambu_product_code"] = true;
   f["custom_fields"]["filamentdb_id"]      = true;
@@ -256,13 +269,18 @@ static int searchFilaments(const char* base_url, const char* api_key, int vendor
   return 0;
 }
 
-// The type FilaMan files a FilamentDB entry under, the way its own import
-// does: the material's key in capitals, "PLA-PLUS" for "PLA+/Pro". The name
-// itself when the key is not known.
-static void dbMaterialType(const TagCreateInput& in, char* out, size_t out_size) {
+// The material's key in the FilamentDB, empty when not known.
+static void dbMaterialKey(const TagCreateInput& in, char* out, size_t out_size) {
   if (in.db_material_key[0]) snprintf(out, out_size, "%s", in.db_material_key);
-  else if (!filamanFdbMaterialKey(in.material, out, out_size)) snprintf(out, out_size, "%s", in.material);
-  for (char* p = out; *p; p++) if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 'a' + 'A');
+  else if (!filamanFdbMaterialKey(in.material, out, out_size)) out[0] = '\0';
+}
+
+// The type FilaMan files a FilamentDB entry under, the way its own import does.
+static void dbMaterialType(const TagCreateInput& in, char* out, size_t out_size) {
+  char key[sizeof(in.db_material_key)];
+  dbMaterialKey(in, key, sizeof(key));
+  const char* name = in.db_material_name[0] ? in.db_material_name : in.material;
+  filamentMaterialType(name, sizeof(in.material), key, out, out_size);
 }
 
 // ------------------------------------------------------------
@@ -274,6 +292,7 @@ static void planFound(const FilamentSearch& s, TagFilamentPlan* plan) {
   plan->state = TFS_FOUND;
   plan->filament_id = hit.id;
   plan->found_spool_weight_g = hit.spool_weight_g;
+  plan->found_net_weight_g   = hit.net_weight_g;
   snprintf(plan->name, sizeof(plan->name), "%s", hit.name);
 }
 
@@ -288,6 +307,7 @@ void filamanPlanTagFilament(const char* base_url, const char* api_key,
     FilamentSearch s = {};
     s.in = &in;
     dbMaterialType(in, s.material_type, sizeof(s.material_type));
+    dbMaterialKey(in, s.material_key, sizeof(s.material_key));
     if (searchFilaments(base_url, api_key, plan->vendor_id, &s) < 0) {
       plan->state = TFS_FAILED;
       plan->http_code = s_failed_code;
@@ -300,10 +320,12 @@ void filamanPlanTagFilament(const char* base_url, const char* api_key,
     plan->state = TFS_CREATE_DB;
     return;
   }
-  if (!in.names_known || (!in.color_count && !in.clear)) { plan->state = TFS_NEEDS_CATALOG; return; }
-  // The FilamentDB may know the tag's filament by its article number: the
+  if (!tagCreateNamesEnough(in) || (!in.color_count && !in.clear)) { plan->state = TFS_NEEDS_CATALOG; return; }
+  // The FilamentDB may know the tag's filament by its article number, or for
+  // a format without names by the nearest colour in the maker's table: the
   // card then fills in from it what the tag lacks (tag_db_match.h).
-  if (filamanFdbFindForTag(base_url, api_key, in, &plan->db)) {
+  if (filamanFdbFindForTag(base_url, api_key, in, &plan->db) ||
+      filamanFdbNearestForTag(base_url, api_key, in, &plan->db)) {
     plan->db_found = true;
     snprintf(plan->name, sizeof(plan->name), "%s", plan->db.name);
     plan->state = TFS_CREATE_DB;
@@ -356,6 +378,63 @@ static int ensureColors(const char* base_url, const char* api_key, ColorSet* set
   return 200;
 }
 
+// A value left out stays null on the server; FilaMan refuses the whole
+// filament for a range that runs backwards, so such a tag's range stays home.
+static void addNativeFields(const TagCreateInput& in, JsonDocument& body) {
+  if (nozzleRangeAccepted(in.temp_min, in.temp_max)) {
+    JsonObject range = body[FM_FIL_NATIVE_FIELD].to<JsonObject>();
+    if (in.temp_min > 0) range["min"] = in.temp_min;
+    if (in.temp_max > 0) range["max"] = in.temp_max;
+  } else if (in.temp_min > 0) {
+    logSDf("FilaMan: nozzle range %d-%d runs backwards, left out", in.temp_min, in.temp_max);
+  }
+  if (in.db_bed_temp > 0) {
+    JsonObject bed = body[FM_FIL_BED_FIELD].to<JsonObject>();
+    bed["min"] = in.db_bed_temp;
+    bed["max"] = in.db_bed_temp;
+  }
+  if (in.dry_temp_c > 0) body[FM_DRYING_TEMP_FIELD]  = in.dry_temp_c;
+  if (in.dry_hours > 0)  body[FM_DRYING_HOURS_FIELD] = in.dry_hours;
+}
+
+// FilaMan before 2.0 drops the native fields and answers without them: the
+// temperatures and the drying then go where its forms and this scale read them,
+// in a write of their own.
+static void writeLegacyFields(const char* base_url, const char* api_key, int filament_id,
+                             const TagCreateInput& in, JsonDocument& sent) {
+  JsonDocument body;
+  body["custom_fields"] = sent["custom_fields"];
+  if (in.temp_min > 0)    body["custom_fields"]["temp_nozzle_min"] = in.temp_min;
+  if (in.temp_max > 0)    body["custom_fields"]["temp_nozzle_max"] = in.temp_max;
+  if (in.db_bed_temp > 0) body["custom_fields"]["temp_bed"] = in.db_bed_temp;
+  if (in.dry_temp_c > 0 && in.dry_hours > 0) {
+    char drying[FM_FIL_DRYING_TEXT_MAX];
+    dryingFormat(in.dry_temp_c, in.dry_hours, drying, sizeof(drying));
+    body["custom_fields"]["drying"] = drying;
+  }
+  String payload;
+  serializeJson(body, payload);
+  const int code = filamanPatchFilament(base_url, api_key, filament_id, payload, FM_FIL_TIMEOUT_MS);
+  logSDf("FilaMan: filament %d temperatures and drying in custom_fields, HTTP %d", filament_id, code);
+}
+
+// Creates the filament; the answer says where its temperatures and drying belong.
+static int postFilament(const char* base_url, const char* api_key, const TagCreateInput& in,
+                        JsonDocument& body, int* out_id) {
+  String payload;
+  serializeJson(body, payload);
+  JsonDocument answer;
+  const char* path = "/api/v1/filaments";
+  const int code = filamanPostJson(base_url, api_key, path, payload, answer, FM_FIL_TIMEOUT_MS);
+  *out_id = code == 200 ? (answer["id"] | 0) : 0;
+  logSDf("FilaMan: POST %s -> HTTP %d, id %d", path, code, *out_id);
+  const bool has_fields = in.temp_min > 0 || in.temp_max > 0 || in.db_bed_temp > 0 ||
+                          (in.dry_temp_c > 0 && in.dry_hours > 0);
+  if (*out_id > 0 && has_fields && !jsonHasKey(answer.as<JsonObjectConst>(), FM_FIL_NATIVE_FIELD))
+    writeLegacyFields(base_url, api_key, *out_id, in, body);
+  return code;
+}
+
 static void filamentBody(const TagCreateInput& in, int vendor_id, const ColorSet& set,
                          JsonDocument& body) {
   char text[64];
@@ -378,10 +457,9 @@ static void filamentBody(const TagCreateInput& in, int vendor_id, const ColorSet
     color["color_id"] = set.id[i];
     color["position"] = i + 1;
   }
-  // The keys FilaMan's FilamentDB import uses, so its forms show them.
-  if (in.article[0])   body["custom_fields"]["article_number"]  = in.article;
-  if (in.temp_min > 0) body["custom_fields"]["temp_nozzle_min"] = in.temp_min;
-  if (in.temp_max > 0) body["custom_fields"]["temp_nozzle_max"] = in.temp_max;
+  // The key FilaMan's FilamentDB import uses, so its forms show it.
+  if (in.article[0]) body["custom_fields"]["article_number"] = in.article;
+  addNativeFields(in, body);
 }
 
 // ------------------------------------------------------------
@@ -413,9 +491,9 @@ static void prepareBody(const TagCreateInput& in, JsonDocument& body) {
   }
   body["designation"]   = in.db_name;
   body["material_name"] = in.material;
-  char key[24];
-  if (in.db_material_key[0]) body["material_key"] = in.db_material_key;
-  else if (filamanFdbMaterialKey(in.material, key, sizeof(key))) body["material_key"] = key;
+  char key[sizeof(in.db_material_key)];
+  dbMaterialKey(in, key, sizeof(key));
+  if (key[0]) body["material_key"] = key;
   const char* line = dbLine(in);
   if (line[0]) body["material_subtype"] = line;
   body["diameter_mm"] = in.diameter_mm > 0 ? in.diameter_mm : TAG_CREATE_DIAMETER_MM;
@@ -459,9 +537,7 @@ static void dbFilamentBody(const TagCreateInput& in, JsonObjectConst prepared, J
   body["custom_fields"]["filamentdb_id"] = atoi(in.db_id);
   // From a tag also its article number, as a filament from the tag alone has.
   if (in.article[0])      body["custom_fields"]["article_number"] = in.article;
-  if (in.temp_min > 0)    body["custom_fields"]["temp_nozzle_min"] = in.temp_min;
-  if (in.temp_max > 0)    body["custom_fields"]["temp_nozzle_max"] = in.temp_max;
-  if (in.db_bed_temp > 0) body["custom_fields"]["temp_bed"] = in.db_bed_temp;
+  addNativeFields(in, body);
 }
 
 static int createDbFilament(const char* base_url, const char* api_key, const TagCreateInput& in,
@@ -480,7 +556,7 @@ static int createDbFilament(const char* base_url, const char* api_key, const Tag
   if (maker_id <= 0) return -1;
   JsonDocument filament;
   dbFilamentBody(in, prepared.as<JsonObjectConst>(), filament);
-  return postForId(base_url, api_key, "/api/v1/filaments", filament, out_filament_id);
+  return postFilament(base_url, api_key, in, filament, out_filament_id);
 }
 
 int filamanCreateTagFilament(const char* base_url, const char* api_key,
@@ -511,5 +587,33 @@ int filamanCreateTagFilament(const char* base_url, const char* api_key,
 
   JsonDocument body;
   filamentBody(in, vendor_id, set, body);
-  return postForId(base_url, api_key, "/api/v1/filaments", body, out_filament_id);
+  return postFilament(base_url, api_key, in, body, out_filament_id);
+}
+
+int filamanManufacturerSpools(const char* base_url, const char* api_key,
+                              SpoolChoice* out, int max, int* n) {
+  *n = 0;
+  JsonDocument filter;
+  JsonObject f = filter["items"].to<JsonArray>().add<JsonObject>();
+  f["name"] = true;
+  f["empty_spool_weight_g"] = true;
+  for (int page = 1; page <= FM_FIL_MAX_PAGES && *n < max; page++) {
+    JsonDocument doc(&s_psram);
+    const String path = String("/api/v1/manufacturers?page_size=") + FM_FIL_PAGE_SIZE + "&page=" + page;
+    const int got = readPage(base_url, api_key, path, doc, filter);
+    if (got < 0) { logSDf("FilaMan: manufacturer spools -> HTTP %d", s_failed_code); return s_failed_code; }
+    for (JsonObjectConst m : doc["items"].as<JsonArrayConst>()) {
+      if (*n >= max) break;
+      const int weight = (int)lroundf(m["empty_spool_weight_g"] | 0.0f);
+      if (weight <= 0 || weight > UINT16_MAX) continue;
+      spoolChoiceClear(&out[*n]);
+      out[*n].weight_g = (uint16_t)weight;
+      out[*n].source   = SCS_SERVER;
+      // Cut on a whole character: a tile and the NVS recents show it.
+    utf8Cut(m["name"] | "", sizeof(out[*n].name) - 1, out[*n].name, sizeof(out[*n].name));
+      (*n)++;
+    }
+    if (got < FM_FIL_PAGE_SIZE) break;
+  }
+  return 200;
 }

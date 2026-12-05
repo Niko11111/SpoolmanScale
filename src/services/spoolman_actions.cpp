@@ -1,10 +1,12 @@
 #include "spoolman_actions.h"
 #include "services/tag_field.h"
+#include "services/filaman_api.h"
 #include "services/tag_uid.h"
 #include "services/user_options.h"
 #include "app/app_state.h"
 
 #include <Arduino.h>
+#include <ctype.h>
 #include <lvgl.h>
 #include <string.h>
 #include <time.h>
@@ -20,11 +22,15 @@
 #include "ui/date_display.h"
 #include "lang.h"
 #include "services/backend.h"
+#include "services/backend_profiles.h"
 #include "services/server_reach.h"
 #include "services/spool_cache.h"
 #include "services/time_service.h"
+#include "services/weight_write_rules.h"
 #include "ui/main_screen_helpers.h"
 #include "ui/info_popup.h"
+#include "openprinttag/opt_write.h"
+#include "services/tag_tiger.h"
 
 
 
@@ -71,16 +77,21 @@ int patchSpoolmanWeight(float remaining, bool skip_cap_check) {
   // announces it beforehand.
   if (sm_archived) {
     logSDf("Weight on archived spool %d, reactivating instead", sm_id);
-    return reactivateSpool(remaining) ? 200 : PATCH_WEIGHT_NO_TARGET;
+    if (!reactivateSpool(remaining)) return PATCH_WEIGHT_NO_TARGET;
+    optWeightWritePark(remaining < 0 ? 0 : remaining);
+    tagTigerWeightPark(remaining < 0 ? 0 : remaining);
+    return 200;
   }
 
   // BamBuddy's own inventory stores what was consumed and derives the rest
   // from the label weight, so it cannot represent a spool holding more than
   // the label says - the value would read as full again on the next scan.
-  // Ask rather than let that happen silently. Behind Spoolman the remaining
-  // weight is stored directly and there is no ceiling.
+  // Spoolman behind BamBuddy does the same: it keeps only
+  // used_weight = max(initial_weight - remaining, 0), so 1035.9 g on a
+  // 1000 g label reads back as 1000 g. Ask rather than let that happen
+  // silently, in both inventory modes.
   // The tolerance keeps rounding noise on a genuinely full spool from asking.
-  if (!skip_cap_check && backendIsBamBuddy() && bbInventoryMode() == BB_INV_LOCAL &&
+  if (!skip_cap_check && backendIsBamBuddy() &&
       sm_total > 0.0f && remaining > sm_total + BB_CAP_TOLERANCE_G) {
     bb_cap_measured_g = remaining;
     bb_cap_label_g    = sm_total;
@@ -110,6 +121,11 @@ int patchSpoolmanWeight(float remaining, bool skip_cap_check) {
     // is read from the server again before anything is written to it.
     spoolCacheSetRemaining(sm_id, remaining);
     showSpoolRemaining();
+    // The same weight onto an OpenPrintTag, when its switch is on: parked,
+    // the loop writes it (opt_write.h).
+    optWeightWritePark(remaining);
+    // And onto a TigerTag, when its mode allows it for this tag (tag_tiger.h).
+    tagTigerWeightPark(remaining);
     struct tm* t = nullptr;
     if (last_used_mode == 1 && lbl_last_used) {
       time_t now = time(nullptr);
@@ -129,6 +145,7 @@ int patchSpoolmanWeight(float remaining, bool skip_cap_check) {
     Serial.printf("OK: %.1fg saved\n", remaining);
   } else {
     Serial.printf("PATCH error: %d\n", code);
+    weight_write_problem_pending = weightWriteProblemOf(code, backendMode() == BACKEND_SPOOLMAN);
   }
   return code;
 }
@@ -286,6 +303,7 @@ bool syncHwUidField(int spool_id, const char* scanned) {
   // that cannot. This runs on every lookup that found a spool, so a spool
   // whose uids are already on file has to cost nothing at all.
   if (!g_hw_uid_write || spool_id <= 0)  return false;
+  if (backendProfileFixedTags())         return false;   // no Happy Hare reads there
   if (backendMode() != BACKEND_SPOOLMAN) return false;
   if (!wifi_ok)                          return false;
   // Nothing on the reader. There is no uid to report and no spool this could
@@ -373,7 +391,7 @@ static void unlinkHwUidField(int spool_id, const char* scanned, bool all) {
 }
 
 bool patchSpoolTag(int spool_id, const char* uuid, const char* const* field_values,
-                   bool additional) {
+                   bool additional, bool bambu_chip_uid) {
   // No WiFi is the plainest way of not reaching the server.
   s_net_failed = !wifi_ok;
   if (!wifi_ok) return false;
@@ -413,6 +431,8 @@ bool patchSpoolTag(int spool_id, const char* uuid, const char* const* field_valu
     // found under when it is an unlink and carries none.
     const char* scanned    = clearing ? g_tag.tray_uuid : uuid;
     const char* native_uid = tagNativeUid(scanned);
+    // A chip uid has no tray uuid to tell its format by.
+    const char* format     = (bambu_chip_uid && !clearing) ? "bambu" : tagFormatName(scanned);
 
     if (clearing) {
       unlinkAllNativeTags(spool_id, native_uid);
@@ -424,10 +444,10 @@ bool patchSpoolTag(int spool_id, const char* uuid, const char* const* field_valu
     // identity that makes the spool findable outside this firmware.
     int conflict = 0, conflict_filament = 0;
     int code = noteCode(backendLinkTag(cfg_spoolman_base, spool_id, native_uid,
-                              tagFormatName(scanned), &conflict,
+                              format, &conflict,
                               BACKEND_LINK_TIMEOUT_MS, &conflict_filament));
     logSDf("LINK native ID=%d uuid='%s' format=%s HTTP %d%s",
-           spool_id, native_uid, tagFormatName(scanned), code,
+           spool_id, native_uid, format, code,
            code == 409 ? " CONFLICT" : "");
 
     if (code == 409) {
@@ -679,6 +699,10 @@ void unlinkCardUid(int spool_id, const char* uid, bool all) {
   // of the tag fields below, so the loop over them would never reach it.
   unlinkHwUidField(spool_id, uid, all);
 
+  // The list of MIFARE tags a scale wrote (Creality CFS). The lookup searches
+  // every extra field, so a UID left there links the spool again at once.
+  spoolNfcUidForget(spool_id, uid, all);
+
   if (all) {
     // Every field that holds something has to go. Leaving one behind would
     // keep the spool findable after the user was told it is gone, and the
@@ -693,6 +717,37 @@ void unlinkCardUid(int spool_id, const char* uid, bool all) {
   unlinkTagFromFields(spool_id, uid);
 }
 
+void unlinkTagOnReader(int spool_id, bool all) {
+  if (backendMode() == BACKEND_SPOOLMAN) {
+    // Only Spoolman has more than one place a binding can sit, so only there
+    // does the unlink have to look. unlinkCardUid() clears whichever fields
+    // hold something and leaves the rest alone - writing a field that is
+    // already empty costs a request and, on a server that does not know the
+    // field, an HTTP 400.
+    //
+    // g_tag.tray_uuid is the identifier the spool was found under: app_loop
+    // puts the plain UID there for NTAGs and for cards with no Bambu data, so
+    // it is the entry to take out of a list.
+    unlinkCardUid(spool_id, g_tag.tray_uuid, all);
+  } else {
+    // FilaMan and BamBuddy keep one tag each in a place of their own, and
+    // patchSpoolTag() with an empty uuid is how both of them unlink.
+    patchSpoolTag(spool_id, "");
+    // FilaMan has more places a binding can hide. The Bambu plugin's fields
+    // would otherwise find the spool on the very next scan and the migration
+    // would write rfid_uid back, so an unlink that looked done did not hold.
+    // Only what this scale itself writes is taken back, see the function.
+    // Not after a request that found no server: this one would only wait out
+    // the same timeout again.
+    if (backendIsFilaMan() && !tagBindingFailedOnNetwork()) {
+      char chip[24];
+      tagUidNormalize(g_tag.uid_str, chip, sizeof(chip));
+      filamanUnlinkBambuFields(backendBaseUrl(), filamanApiKey(), spool_id, chip);
+    }
+    logSDf("Unlink spool ID=%d", spool_id);
+  }
+}
+
 void patchInitialWeight(float initial_w) {
   if (!wifi_ok) { Serial.println("patchInitialWeight: kein WiFi"); return; }
   if (!sm_found || sm_id == 0) { Serial.println("patchInitialWeight: keine Spule"); return; }
@@ -701,6 +756,10 @@ void patchInitialWeight(float initial_w) {
   if (backendWriteOk(code)) {
     sm_remaining = initial_w;
     sm_total = initial_w;
+    // Repainted here like the weight write does: the main screen kept the
+    // old grams, percent and bar until the tag was scanned again.
+    spoolCacheSetRemaining(sm_id, initial_w);
+    showSpoolRemaining();
     Serial.printf("initial_weight OK: %.1fg\n", initial_w);
   } else {
     logSDf("PATCH initial_weight=%.1fg ID=%d HTTP %d", initial_w, sm_id, code);
@@ -770,4 +829,107 @@ void patchVendorSpoolWeight(float spool_w) {
       sm_tare_source = TARE_VENDOR;
     }
   }
+}
+
+// ============================================================
+//  nfc_uid: the tags a scale wrote itself
+// ============================================================
+// Separators as FilaStation reads them: comma, semicolon, slash, bar,
+// newline; colons, dashes and spaces inside a UID are ignored.
+#define NFC_UID_FIELD       "nfc_uid"
+#define NFC_UID_LIST_BYTES  160
+
+static bool nfcUidSeparator(char c) {
+  return c == '\0' || c == ',' || c == ';' || c == '/' || c == '|' || c == '\n';
+}
+
+// The field's text without the quotes a text extra field is stored in.
+static void nfcUidText(const char* value, char* out, size_t n) {
+  out[0] = '\0';
+  if (!value) return;
+  size_t len = strlen(value);
+  if (len >= 2 && value[0] == '"' && value[len - 1] == '"') { value++; len -= 2; }
+  if (len >= n) len = n - 1;
+  memcpy(out, value, len);
+  out[len] = '\0';
+}
+
+// The list without `hex`, comma separated, into rest. False when the list
+// does not hold it. `hex` empty: every entry is kept.
+static bool nfcUidWithout(const char* list, const char* hex, char* rest, size_t n) {
+  bool found = false;
+  char tok[24];
+  size_t t = 0;
+  rest[0] = '\0';
+  for (const char* p = list; ; p++) {
+    const char c = *p;
+    if (nfcUidSeparator(c)) {
+      tok[t] = '\0';
+      if (t && strcmp(tok, hex) == 0) {
+        found = true;
+      } else if (t) {
+        const size_t r = strlen(rest);
+        snprintf(rest + r, n - r, "%s%s", r ? ", " : "", tok);
+      }
+      t = 0;
+      if (c == '\0') return found;
+    } else if (isxdigit((unsigned char)c) && t < sizeof(tok) - 1) {
+      tok[t++] = (char)toupper((unsigned char)c);
+    }
+  }
+}
+
+static void nfcUidHex(const uint8_t uid[4], char out[9]) {
+  snprintf(out, 9, "%02X%02X%02X%02X", uid[0], uid[1], uid[2], uid[3]);
+}
+
+bool spoolNfcUidListed(const char* value, const uint8_t uid[4]) {
+  char list[NFC_UID_LIST_BYTES], rest[NFC_UID_LIST_BYTES], hex[9];
+  nfcUidText(value, list, sizeof(list));
+  nfcUidHex(uid, hex);
+  return nfcUidWithout(list, hex, rest, sizeof(rest));
+}
+
+void spoolNfcUidAdd(int spool_id, const char* value, const uint8_t uid[4]) {
+  if (backendMode() != BACKEND_SPOOLMAN) return;
+  if (spoolNfcUidListed(value, uid)) return;
+  char list[NFC_UID_LIST_BYTES], hex[9], next[NFC_UID_LIST_BYTES + 12];
+  nfcUidText(value, list, sizeof(list));
+  nfcUidHex(uid, hex);
+  if (list[0]) snprintf(next, sizeof(next), "%s, %s", list, hex);
+  else         snprintf(next, sizeof(next), "%s", hex);
+  int code = backendPatchExtraField(backendBaseUrl(), spool_id, NFC_UID_FIELD, next);
+  if (code < 200 || code >= 300) {
+    // FilaStation creates the field too when a server does not have it yet.
+    backendCreateSpoolField(backendBaseUrl(), NFC_UID_FIELD);
+    code = backendPatchExtraField(backendBaseUrl(), spool_id, NFC_UID_FIELD, next);
+  }
+  logSDf("Tag write: %s %s nfc_uid of spool %d (HTTP %d)", hex,
+         (code >= 200 && code < 300) ? "added to" : "could not be added to", spool_id, code);
+}
+
+// An unlink has to: the lookup also searches every extra field, so a UID left
+// in nfc_uid brought spool 9 straight back on 14.10.2026 ("Auto-link") a
+// second after "Alle lösen".
+// Only with Creality tags on: it costs every unlink a GET of the spool, and
+// with the switch off an unlink must cost what it did before.
+void spoolNfcUidForget(int spool_id, const char* uid, bool all) {
+  if (!g_creality_tags || backendMode() != BACKEND_SPOOLMAN || spool_id <= 0) return;
+  JsonDocument doc;
+  if (backendGetSpoolJson(backendBaseUrl(), spool_id, doc) != 200 || doc.isNull()) return;
+  char list[NFC_UID_LIST_BYTES];
+  nfcUidText(doc["extra"][NFC_UID_FIELD] | (const char*)nullptr, list, sizeof(list));
+  if (!list[0]) return;
+
+  // The UID as the list holds it: hex digits only, upper case.
+  char hex[24];
+  size_t h = 0;
+  for (const char* p = uid ? uid : ""; *p && h < sizeof(hex) - 1; p++)
+    if (isxdigit((unsigned char)*p)) hex[h++] = (char)toupper((unsigned char)*p);
+  hex[h] = '\0';
+
+  char rest[NFC_UID_LIST_BYTES] = "";
+  if (!all && (!h || !nfcUidWithout(list, hex, rest, sizeof(rest)))) return;
+  const int code = backendPatchExtraField(backendBaseUrl(), spool_id, NFC_UID_FIELD, all ? "" : rest);
+  logSDf("UNLINK ID=%d nfc_uid '%s' -> '%s' HTTP %d", spool_id, list, all ? "" : rest, code);
 }

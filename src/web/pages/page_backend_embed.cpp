@@ -4,8 +4,9 @@
 // configured backend do so (frame-ancestors, web_server.cpp). So the one
 // address that matters is the one stored here: the card shows it and says to
 // open the backend with exactly that, because the browser compares it
-// literally. FilaMan needs its plugin for the sidebar entry, BamBuddy has a
-// setting for it.
+// literally. With "Embed from any address" on, any origin may frame it, and
+// the card says so instead (issue #78). FilaMan needs its plugin for the
+// sidebar entry, BamBuddy has a setting for it.
 #include "web/pages/page_backend_embed.h"
 
 #include <stdio.h>
@@ -13,6 +14,7 @@
 
 #include "services/backend.h"
 #include "services/device_name.h"
+#include "services/user_options.h"
 #include "services/wifi_manager.h"
 #include "web/web_shell.h"
 
@@ -27,7 +29,7 @@ static String addressLine(const char *addr, bool with_open) {
   const String a = htmlEsc(addr);
   String h = F("<div class='addrline'><span class='mono'>");
   h += a;
-  h += F("</span><button class='quiet' data-copy='");
+  h += F("</span><button class='quiet' data-ic='cp' data-copy='");
   h += a;
   h += F("'>");
   h += T(STR_W_COPY);
@@ -45,7 +47,8 @@ static String addressLine(const char *addr, bool with_open) {
 
 static String stepOpenBackend() {
   char line[160];
-  snprintf(line, sizeof(line), T(STR_W_EMBED_OPEN_AS), backendName());
+  snprintf(line, sizeof(line), T(g_embed_any ? STR_W_EMBED_OPEN_ANY : STR_W_EMBED_OPEN_AS),
+           backendName());
   String h = F("<li><div>");
   h += htmlEsc(line);
   h += addressLine(backendBaseUrl(), true);
@@ -141,7 +144,7 @@ String backendEmbedCard() {
     h += backendIsFilaMan() ? stepsFilaman() : stepsBambuddy();
     h += stepOpenBackend();
     h += F("</ol><p class='note'>");
-    h += T(STR_W_EMBED_NOTE);
+    h += T(g_embed_any ? STR_W_EMBED_NOTE_ANY : STR_W_EMBED_NOTE);
     h += F("</p>");
   }
   h += F("</details>");

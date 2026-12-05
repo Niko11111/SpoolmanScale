@@ -29,10 +29,13 @@
 struct SpoolLabelData {
   int   id;
   int   filament_id;                // 0 where the backend has no filament (BamBuddy)
-  char  name[LABEL_LINE_LEN];       // the filament, as the backend names it
+  char  name[LABEL_NAME_BYTES];     // the filament, as the backend names it
   char  vendor[LABEL_LINE_LEN];
   char  material[LABEL_LINE_LEN];
   char  color[16];                  // hex or a name, whatever the backend gave
+  // The backend's name for the colour, cleaned (colorNameClean()); empty where
+  // it keeps none, as Spoolman does. LO_COLOR_NAME prints it instead of the hex.
+  char  color_name[LABEL_LINE_LEN];
   char  article[32];                // the maker's article number, empty when unknown
   // dd.mm.yyyy, each empty when the backend has none. The layout picks one.
   char  first_used[12];
@@ -48,6 +51,9 @@ struct SpoolLabelData {
   int16_t nozzle_min, nozzle_max, bed_temp;
   // The drying the filament wants, 0 where neither backend nor tag names one.
   int16_t dry_temp_c, dry_hours;
+  // The link the server itself names for this spool, asked with the dates.
+  // Empty where it names none: the QR code is then built from the id.
+  char  page_url[LABEL_QR_LEN];
 };
 
 // The test label for the printer's loaded stock. The raster is allocated in
@@ -66,8 +72,20 @@ bool labelRenderCalibration(const LabelPrinterConfig& printer, LabelRaster* out)
 bool labelRenderSpool(const LabelPrinterConfig& printer, const LabelLayout& layout,
                       const SpoolLabelData& spool, LabelRaster* out);
 
+// The spool's label cut to `lines` fact lines, measured, nothing drawn: how
+// many it holds whole, with its code readable where `code_needed`, -1 when it
+// does not. Without `code_needed` the code may be left off as the renderer
+// leaves it off, the lines laid out as they are then. The count can be
+// smaller than asked when the spool has fewer facts.
+int labelSpoolFitsLines(const LabelPrinterConfig& printer, const LabelLayout& layout,
+                        const SpoolLabelData& spool, int lines, bool code_needed);
+
 // What the QR code on a spool label carries for the active backend: the
 // spool's page on Spoolman, FilaMan and BamBuddy, so a phone opens it.
+// How far the number's share does anything on this printer's label, for this
+// spool: see labelBigIdShareLimit(). 0 outside the big number arrangements.
+int labelIdShareLimit(const LabelPrinterConfig& printer, const LabelLayout& layout,
+                      const SpoolLabelData& spool);
 void labelQrForSpool(int spool_id, char* out, size_t n);
 
 // The filament's label for the spool's filament, with a code to the
@@ -76,4 +94,4 @@ void labelQrForSpool(int spool_id, char* out, size_t n);
 bool labelRenderFilament(const LabelPrinterConfig& printer, const LabelLayout& layout,
                          const SpoolLabelData& spool, LabelRaster* out);
 // The filament's page, empty when there is none to open.
-void labelQrForFilament(int filament_id, char* out, size_t n);
+void labelQrForFilament(const SpoolLabelData& spool, char* out, size_t n);

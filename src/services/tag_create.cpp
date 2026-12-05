@@ -8,6 +8,11 @@
 #include "../app/app_state.h"
 #include "../bambu/material_match.h"
 #include "tag_create_bambu.h"
+#include "tag_create_creality.h"
+#include "tag_create_ntag.h"
+#include "tag_create_opt.h"
+#include "tag_create_snapmaker.h"
+#include "tag_create_tigertag.h"
 
 
 void tagFilamentPlanClear(TagFilamentPlan* plan) {
@@ -42,6 +47,13 @@ int tagCreateTare(const TagCreateInput& in, const TagFilamentPlan& plan,
 typedef bool (*TagCreateBuilder)(TagCreateInput* out);
 static const TagCreateBuilder TAG_CREATE_BUILDERS[] = {
   tagCreateInputFromBambu,
+  tagCreateInputFromCreality,
+  tagCreateInputFromOpenPrintTag,
+  tagCreateInputFromSnapmaker,
+  // Before the NTAG records: those take ACE and OpenSpool only, but the
+  // order says which reads a TigerTag.
+  tagCreateInputFromTigerTag,
+  tagCreateInputFromNtag,
 };
 
 bool tagCreateInputFromTag(TagCreateInput* in) {
@@ -93,13 +105,6 @@ void tagCreateColorList(const TagCreateInput& in, char* out, size_t out_size) {
   out[0] = '\0';
   for (uint8_t i = 0; i < in.color_count && o + 8 < out_size; i++)
     o += snprintf(out + o, out_size - o, i ? ",%s" : "%s", in.colors_hex[i]);
-}
-
-bool tagCreateStartsWithWord(const char* text, const char* word) {
-  if (!text || !word || !word[0]) return false;
-  const size_t n = strlen(word);
-  if (strncasecmp(text, word, n) != 0) return false;
-  return text[n] == '\0' || text[n] == ' ' || text[n] == '-';
 }
 
 // "PLA Tough+ Cyan" names the material too; what follows it counts.
@@ -180,8 +185,9 @@ static const char* colorWord(const TagCreateInput& in) {
 
 void tagCreateSpoolmanName(const TagCreateInput& in, char* out, size_t out_size) {
   // SpoolmanDB's style: the product line in front, except where it names the
-  // filament by its colour alone.
-  if (in.subtype[0] && !tagCreateNamedByColor(in)) snprintf(out, out_size, "%s %s", in.subtype, colorWord(in));
+  // filament by its colour alone, or the colour's name already opens with the
+  // line ("Translucent Gray", which came out as "Translucent Translucent Gray").
+  if (in.subtype[0] && !tagCreateNamedByColor(in) && !tagCreateColorCarriesLine(in)) snprintf(out, out_size, "%s %s", in.subtype, colorWord(in));
   else                                             snprintf(out, out_size, "%s", colorWord(in));
 }
 

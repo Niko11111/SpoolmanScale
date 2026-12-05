@@ -7,12 +7,15 @@
 // defines the T() macro - ArduinoJson uses T as a template parameter.
 #include "services/backend.h"
 #include "services/backend_api.h"
+#include "services/backend_profiles.h"
 
 #include "app/app_state.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/prefs_store.h"
+#include "services/tag_format_rules.h"
 #include "services/tag_uid.h"
+#include "services/tag_write.h"
 #include "services/user_options.h"
 
 // Set once the move from extra.tag to the native tags was decided, either way.
@@ -40,6 +43,9 @@ const TagFieldSpec& tagFieldSpec(uint8_t id) {
 }
 
 uint8_t tagFieldEffective() {
+  // Before the stored choice, which belongs to the other servers: somebody on
+  // extra.tag at home must not write there on a service without such a tool.
+  if (backendProfileFixedTags()) return TAG_FIELD_NATIVE;
   if (g_tag_field >= TAG_FIELD_COUNT) return TAG_FIELD_TAG;
   if (!SPECS[g_tag_field].is_native) return g_tag_field;
   // The mode, and nothing else. This is read from LVGL callbacks and from
@@ -110,6 +116,14 @@ bool tagFieldHoldsSeveral() {
 }
 
 void tagFieldAutoSelect() {
+  // Nothing to decide on such a service, and everything below stores what it
+  // decides: a visit there must not move the choice made for the home server.
+  // The probe stays, it answers the second tag question.
+  if (backendProfileFixedTags()) {
+    backendHasNativeTags();
+    return;
+  }
+
   // Asked before the settled-choice return below, because this is the call
   // that fills the cache tagFieldEffective() reads to fall back off a relation
   // the server does not have. Returning early on a settled choice - which is
@@ -226,7 +240,20 @@ const char* tagNativeUid(const char* scanned) {
 }
 
 const char* tagFormatName(const char* scanned) {
-  return tagIsBambu(scanned) ? "bambu" : "ntag";
+  char hex[40];
+  tagUidNormalize(scanned ? scanned : "", hex, sizeof(hex));
+  // g_tag says "Creality" for the tag the last scan decoded, which need not
+  // be the one this link is made with: only the same UID counts.
+  char on_reader[sizeof(g_tag.uid_str)];
+  tagUidNormalize(g_tag.uid_str, on_reader, sizeof(on_reader));
+  const bool creality = strcmp(g_tag.decoder, "Creality") == 0 && hex[0] &&
+                        strcmp(hex, on_reader) == 0;
+  // A TigerTag is told by the tag cache, under the same UID.
+  char cached[sizeof(g_tag.uid_str)];
+  tagUidNormalize(tagCachedUid(), cached, sizeof(cached));
+  const bool tigertag = hex[0] && strcmp(hex, cached) == 0 &&
+                        strcmp(tagCachedInfo()->fmt, "TigerTag") == 0;
+  return tagFormatForRecord(strlen(hex), creality, tigertag);
 }
 
 // ============================================================
@@ -234,7 +261,7 @@ const char* tagFormatName(const char* scanned) {
 // ============================================================
 
 int tagCompanionField() {
-  if (!tagFieldIsNative()) return -1;
+  if (!tagFieldIsNative() || backendProfileFixedTags()) return -1;
   switch (g_tag_comp) {
     case TAG_COMP_TAG:   return TAG_FIELD_TAG;
     case TAG_COMP_NFCID: return TAG_FIELD_NFC_ID;

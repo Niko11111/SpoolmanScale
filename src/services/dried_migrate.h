@@ -12,6 +12,11 @@
 //  moves into the field and the marker leaves the note, one spool at a time,
 //  without asking: only the scale writes that marker, and nothing is lost.
 //  Spoolman's extra.last_dried is copied, never cleared.
+//
+//  The same for FilaMan 2.4+, which keeps the date itself: a date the scale
+//  wrote into custom_fields.last_dried before, when it is the later one,
+//  goes into FilaMan's own field, and the date leaves custom_fields
+//  (filaman_dried.h).
 // ============================================================
 
 // After a lookup has the spool, on the loop task. Only parks the move.

@@ -1,7 +1,6 @@
 #include "bambuddy_device.h"
 
 #include <Arduino.h>
-#include <math.h>
 #include <string.h>
 
 #include "app/app_state.h"
@@ -11,6 +10,7 @@
 #include "hardware/sd_logger.h"
 #include "services/auto_weight_state.h"
 #include "services/bambuddy_api.h"
+#include "services/bb_weight_report.h"
 #include "services/backend.h"
 #include "services/user_options.h"
 #include "services/wifi_manager.h"
@@ -23,9 +23,8 @@
 // up and refusing the key would otherwise produce a request per loop.
 #define BB_REGISTER_RETRY_MS  30000
 // Live weight for the web interface. At most one per second, and only when
-// the reading moved far enough to be worth a request.
+// the reading moved or settled (bb_weight_report.h).
 #define BB_WEIGHT_MIN_GAP_MS   1000
-#define BB_WEIGHT_MIN_DELTA_G     2.0f
 
 static bool          s_registered      = false;
 static unsigned long s_last_register_ms = 0;
@@ -33,6 +32,7 @@ static unsigned long s_last_hb_ms       = 0;
 static bool          s_last_hb_ok       = false;
 static unsigned long s_last_weight_ms   = 0;
 static float         s_last_weight_g    = -9999.0f;
+static bool          s_last_stable      = false;
 // Spread of the readings since the last report, which is what decides
 // whether the value handed to the web interface counts as settled.
 static float         s_win_min          =  1e9f;
@@ -65,7 +65,7 @@ static void handleCommand(const char* base, const char* key, const char* cmd,
     // Same three steps the tare button on the main screen performs. The
     // display picks the new value up on the next updateDisplay().
     int32_t raw = scaleHardwareReadRaw();
-    saveTareOffset(raw);
+    saveTareOffset(raw, "BamBuddy server");
     scale_weight_g = 0.0f;
     resetScaleFilter();
     bbSetTare(base, key, raw);
@@ -198,14 +198,15 @@ void bambuddyDeviceTick() {
     if (scale_weight_g > s_win_max) s_win_max = scale_weight_g;
 
     if (millis() - s_last_weight_ms >= BB_WEIGHT_MIN_GAP_MS) {
-      if (fabsf(scale_weight_g - s_last_weight_g) >= BB_WEIGHT_MIN_DELTA_G) {
-        // Settled means the readings of the past second stayed inside the
-        // same window the automatic weighing waits for. Reporting it lets
-        // the web interface distinguish a spool being placed from one that
-        // is lying still.
-        const bool stable = (s_win_max - s_win_min) < AUTO_WEIGHT_THRESH_G;
+      // Settled means the readings of the past second stayed inside the
+      // same window the automatic weighing waits for. Reporting it lets
+      // the web interface distinguish a spool being placed from one that
+      // is lying still.
+      const bool stable = (s_win_max - s_win_min) < AUTO_WEIGHT_THRESH_G;
+      if (bbWeightReportDue(scale_weight_g, s_last_weight_g, stable, s_last_stable)) {
         bbScaleReading(base, key, scale_weight_g, stable, scaleHardwareReadRaw());
         s_last_weight_g = scale_weight_g;
+        s_last_stable   = stable;
       }
       s_last_weight_ms = millis();
       s_win_min =  1e9f;

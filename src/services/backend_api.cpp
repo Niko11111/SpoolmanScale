@@ -2,22 +2,28 @@
 
 #include <ctype.h>
 #include <esp_mac.h>
+#include <math.h>
 #include <string.h>
 
 #include "app/app_state.h"
 #include "app_config.h"
 #include "hardware/sd_logger.h"
+#include "services/spool_link_rules.h"
+#include "services/ams_source.h"
 #include "services/backend.h"
+#include "services/backend_profiles.h"
 #include "services/bambuddy_api.h"
 #include "services/bambuddy_device.h"
 #include "services/bambuddy_filament_db.h"
 #include "services/filaman_api.h"
+#include "services/filaman_dried.h"
 #include "services/filaman_filament.h"
 #include "services/filaman_filament_db.h"
 #include "services/filaman_labels.h"
 #include "services/http_progress.h"
 #include "services/last_dried.h"
 #include "services/list_limits.h"
+#include "services/native_tag_probe.h"
 #include "services/device_name.h"
 #include "services/spoolman_api.h"
 #include "services/spoolman_filament.h"
@@ -73,6 +79,8 @@ void backendRefreshMode() {
 }
 
 void backendAfterConnect() {
+  // FilaMan's drying date field (2.4+): the next spool read tells again.
+  filamanForgetDriedField();
   if (backendMode() != BACKEND_BAMBUDDY) return;
   // The server on the other end may be a different one than before, so the
   // device presence starts over rather than heartbeating at a stale id.
@@ -113,8 +121,8 @@ int backendGetSpoolListJson(const char* base_url, bool allow_archived, JsonDocum
   if (archived_only) allow_archived = true;
   switch (backendMode()) {
     case BACKEND_FILAMAN:
-      // The Spoolman JSON filter does not apply, FilaMan is translated field by
-      // field and only the keys the UI reads are produced anyway.
+      // The Spoolman JSON filter does not apply: FilaMan is translated field by
+      // field, and its raw page has a filter of its own, spoolListFilter().
       (void)filter;
       return filamanGetSpoolListJson(backendBaseUrl(), filamanApiKey(), allow_archived,
                                      doc, nullptr, FILAMAN_LIST_PAGE_ROWS,
@@ -241,13 +249,8 @@ static uint8_t s_text_field_count = 0;
 // Same idea for the native tag API, kept beside the field cache because both
 // answer "what can this server do" and both go stale for the same reason.
 //
-// Which answers to a probe say "this server does not have it": 404 from
-// Spoolman before 0.27, 405 and 501 from a server that speaks Spoolman's API
-// but left this part out. Anything else - no answer, a 5xx, a rejected key -
-// says nothing about the feature and is asked again later.
-static bool backendAnswerMeansAbsent(int code) {
-  return code == 404 || code == 405 || code == 501;
-}
+// Which answers to a probe say "this server does not have it": see
+// native_tag_probe.h. Anything else is asked again later.
 static char s_tagapi_probed_for[96] = {0};
 static bool s_tagapi_present = false;
 
@@ -272,32 +275,36 @@ int backendNativeTagsCached() {
   return s_tagapi_present ? 1 : 0;
 }
 
-bool backendHasNativeTags() {
-  if (backendMode() != BACKEND_SPOOLMAN) return false;
+// out_code gets the probe's code when the answer is NATIVE_PROBE_UNSURE.
+static NativeProbeAnswer nativeTagsAsk(int* out_code) {
+  if (backendMode() != BACKEND_SPOOLMAN) return NATIVE_PROBE_ABSENT;
 
   const char* base = backendBaseUrl();
-  if (!base || !base[0]) return false;
+  if (!base || !base[0]) return NATIVE_PROBE_ABSENT;
 
   if (strncmp(s_tagapi_probed_for, base, sizeof(s_tagapi_probed_for) - 1) == 0)
-    return s_tagapi_present;
+    return s_tagapi_present ? NATIVE_PROBE_PRESENT : NATIVE_PROBE_ABSENT;
 
-  int code = spoolmanHasTagApi(base);
-  if (code == 200) {
-    s_tagapi_present = true;
-  } else if (backendAnswerMeansAbsent(code)) {
-    s_tagapi_present = false;
-  } else {
-    // Anything else says nothing about the feature - an unreachable server, a
-    // proxy in the way, a timeout. Caching that as a no would keep the native
-    // path off for the whole session over one bad moment.
+  const int code = spoolmanHasTagApi(base);
+  const NativeProbeAnswer answer = nativeProbeAnswer(code);
+  if (answer == NATIVE_PROBE_UNSURE) {
+    // An unreachable server, a proxy in the way, a timeout. Caching that as a
+    // no would keep the native path off for the whole session over one bad
+    // moment.
     logSDf("native tags: probe inconclusive, code=%d", code);
-    return false;
+    if (out_code) *out_code = code;
+    return answer;
   }
+  s_tagapi_present = (answer == NATIVE_PROBE_PRESENT);
 
   strncpy(s_tagapi_probed_for, base, sizeof(s_tagapi_probed_for) - 1);
   s_tagapi_probed_for[sizeof(s_tagapi_probed_for) - 1] = '\0';
   logSDf("native tags: %s on %s", s_tagapi_present ? "supported" : "absent", base);
-  return s_tagapi_present;
+  return answer;
+}
+
+bool backendHasNativeTags() {
+  return nativeTagsAsk(nullptr) == NATIVE_PROBE_PRESENT;
 }
 
 bool backendNativeTagsAbsent() {
@@ -398,7 +405,12 @@ int backendLinkTag(const char* base_url, int spool_id, const char* uid,
                    const char* format, int* out_conflict_spool_id, uint32_t timeout_ms,
                    int* out_conflict_filament_id) {
   HttpStallTime stall(__func__);   // the loop stands still for this call
-  if (!backendHasNativeTags()) return notSupported("LinkTag");
+  // "Not supported" sends the caller to an extra field, which only a server
+  // that said no may get: this one may have the relation after all.
+  int probe_code = 0;
+  const NativeProbeAnswer answer = nativeTagsAsk(&probe_code);
+  if (answer == NATIVE_PROBE_UNSURE) return nativeProbeLinkCode(probe_code);
+  if (answer == NATIVE_PROBE_ABSENT) return notSupported("LinkTag");
   return spoolmanLinkTag(base_url, spool_id, uid, format, out_conflict_spool_id, timeout_ms,
                          out_conflict_filament_id);
 }
@@ -758,7 +770,10 @@ int backendCreateSpool(const char* base_url, int template_spool_id, int filament
       // The scale's reading wins over the template for how full the spool is,
       // the template only says how big it is.
       ns.label_weight = tpl["label_weight"] | (int)initial_weight;
-      ns.core_weight  = tpl["core_weight"]  | (int)spool_weight;
+      // The caller's empty spool is the template's (spoolTare()) unless one
+      // was picked under the copy card's Options; either way it is the one
+      // the reading was weighed against.
+      ns.core_weight  = spool_weight > 0.0f ? (int)lroundf(spool_weight) : (tpl["core_weight"] | 0);
       ns.weight_used  = (float)ns.label_weight - remaining_weight;
       if (ns.weight_used < 0.0f) ns.weight_used = 0.0f;
 
@@ -850,9 +865,11 @@ static int bambuddyCreateFromTag(const TagCreateInput& in, const TagFilamentPlan
   ns.rgba            = in.rgba;
   ns.color_name      = plan.name;
   ns.label_weight    = v.label_weight;
-  // BamBuddy subtracts the spool's own core on its side, so the spool gets it.
-  ns.core_weight     = tagCreateTare(in, plan, nullptr, nullptr);
-  ns.core_weight_catalog_id = in.spool_catalog_id;
+  // BamBuddy subtracts the spool's own core on its side, so the spool gets it:
+  // the one picked under Options, else what the chain found.
+  const bool chosen = v.chosen_tare_g > 0;
+  ns.core_weight     = chosen ? v.chosen_tare_g : tagCreateTare(in, plan, nullptr, nullptr);
+  ns.core_weight_catalog_id = chosen ? v.chosen_catalog_id : in.spool_catalog_id;
   ns.nozzle_temp_min = in.temp_min;
   ns.nozzle_temp_max = in.temp_max;
   ns.extra_colors    = colors;
@@ -899,9 +916,9 @@ void backendPlanTagFilament(const TagCreateInput& in, TagFilamentPlan* plan) {
   // the filament is then created without one and inherits the brand's, the
   // way the lookup's chain reads it (spoolTare()).
   if (in.spool_weight_default && plan->vendor_spool_weight_g > 0) plan->spool_weight_g = 0;
-  logSDf("Tag create plan: %s %s %s art=%s -> state %d, filament %d \"%s\", tare %d/%d/%d g",
+  logSDf("Tag create plan: %s %s %s art=%s -> state %d, filament %d \"%s\" (%d g), tare %d/%d/%d g",
          in.vendor, in.material, in.subtype, in.article, (int)plan->state,
-         plan->filament_id, plan->name, plan->found_spool_weight_g,
+         plan->filament_id, plan->name, plan->found_net_weight_g, plan->found_spool_weight_g,
          plan->vendor_spool_weight_g, plan->spool_weight_g);
 }
 
@@ -921,8 +938,23 @@ static int filamentForSpool(const TagCreateInput& in, const TagFilamentPlan& pla
   return (code == 200 || code == 201) ? -1 : code;
 }
 
+int backendPatchSpoolPrice(int spool_id, float price, float label_weight_g, uint32_t timeout_ms) {
+  HttpStallTime stall(__func__);   // the loop stands still for this call
+  if (price <= 0.0f || spool_id <= 0) return 200;
+  switch (backendMode()) {
+    case BACKEND_FILAMAN:
+      return filamanPatchSpoolPrice(backendBaseUrl(), filamanApiKey(), spool_id, price, timeout_ms);
+    case BACKEND_BAMBUDDY:
+      if (label_weight_g <= 0.0f) return notSupported("PatchSpoolPrice");
+      return bbPatchSpoolCost(backendBaseUrl(), bambuddyApiKey(), spool_id,
+                              price * 1000.0f / label_weight_g, timeout_ms);
+    default:
+      return spoolmanPatchSpoolPrice(backendBaseUrl(), spool_id, price, timeout_ms);
+  }
+}
+
 // The price on a spool that exists now. Its own request: the create calls
-// are shared with the copy flow, which has no price.
+// know no price.
 static void patchSpoolPrice(int spool_id, float price, TagCreateResult* out) {
   if (price <= 0.0f || spool_id <= 0) return;
   const int code = backendIsFilaMan()
@@ -946,14 +978,15 @@ static int bambuddyCreateUnderSpoolman(const TagCreateInput& in, const TagFilame
   // Ignored by BamBuddy once the id is set, but the request insists on one.
   ns.material     = in.material;
   ns.brand        = in.vendor;
-  // Only a real colour name (a Bambu tag's, from the catalog): a SpoolmanDB
-  // entry names no colour of its own, and BamBuddy derives the display from
-  // the Spoolman filament anyway, as it does for every other spool there.
-  ns.color_name   = in.color_name_en;
+  // A tag's colour name, else the database entry's: without one the spool's
+  // name on the scale and on its label ends before the colour.
+  ns.color_name   = tagCreateSpoolColorName(in);
   ns.label_weight = v.label_weight;
   // BamBuddy subtracts the spool's own core on its side, so the spool gets
-  // what it is weighed against, whichever level it came from.
-  ns.core_weight  = tagCreateTare(in, plan, nullptr, nullptr);
+  // what it is weighed against, whichever level it came from, or the one
+  // picked under Options.
+  ns.core_weight  = v.chosen_tare_g > 0 ? v.chosen_tare_g : tagCreateTare(in, plan, nullptr, nullptr);
+  if (v.chosen_tare_g > 0) ns.core_weight_catalog_id = v.chosen_catalog_id;
   if (v.price > 0.0f && v.label_weight > 0) ns.cost_per_kg = v.price * 1000.0f / (float)v.label_weight;
   ns.weight_used  = (float)v.label_weight - v.remaining;
   if (ns.weight_used < 0.0f) ns.weight_used = 0.0f;
@@ -987,8 +1020,12 @@ int backendCreateFromTag(const TagCreateInput& in, const TagFilamentPlan& plan,
   // copied onto the spool, so a later correction there still reaches it.
   // FilaMan subtracts the spool's own empty weight on its side, so it gets
   // the value whichever level it came from.
+  // An empty spool picked under Options goes to this spool in every case,
+  // never to the filament or the brand: there it would become the default of
+  // every spool of theirs.
   uint8_t tare_from = TARE_NONE;
-  const int tare = tagCreateTare(in, plan, &tare_from, nullptr);
+  int tare = tagCreateTare(in, plan, &tare_from, nullptr);
+  if (v.chosen_tare_g > 0) { tare = v.chosen_tare_g; tare_from = TARE_SPOOL; }
   const bool inherited = tare_from == TARE_FILAMENT || tare_from == TARE_VENDOR;
   const float spool_w = (inherited && !backendIsFilaMan()) ? 0.0f : (float)tare;
   out->spool_sent = true;
@@ -1143,12 +1180,11 @@ int backendPatchSpoolRemaining(const char* base_url, int spool_id, float remaini
       //
       // The gross value is `remaining + sm_spool_weight`, so it is exactly what
       // the pad showed. Handing it over is only safe while Spoolman resolves
-      // the same tare we did, and it does for the first two levels: spool, then
-      // filament. It does NOT walk up to the vendor - it falls back to zero
-      // there - so a vendor-only tare would come back with the core mass booked
-      // as filament. Donkie/Spoolman#1117. In that case the explicit PATCH
-      // stays, where this firmware has already subtracted the right number.
-      if (measured_g >= 0.0f && sm_tare_source != TARE_VENDOR) {
+      // the same tare we did, which not every server version does for a tare
+      // only on the vendor or for a stored 0 (tareMeasureAgrees()). In those
+      // cases the explicit PATCH stays, where this firmware has already
+      // subtracted the right number.
+      if (measured_g >= 0.0f && tareMeasureAgrees(sm_tare_source, sm_spool_weight)) {
         int code = spoolmanMeasureSpool(base_url, spool_id, measured_g, timeout_ms);
         // 404 or 405 is a server that predates the endpoint, 501 one that
         // speaks Spoolman's API without it (Spoolman itself answers an unknown
@@ -1328,13 +1364,25 @@ int backendPatchSpoolLocation(const char* base_url, int spool_id, const char* lo
   }
 }
 
+const char* backendSpoolLink(JsonObjectConst spool) {
+  if (backendMode() != BACKEND_SPOOLMAN) return "";
+  const char* url = spool["url"] | "";
+  return spoolLinkOk(url, SPOOL_LINK_LEN - 1) ? url : "";
+}
+
 int backendPatchSpoolLastDried(const char* base_url, int spool_id, const char* iso_datetime,
                                uint32_t timeout_ms) {
   HttpStallTime stall(__func__);   // the loop stands still for this call
   switch (backendMode()) {
     case BACKEND_FILAMAN:
-      // The only write that needs a read first: a PATCH on custom_fields
+      // FilaMan 2.4+ records a drying itself, and counts its moisture status
+      // from it (filaman_dried.h). Before, the date goes into custom_fields,
+      // the only write that needs a read first: a PATCH on custom_fields
       // replaces the whole object rather than merging.
+      if (filamanProbeDriedField(backendBaseUrl(), filamanApiKey(), spool_id, timeout_ms)) {
+        return filamanRecordDried(backendBaseUrl(), filamanApiKey(), spool_id,
+                                  iso_datetime, timeout_ms);
+      }
       return filamanPatchCustomField(backendBaseUrl(), filamanApiKey(), spool_id,
                                      "last_dried", iso_datetime, timeout_ms);
     case BACKEND_BAMBUDDY:
@@ -1368,6 +1416,12 @@ int backendPatchSpoolLastDried(const char* base_url, int spool_id, const char* i
 
 // The drying a Bambu tag recommends, on the filament where there is one. One
 // text field, "55 °C, 8 h", so temperature and time cannot drift apart.
+int backendPatchFilamentDryingNative(int filament_id, const DryingFill& fill, uint32_t timeout_ms) {
+  HttpStallTime stall(__func__);   // the loop stands still for this call
+  if (backendMode() != BACKEND_FILAMAN) return notSupported("PatchFilamentDryingNative");
+  return filamanPatchFilamentDrying(backendBaseUrl(), filamanApiKey(), filament_id, fill, timeout_ms);
+}
+
 int backendPatchFilamentDrying(int filament_id, int spool_id, const char* value,
                                uint32_t timeout_ms) {
   HttpStallTime stall(__func__);   // the loop stands still for this call
@@ -1399,7 +1453,11 @@ int backendPatchFilamentDrying(int filament_id, int spool_id, const char* value,
 }
 
 bool backendHasNativeLastDried() {
-  return backendMode() == BACKEND_BAMBUDDY && bbHasDriedField();
+  switch (backendMode()) {
+    case BACKEND_BAMBUDDY: return bbHasDriedField();
+    case BACKEND_FILAMAN:  return filamanHasDriedField();
+    default:               return false;
+  }
 }
 
 bool backendLastDriedFromSpoolman(int spool_id) {
@@ -1408,8 +1466,14 @@ bool backendLastDriedFromSpoolman(int spool_id) {
 
 int backendMigrateLastDried(int spool_id, uint32_t timeout_ms) {
   HttpStallTime stall(__func__);   // the loop stands still for this call
-  if (backendMode() != BACKEND_BAMBUDDY) return notSupported("MigrateLastDried");
-  return bbMigrateDried(backendBaseUrl(), bambuddyApiKey(), spool_id, timeout_ms);
+  switch (backendMode()) {
+    case BACKEND_BAMBUDDY:
+      return bbMigrateDried(backendBaseUrl(), bambuddyApiKey(), spool_id, timeout_ms);
+    case BACKEND_FILAMAN:
+      return filamanMigrateDried(backendBaseUrl(), filamanApiKey(), spool_id, timeout_ms);
+    default:
+      return notSupported("MigrateLastDried");
+  }
 }
 
 // Mirrors the switch above, branch for branch, minus the request.
@@ -1434,16 +1498,33 @@ bool backendCanPatchLastDried() {
 //  AMS SLOTS
 // ------------------------------------------------------------
 
+// Spoolman itself knows no printers. With an AMS source set up beside it,
+// that server answers for them instead, against the same spool ids.
+static bool spoolmanHasAmsSource() {
+  // Its answers are about the spools of the local server. With an online service
+  // active, the same id is somebody else's spool, and a pick would write to it.
+  return backendMode() == BACKEND_SPOOLMAN && !backendProfileIsOnline() && amsSourceConfigured();
+}
+
 bool backendHasAmsView() {
   switch (backendMode()) {
     case BACKEND_FILAMAN:
     case BACKEND_BAMBUDDY: return backendIsConfigured();
-    default:               return false;
+    default:               return spoolmanHasAmsSource();
   }
 }
 
 bool backendCanAssignAmsSlot() {
-  return backendMode() == BACKEND_BAMBUDDY && backendIsConfigured();
+  return (backendMode() == BACKEND_BAMBUDDY && backendIsConfigured()) ||
+         (spoolmanHasAmsSource() && amsSourceCanAssign());
+}
+
+bool backendCanTakeOutOfAms() {
+  return spoolmanHasAmsSource() && amsSourceCanUnassign();
+}
+
+bool backendAmsIsSeparateServer() {
+  return spoolmanHasAmsSource();
 }
 
 int backendListPrinters(AmsPrinterList& out, uint32_t timeout_ms) {
@@ -1455,7 +1536,9 @@ int backendListPrinters(AmsPrinterList& out, uint32_t timeout_ms) {
       return bbListPrinters(backendBaseUrl(), bambuddyApiKey(), out, timeout_ms);
     default:
       // Spoolman keeps filament, not printers. location is free text about
-      // shelves and nothing an AMS bay may be mapped onto.
+      // shelves and nothing an AMS bay may be mapped onto; the printers come
+      // from an AMS source, where one is set up.
+      if (spoolmanHasAmsSource()) return amsSourceListPrinters(out, timeout_ms);
       out = AmsPrinterList{};
       return notSupported("ListPrinters");
   }
@@ -1471,6 +1554,7 @@ int backendGetAmsState(int printer_id, AmsSlotState& out, uint32_t timeout_ms) {
       return bbGetAmsState(backendBaseUrl(), bambuddyApiKey(), printer_id,
                            out, timeout_ms);
     default:
+      if (spoolmanHasAmsSource()) return amsSourceGetState(printer_id, out, timeout_ms);
       out = AmsSlotState{};
       return notSupported("GetAmsState");
   }
@@ -1479,6 +1563,9 @@ int backendGetAmsState(int printer_id, AmsSlotState& out, uint32_t timeout_ms) {
 int backendAssignAmsSlot(int spool_id, int printer_id, int ams_id, int tray_id,
                          uint32_t timeout_ms) {
   HttpStallTime stall(__func__);   // the loop stands still for this call
+  if (spoolmanHasAmsSource()) {
+    return amsSourceAssign(spool_id, printer_id, ams_id, tray_id, timeout_ms);
+  }
   if (backendMode() != BACKEND_BAMBUDDY) {
     // FilaMan is the interesting no here. It does have an AMS assignment,
     // but no model in which the scale names a bay and the database takes it:
@@ -1494,6 +1581,9 @@ int backendAssignAmsSlot(int spool_id, int printer_id, int ams_id, int tray_id,
 int backendUnassignAmsSlot(int spool_id, int printer_id, int ams_id, int tray_id,
                            uint32_t timeout_ms) {
   HttpStallTime stall(__func__);   // the loop stands still for this call
+  if (spoolmanHasAmsSource()) {
+    return amsSourceUnassign(printer_id, ams_id, tray_id, timeout_ms);
+  }
   if (backendMode() != BACKEND_BAMBUDDY) return notSupported("UnassignAmsSlot");
   return bbUnassignSlot(backendBaseUrl(), bambuddyApiKey(), spool_id, printer_id,
                         ams_id, tray_id, timeout_ms);
@@ -1713,4 +1803,13 @@ int backendLabelPrintRequest(bool filament, int id, char* reason, size_t reason_
   if (backendMode() != BACKEND_FILAMAN) return notSupported(__func__);
   return filamanLabelPrintRequest(backendBaseUrl(), filamanApiKey(), filament, id,
                                   reason, reason_size, timeout_ms);
+}
+
+int backendServerSpools(SpoolChoice* out, int max, int* n) {
+  HttpStallTime stall(__func__);   // the loop stands still for this call
+  *n = 0;
+  if (backendIsFilaMan()) return filamanManufacturerSpools(backendBaseUrl(), filamanApiKey(), out, max, n);
+  if (bambuddyBehindSpoolman()) return spoolmanVendorSpools(bbSpoolmanUrl(), out, max, n);
+  if (backendIsBamBuddy()) return bambuddyCatalogSpools(backendBaseUrl(), bambuddyApiKey(), out, max, n);
+  return spoolmanVendorSpools(backendBaseUrl(), out, max, n);
 }

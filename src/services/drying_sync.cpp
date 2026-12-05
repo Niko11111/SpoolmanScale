@@ -1,55 +1,29 @@
 #include "drying_sync.h"
 
 #include <Arduino.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "app/app_state.h"
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
+#include "services/json_util.h"
 #include "services/tag_spool_match.h"
 
 #define DRYING_TEXT_MAX       24
+#define DRYING_BAMBU_TRAY_LEN 32
 #define DRYING_WRITE_TIMEOUT  4000
-// The same plausibility the tag decoder applies.
-#define DRYING_TEMP_MIN_C     30
-#define DRYING_TEMP_MAX_C     120
-#define DRYING_HOURS_MAX      48
-
 static bool s_pending     = false;
 static int  s_filament_id = 0;
 static int  s_spool_id    = 0;
 static char s_value[DRYING_TEXT_MAX] = "";
+// FilaMan 2.0: the two native fields instead of the text.
+static bool s_native      = false;
+static DryingFill s_fill  = {};
 // What was last tried, so a write the server refuses is not sent again with
 // every scan of the same spool.
 static int  s_tried_id    = -1;
 static char s_tried_value[DRYING_TEXT_MAX] = "";
-
-void dryingFormat(int temp_c, int hours, char* out, size_t n) {
-  snprintf(out, n, "%d °C, %d h", temp_c, hours);
-}
-
-bool dryingParse(const char* text, int* temp_c, int* hours) {
-  if (!text) return false;
-  int vals[2];
-  int found = 0;
-  for (const char* p = text; *p && found < 2; ) {
-    if (*p >= '0' && *p <= '9') {
-      char* end = nullptr;
-      vals[found++] = (int)strtol(p, &end, 10);
-      p = end;
-    } else {
-      p++;
-    }
-  }
-  if (found < 2) return false;
-  if (vals[0] < DRYING_TEMP_MIN_C || vals[0] > DRYING_TEMP_MAX_C) return false;
-  if (vals[1] < 1 || vals[1] > DRYING_HOURS_MAX) return false;
-  if (temp_c) *temp_c = vals[0];
-  if (hours)  *hours  = vals[1];
-  return true;
-}
 
 // Whether a stored drying value says anything at all. Spaces and the quotes
 // Spoolman wraps a text extra in do not count; any other character does,
@@ -60,11 +34,19 @@ static bool dryingFieldHasText(const char* text) {
   return false;
 }
 
+const char* dryingTextOf(JsonObjectConst spool) {
+  const char* text = spool["filament"]["extra"]["drying"] | (const char*)nullptr;
+  return text ? text : (spool["extra"]["drying"] | "");
+}
+
 void dryingSyncNote(JsonObjectConst spool) {
   // A Bambu tag that said something about drying. The tray UUID is cleared
   // whenever another kind of tag is read, the drying values are not, so it
   // is what keeps an old Bambu reading off an NTAG's spool.
-  if (!g_tag.tray_uuid[0] || g_tag.dry_temp_c <= 0 || g_tag.dry_hours <= 0) return;
+  // Bambu's own 32-character tray UUID: an OpenPrintTag (tray_uuid = its UID)
+  // names drying too, but writing it back was never asked for.
+  if (strlen(g_tag.tray_uuid) != DRYING_BAMBU_TRAY_LEN || g_tag.dry_temp_c <= 0 ||
+      g_tag.dry_hours <= 0) return;
   // A tag linked to the wrong spool would hand its advice to a filament it
   // does not describe. The lookup has judged the pair just before this.
   if (tagSpoolLookupDiffers()) return;
@@ -78,18 +60,33 @@ void dryingSyncNote(JsonObjectConst spool) {
   // Only an empty field is filled. A value already there stays, also one
   // that differs from the tag or that the scale cannot read: somebody may
   // have put their own drying in.
-  const char* have = spool["filament"]["extra"]["drying"] | (const char*)nullptr;
-  if (!have) have = spool["extra"]["drying"] | "";
-  if (dryingFieldHasText(have)) return;
+  const char* have = dryingTextOf(spool);
+  const bool has_text = dryingFieldHasText(have);
+  JsonObjectConst native = spool["filament"][DRYING_NATIVE_KEY];
+  if (has_text && native.isNull()) return;
+
+  // FilaMan 2.0 shows only its two fields, so a text an earlier scan left stays
+  // invisible there: it moves over, and stays as well for a server rolled back.
+  DryingFill fill = {};
+  if (!native.isNull()) {
+    const bool has_temp  = jsonHasKey(native, DRYING_NATIVE_TEMP);
+    const bool has_hours = jsonHasKey(native, DRYING_NATIVE_HOURS);
+    fill = has_text ? dryingFillFromText(has_temp, has_hours, have)
+                    : dryingFillEmpty(has_temp, has_hours, g_tag.dry_temp_c, g_tag.dry_hours);
+    if (fill.temp_c <= 0 && fill.hours <= 0) return;
+  }
 
   char want[DRYING_TEXT_MAX];
-  dryingFormat(g_tag.dry_temp_c, g_tag.dry_hours, want, sizeof(want));
+  if (has_text) snprintf(want, sizeof(want), "%s", have);
+  else          dryingFormat(g_tag.dry_temp_c, g_tag.dry_hours, want, sizeof(want));
   if (key == s_tried_id && strcmp(want, s_tried_value) == 0) return;
 
   s_pending     = true;
   s_filament_id = filament_id;
   s_spool_id    = spool_id;
   snprintf(s_value, sizeof(s_value), "%s", want);
+  s_native = !native.isNull();
+  s_fill   = fill;
 }
 
 void dryingSyncTick() {
@@ -97,8 +94,9 @@ void dryingSyncTick() {
   s_pending = false;
   s_tried_id = backendIsBamBuddy() ? s_spool_id : s_filament_id;
   snprintf(s_tried_value, sizeof(s_tried_value), "%s", s_value);
-  const int code = backendPatchFilamentDrying(s_filament_id, s_spool_id, s_value,
-                                              DRYING_WRITE_TIMEOUT);
-  logSDf("Drying: '%s' for filament %d / spool %d, HTTP %d",
-         s_value, s_filament_id, s_spool_id, code);
+  const int code = s_native
+      ? backendPatchFilamentDryingNative(s_filament_id, s_fill, DRYING_WRITE_TIMEOUT)
+      : backendPatchFilamentDrying(s_filament_id, s_spool_id, s_value, DRYING_WRITE_TIMEOUT);
+  logSDf("Drying: '%s' for filament %d / spool %d, %s, HTTP %d",
+         s_value, s_filament_id, s_spool_id, s_native ? "native" : "text", code);
 }

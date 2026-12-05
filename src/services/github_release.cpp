@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
+#include <StreamString.h>
 #include <Update.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
@@ -11,6 +12,8 @@
 #include "mbedtls/sha256.h"
 
 #include "hardware/sd_logger.h"
+#include "services/asset_digest.h"
+#include "services/notes_cut.h"
 #include "services/ota_state.h"
 
 #define GH_REPO "Niko11111/SpoolmanScale"
@@ -22,6 +25,18 @@ static uint32_t imageSizeOf(JsonVariantConst rel) {
   for (JsonObjectConst a : rel["assets"].as<JsonArrayConst>())
     if (strcmp(a["name"] | "", GH_IMAGE_ASSET) == 0) return a["size"] | 0u;
   return 0;
+}
+
+// The image's checksum out of the same list, "" when the asset carries no
+// digest (services/asset_digest.h).
+static void imageShaOf(JsonVariantConst rel, char *hex, size_t hex_len) {
+  if (!hex || hex_len == 0) return;
+  hex[0] = '\0';
+  for (JsonObjectConst a : rel["assets"].as<JsonArrayConst>())
+    if (strcmp(a["name"] | "", GH_IMAGE_ASSET) == 0) {
+      assetDigestSha256(a["digest"] | "", hex, hex_len);
+      return;
+    }
 }
 
 // No bytes for this long while the socket is still open: the download is
@@ -39,47 +54,90 @@ void githubTrust(WiFiClientSecure &client) {
   client.setCACertBundle(x509_crt_bundle_start, x509_crt_bundle_end - x509_crt_bundle_start);
 }
 
-bool githubLatestTag(bool prerelease, char *tag, size_t tag_len,
-                     char *published, size_t pub_len,
-                     char *err, size_t err_len, uint32_t *image_size) {
-  if (!tag || tag_len == 0) return false;
-  tag[0] = '\0';
-  uint32_t found_size = 0;
-  if (image_size) *image_size = 0;
-  if (published && pub_len) published[0] = '\0';
-  if (err && err_len) err[0] = '\0';
+// One API request: connection, answer and body all have to arrive.
+#define GH_API_TIMEOUT_MS  8000
+// A failed connection or a body cut short is tried once more: both have been
+// seen on a request that went through when asked again. A 404 or a 403 is
+// GitHub's answer and is not asked twice.
+#define GH_API_ATTEMPTS    2
+#define GH_API_RETRY_MS    500
 
+// One attempt at an API URL. The status code, or a negative HTTPClient error
+// when the request or the body did not make it; body holds the whole answer
+// only on 200.
+static int ghApiAttempt(const String &url, String &body) {
   WiFiClientSecure client;
   githubTrust(client);
   HTTPClient http;
+  http.begin(client, url);
+  http.addHeader("User-Agent", "SpoolmanScale-ESP32");
+  http.setConnectTimeout(GH_API_TIMEOUT_MS);
+  http.setTimeout(GH_API_TIMEOUT_MS);
+  const int code = http.GET();
+  if (code != 200) {
+    // 404 is the ordinary answer for a tag that was never published.
+    if (code != 404)
+      logSDf("GitHub API: %s - %d %s", url.c_str(), code,
+             code < 0 ? HTTPClient::errorToString(code).c_str() : "");
+    http.end();
+    return code;
+  }
+  // Read into a String rather than parsed off the socket: http.getStream()
+  // hands back the raw client, which skips HTTPClient's chunked decoding, and
+  // GitHub answers chunked. Not through http.getString() either: it drops the
+  // error of a connection lost mid-body and hands back what came so far, which
+  // then failed as "JSON: IncompleteInput" with no word of the network.
+  StreamString got;
+  if (http.getSize() > 0) got.reserve(http.getSize() + 1);
+  const int read = http.writeToStream(&got);
+  http.end();
+  if (read < 0) {
+    logSDf("GitHub API: %s - body cut off after %u bytes, %d %s", url.c_str(),
+           (unsigned)got.length(), read, HTTPClient::errorToString(read).c_str());
+    return read;
+  }
+  body = std::move(got);
+  return code;
+}
+
+// An API URL with one retry for a failure on the way. err gets "HTTP <code>"
+// for anything but 200, fit to be shown as it is.
+static int ghApiGet(const String &url, String &body, char *err, size_t err_len) {
+  int code = 0;
+  for (int attempt = 1; attempt <= GH_API_ATTEMPTS; attempt++) {
+    if (attempt > 1) delay(GH_API_RETRY_MS);
+    code = ghApiAttempt(url, body);
+    if (code >= 0) break;
+  }
+  if (code != 200 && err && err_len) snprintf(err, err_len, "HTTP %d", code);
+  return code;
+}
+
+bool githubLatestTag(bool prerelease, char *tag, size_t tag_len,
+                     char *published, size_t pub_len,
+                     char *err, size_t err_len, uint32_t *image_size,
+                     char *image_sha, size_t sha_len) {
+  if (!tag || tag_len == 0) return false;
+  tag[0] = '\0';
+  uint32_t found_size = 0;
+  char found_sha[ASSET_SHA256_HEX_LEN + 1] = "";
+  if (image_size) *image_size = 0;
+  if (image_sha && sha_len) image_sha[0] = '\0';
+  if (published && pub_len) published[0] = '\0';
+  if (err && err_len) err[0] = '\0';
+
   // per_page caps the list. Unbounded it answers with every release ever cut -
-  // 109 KB at the time of writing, against roughly 145 KB of free heap.
+  // 109 KB at the time of writing. The filter below keeps the parsed document
+  // small; the body itself lands in PSRAM.
   String url = prerelease
     ? "https://api.github.com/repos/" GH_REPO "/releases?per_page=3"
     : "https://api.github.com/repos/" GH_REPO "/releases/latest";
-  http.begin(client, url);
-  http.addHeader("User-Agent", "SpoolmanScale-ESP32");
-  http.setTimeout(8000);
   const uint32_t heap_before = ESP.getFreeHeap();
-  int code = http.GET();
-  Serial.printf("GitHub API: %d\n", code);
-
-  if (code != 200) {
-    if (err && err_len) snprintf(err, err_len, "HTTP %d", code);
-    http.end();
-    return false;
-  }
-
-  // Read as a String rather than straight off the socket. http.getStream()
-  // hands back the raw client, which skips HTTPClient's chunked decoding - and
-  // this endpoint answers chunked as soon as the list is not capped. The
-  // memory win never came from the stream anyway: it comes from per_page and
-  // from the filter, which is what keeps the parsed document small. With
-  // per_page=3 the body is around 27 kB and bounded.
-  String payload = http.getString();
+  String payload;
+  const int code = ghApiGet(url, payload, err, err_len);
+  if (code != 200) return false;
   const int    payload_len = payload.length();
   const uint32_t heap_parse = ESP.getFreeHeap();
-  http.end();
 
   DeserializationError jerr;
   int entries = 0;
@@ -94,6 +152,7 @@ bool githubLatestTag(bool prerelease, char *tag, size_t tag_len,
     f["draft"] = true;
     f["assets"][0]["name"] = true;
     f["assets"][0]["size"] = true;
+    f["assets"][0]["digest"] = true;
 
     JsonDocument doc;
     jerr = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
@@ -113,6 +172,7 @@ bool githubLatestTag(bool prerelease, char *tag, size_t tag_len,
           }
           found_size = imageSizeOf(rel);
           if (image_size) *image_size = found_size;
+          imageShaOf(rel, found_sha, sizeof(found_sha));
           break;
         }
       }
@@ -123,6 +183,7 @@ bool githubLatestTag(bool prerelease, char *tag, size_t tag_len,
     filter["published_at"] = true;
     filter["assets"][0]["name"] = true;
     filter["assets"][0]["size"] = true;
+    filter["assets"][0]["digest"] = true;
 
     JsonDocument doc;
     jerr = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
@@ -137,6 +198,7 @@ bool githubLatestTag(bool prerelease, char *tag, size_t tag_len,
       }
       found_size = imageSizeOf(doc);
       if (image_size) *image_size = found_size;
+      imageShaOf(doc, found_sha, sizeof(found_sha));
     }
   }
 
@@ -146,6 +208,10 @@ bool githubLatestTag(bool prerelease, char *tag, size_t tag_len,
   logSDf("OTA check: HTTP %d len=%d heap %u->%u pre=%d err=%s entries=%d tag='%s' image=%u",
          code, payload_len, (unsigned)heap_before, (unsigned)heap_parse,
          prerelease ? 1 : 0, jerr.c_str(), entries, tag, (unsigned)found_size);
+  // A line of its own: 64 hex digits behind the one above ran past the 160
+  // characters a log line keeps.
+  if (tag[0]) logSDf("OTA check: %s sha256=%s", tag, found_sha[0] ? found_sha : "none");
+  if (image_sha && sha_len) snprintf(image_sha, sha_len, "%s", found_sha);
   Serial.printf("OTA check: len=%d heap %u->%u err=%s entries=%d tag='%s'\n",
                 payload_len, (unsigned)heap_before, (unsigned)heap_parse,
                 jerr.c_str(), entries, tag);
@@ -183,10 +249,6 @@ static bool tagLooksSafe(const char *tag) {
   return n < 40;
 }
 
-// Long enough for the release notes this project writes - they run about 5 kB -
-// with room to spare, and short enough that a pasted build log cannot matter.
-#define GH_NOTES_MAX 8000
-
 bool githubReleaseByTag(const char *tag, GithubRelease &out,
                         char *err, size_t err_len) {
   out.tag[0] = out.name[0] = out.published[0] = '\0';
@@ -199,27 +261,18 @@ bool githubReleaseByTag(const char *tag, GithubRelease &out,
     return false;
   }
 
-  WiFiClientSecure client;
-  githubTrust(client);
-  HTTPClient http;
   String url = "https://api.github.com/repos/" GH_REPO "/releases/tags/";
   url += tag;
-  http.begin(client, url);
-  http.addHeader("User-Agent", "SpoolmanScale-ESP32");
-  http.setTimeout(8000);
-  int code = http.GET();
+  String payload;
+  const int code = ghApiGet(url, payload, err, err_len);
 
   // 404 is the ordinary answer for a build that was never published - a local
   // one, or an image pushed through the browser. Told apart from a real
   // failure so the page can say which it was.
   if (code != 200) {
-    if (err && err_len) snprintf(err, err_len, code == 404 ? "notfound" : "HTTP %d", code);
-    http.end();
+    if (code == 404 && err && err_len) snprintf(err, err_len, "%s", "notfound");
     return false;
   }
-
-  String payload = http.getString();
-  http.end();
 
   JsonDocument filter;
   filter["tag_name"]     = true;
@@ -244,9 +297,13 @@ bool githubReleaseByTag(const char *tag, GithubRelease &out,
   out.published[sizeof(out.published) - 1] = '\0';
   out.prerelease = doc["prerelease"] | false;
 
+  // How much of the notes goes on to the page: services/notes_cut.h.
   const char *b = doc["body"] | "";
-  if (strlen(b) > GH_NOTES_MAX) {
-    out.notes = String(b).substring(0, GH_NOTES_MAX);
+  const size_t body_len = strlen(b);
+  const size_t keep = notesCutLength(b, body_len, GH_NOTES_MAX);
+  if (keep < body_len) {
+    out.notes.reserve(keep + 4);
+    out.notes.concat(b, keep);
     out.notes += "\n...";
   } else {
     out.notes = b;

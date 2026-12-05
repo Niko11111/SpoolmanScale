@@ -10,12 +10,14 @@
 #include "app/app_state.h"
 #include "app_config.h"
 #include "hardware/sd_logger.h"
+#include "hardware/sound.h"
 #include "services/github_release.h"
 #include "services/partition_layout.h"
 #include "services/ota_state.h"
 #include "services/prefs_store.h"
 #include "services/update_check.h"
 #include "services/version_compare.h"
+#include "ui/ota_browser.h"
 #include "ui/ota_github.h"
 #include "ui/update_badges.h"
 #include "web/web_access.h"
@@ -125,6 +127,7 @@ void otaWebGithubTick() {
   if (githubFlashTag(gh_web_flash_tag, otaExpectedSha(gh_web_flash_tag),
                      webFlashProgress, err, sizeof(err))) {
     logSD("Reboot: GitHub update written");
+    soundPlay(SND_UPDATE_OK);   // over well before the restart below
     if (lbl_ota_status) lv_label_set_text(lbl_ota_status, T(STR_OTA_SUCCESS));
     lv_timer_handler();
     delay(1500);
@@ -132,7 +135,8 @@ void otaWebGithubTick() {
   }
   otaGithubOverlayHide();
   logSDf("OTA: install failed - %s", err);
-  if (lbl_ota_status) lv_label_set_text(lbl_ota_status, T(STR_OTA_FAIL));
+  soundPlay(SND_UPDATE_FAIL);
+  otaBrowserShowUploadFailed();
 }
 
 static String body() {
@@ -165,7 +169,7 @@ static String body() {
   }
   h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_FIRMWARE);
-  h += F("</h2><div class='rows' style='margin-bottom:16px'>"
+  h += F("</h2><div class='rows'>"
          "<div class='row'><span class='k'>");
   h += T(STR_W_FW_INSTALLED);
   h += F("</span><span class='v mono'>");
@@ -185,7 +189,7 @@ static String body() {
   h += F("</span><span class='v' id='fwsince' data-t='");
   h += String((unsigned long)firmwareInstalledAt());
   h += F("'></span></div></div>"
-         "<button class='quiet' id='fwnb' onclick='fwNotes()' disabled>");
+         "<button class='quiet' id='fwnb' onclick='fwNotes()' data-ic='nt' disabled>");
   h += T(STR_W_FW_NOTES);
   h += F("</button>"
          "<pre id='fwn' class='notes'></pre>"
@@ -194,7 +198,7 @@ static String body() {
          "<div class='field'><label>");
   h += T(STR_W_FW_FILE);
   h += F("</label><div class='inrow'>"
-         "<label class='filebtn'>");
+         "<label class='filebtn' data-ic='fo'>");
   h += T(STR_W_FW_CHOOSE);
   // No `required` on the hidden input: the browser cannot point at a hidden
   // control to complain, so the form would just do nothing. The submit button
@@ -204,7 +208,7 @@ static String body() {
   h += htmlEsc(T(STR_W_FW_NOFILE));
   h += F("'>");
   h += T(STR_W_FW_NOFILE);
-  h += F("</span><button type='submit' id='fwgo' disabled>");
+  h += F("</span><button type='submit' id='fwgo' data-ic='up' disabled>");
   h += T(STR_W_FW_FLASH);
   h += F("</button></div><span class='hint'>");
   h += T(STR_W_FW_HINT);
@@ -214,21 +218,15 @@ static String body() {
   // in front of the scale. The channel is the one setting behind both, so the
   // two screens cannot end up looking at different release lists.
   h += F("<div class='card wide'><h2>");
-  h += T(STR_W_C_FW_GITHUB);
-  h += F("</h2><div class='rows' style='margin-bottom:16px'>"
+  h += T(STR_OTA_GITHUB);
+  h += F("</h2><div class='rows'>"
          "<div class='row'><span class='k'>");
-  h += T(STR_W_FW_CHANNEL);
-  h += F("</span><span class='v'>"
-         "<select id='ghch' style='flex:0 0 auto' onchange='ghCheck(false)'>"
-         "<option value='0'");
-  if (!gh_prerelease) h += F(" selected");
-  h += F(">");
-  h += T(STR_W_FW_CH_STABLE);
-  h += F("</option><option value='1'");
-  if (gh_prerelease) h += F(" selected");
-  h += F(">");
-  h += T(STR_W_FW_CH_PRE);
-  h += F("</option></select></span></div>"
+  // On and off, so a switch, as on the device (GitHub Update > Pre-release).
+  h += T(STR_GH_OTA_PRERELEASE);
+  h += F("</span><span class='v'><label class='check' style='margin:0'>"
+         "<span class='switch'><input id='ghch' type='checkbox'");
+  if (gh_prerelease) h += F(" checked");
+  h += F("><i></i></span></label></span></div>"
          "<div class='row'><span class='k'>");
   h += T(STR_W_FW_LATEST);
   h += F("</span><span class='v mono' id='ghlt'>");
@@ -237,16 +235,16 @@ static String body() {
          "<div class='row'><span class='k'>");
   h += T(STR_W_FW_RELEASED);
   h += F("</span><span class='v' id='ghrel'>-</span></div></div>"
-         "<div class='inrow'><button class='quiet' id='ghck' onclick='ghCheck()'>");
+         "<div class='inrow'><button class='quiet' id='ghck' onclick='ghCheck()' data-ic='re'>");
   h += T(STR_W_FW_CHECK);
   // A check that already found something - the daily background one included
   // - leaves the buttons ready, rather than making the visitor repeat it.
   const bool have_latest = (gh_latest_version[0] != '\0');
-  h += F("</button><button id='ghin' onclick='ghInstall()'");
+  h += F("</button><button id='ghin' onclick='ghInstall()' data-ic='dl'");
   if (!(update_available && have_latest)) h += F(" disabled");
   h += F(">");
   h += T(STR_W_FW_INSTALL);
-  h += F("</button><button class='quiet' id='ghnb' onclick='ghNotes()'");
+  h += F("</button><button class='quiet' id='ghnb' onclick='ghNotes()' data-ic='nt'");
   if (!have_latest) h += F(" disabled");
   h += F(">");
   h += T(STR_W_FW_WHATSNEW);
@@ -420,7 +418,7 @@ static String body() {
          "var b=document.getElementById('ghck');"
          "b.disabled=true;b.textContent=G.checking;ghSay('');"
          "var again=false;n=n||0;"
-         "fetch('/api/ota/check?pre='+document.getElementById('ghch').value"
+         "fetch('/api/ota/check?pre='+(document.getElementById('ghch').checked?1:0)"
          "+(auto?'&auto=1':''),"
          // 202: the device has asked GitHub and is not back yet. Asked again
          // in a second; the button stays "checking" meanwhile.
@@ -499,6 +497,7 @@ static String body() {
          "},1000);"
          "}).catch(()=>{document.getElementById('rbox').style.display='none';"
          "ghSay(G.fail,true);});}"
+         "document.getElementById('ghch').addEventListener('change',()=>ghCheck(false));"
          "fwInit();"
          "</script>");
   return h;
@@ -623,15 +622,19 @@ static void ghCheckFinish(WebServer &srv) {
     srv.send(200, "application/json", reply);
     return;
   }
-  char tag[40], pub[24];
+  char tag[40], pub[24], sha[sizeof(r.image_sha)];
   strncpy(tag, r.tag, sizeof(tag) - 1); tag[sizeof(tag) - 1] = '\0';
   strncpy(pub, r.pub, sizeof(pub) - 1); pub[sizeof(pub) - 1] = '\0';
+  snprintf(sha, sizeof(sha), "%s", r.image_sha);
   const uint32_t image_size = r.image_size;
   webJobTake();
 
   {
     strncpy(gh_latest_version, tag, sizeof(gh_latest_version) - 1);
     gh_latest_version[sizeof(gh_latest_version) - 1] = '\0';
+    // The install checks the image against it (otaExpectedSha()); without the
+    // daily check that was TLS alone.
+    otaRememberSha(tag, sha);
     const uint64_t remote = parseVersion(tag), running = parseVersion(FW_VERSION);
     // Newer but larger than this device's slot: not offered, the way to the
     // flasher instead - the same rule as the device's own check.
@@ -736,6 +739,8 @@ static void routesTail(WebServer &srv) {
         msg += F("</a></body></html>");
       }
       srv.send(200, "text/html", msg);
+      // The tone plays on its own task and is over before the restart below.
+      soundPlay(ok ? SND_UPDATE_OK : SND_UPDATE_FAIL);
       if (ok) {
         if (lbl_ota_status) lv_label_set_text(lbl_ota_status,
           T(STR_OTA_SUCCESS));
@@ -744,8 +749,7 @@ static void routesTail(WebServer &srv) {
         logSD("Reboot: OTA browser update success");
         ESP.restart();
       } else {
-        if (lbl_ota_status) lv_label_set_text(lbl_ota_status,
-          T(STR_OTA_FAIL));
+        otaBrowserShowUploadFailed();
       }
     },
     // Chunk handler.
@@ -817,7 +821,7 @@ static void routesTail(WebServer &srv) {
         ota_upload_total  = 0;
         otaGithubOverlayHide();
         logSD("OTA: upload aborted by the client");
-        if (lbl_ota_status) lv_label_set_text(lbl_ota_status, T(STR_OTA_FAIL));
+        otaBrowserShowUploadFailed();
       } else if (upload.status == UPLOAD_FILE_WRITE) {
         if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
           logSDf("OTA: write failed after %u bytes, error %u",
@@ -826,7 +830,7 @@ static void routesTail(WebServer &srv) {
           ota_upload_active = false;
           failed = true;
           otaGithubOverlayHide();
-          if (lbl_ota_status) lv_label_set_text(lbl_ota_status, T(STR_OTA_FAIL));
+          otaBrowserShowUploadFailed();
           return;
         }
         ota_upload_done += upload.currentSize;

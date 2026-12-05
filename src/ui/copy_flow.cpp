@@ -27,15 +27,20 @@
 #include "services/tag_field.h"
 #include "ui/info_popup.h"
 #include "ui/link_wait_card.h"
+#include "ui/list_row.h"
 #include "ui/loading_overlay.h"
 #include "ui/main_screen_helpers.h"
 #include "ui/navigation.h"
+#include "ui/price_pad.h"
 #include "ui/spoolman_lookup.h"
 #include "services/spool_tare.h"
 #include "ui/theme.h"
 #include "ui/db_pick_screen.h"
 #include "ui/entry_tile.h"
 #include "ui/tag_create_popup.h"
+#include "ui/copy_tagless.h"
+#include "ui/new_spool_done_popup.h"
+#include "app/id_spool.h"
 
 // From ui/spool_flow.cpp, see the same line in spoolman_lookup.cpp: what counts
 // as bound, for the spool cache a download here fills.
@@ -78,7 +83,7 @@ static bool  copy_fetch_pending      = false;   // copy entry: active or archive
 static bool  copy_fetch_archived     = false;
 static bool  copy_create_pending     = false;   // copy confirm OK
 static int   copy_create_sid = 0, copy_create_fid = 0;
-static float copy_create_ini = 0.0f, copy_create_spw = 0.0f;
+static float copy_create_ini = 0.0f, copy_create_spw = 0.0f, copy_create_price = 0.0f;
 static int   copy_row_refresh_pending = -1;
 static bool  copy_reload_pending      = false;  // "Reload" under the copy list
 // The list on screen is the one the cache holds, so it gets the strip.
@@ -102,18 +107,37 @@ void closeCopyListPopup() {
 }
 
 
+// Without a tag (ui/copy_tagless.h) there is nothing to link: the new spool
+// is shown by its id and a card says its number. Returns false like a link
+// that did not happen, so the callers leave the status line to the id spool.
+static void finishTagless(int new_spool_id) {
+  logSDf("finishCopyFlow: spool=%d without a tag", new_spool_id);
+  linkPickerClose();
+  // Before the card: showMainScreen() hides every overlay.
+  showMainScreen();
+  idSpoolAdopt(new_spool_id);
+  showNewSpoolDone(new_spool_id, idSpoolActive() && sm_id == new_spool_id);
+}
+
 bool finishCopyFlow(int new_spool_id, const char* tray_uuid_override) {
+  if (copyTaglessTake()) {
+    finishTagless(new_spool_id);
+    return false;
+  }
   // Bambu tags: use tray_uuid (long UUID from NFC block 9) - same logic as doLinkPatch
   // NTAG: use link_tag_uid (short UID used as Spoolman key)
   //
   // The override exists because g_tag is not permanent: the no-tag timer in
   // app_loop.cpp clears it 60 s after the tag was last seen. A caller that
   // took its own copy earlier hands it in here rather than reading a field
-  // that may have been wiped while a popup was waiting for an answer.
-  const char* tray = (tray_uuid_override && strlen(tray_uuid_override) == 32)
-                     ? tray_uuid_override : g_tag.tray_uuid;
+  // that may have been wiped while a popup was waiting for an answer. That
+  // holds for a short UID as much as for a tray uuid: link_tag_uid is cleared
+  // when a weak tag stops answering, and a spool created from the tag would
+  // then be left without one.
+  const bool given = tray_uuid_override && tray_uuid_override[0];
+  const char* tray = given ? tray_uuid_override : g_tag.tray_uuid;
   bool is_bambu_tag = (strlen(tray) == 32);
-  const char* tag_to_write = is_bambu_tag ? tray : link_tag_uid;
+  const char* tag_to_write = (is_bambu_tag || given) ? tray : link_tag_uid;
   logSDf("finishCopyFlow: spool=%d bambu=%d tag=%s", new_spool_id, (int)is_bambu_tag, tag_to_write);
   // Through the link itself, not beside it: the write with its conflict and
   // network answers, the uid index, the screen, and the questions a link
@@ -128,7 +152,7 @@ bool finishCopyFlow(int new_spool_id, const char* tray_uuid_override) {
 
 // Creates the new spool from the template, then attaches the tag.
 void doCopySpoolCreate(int template_spool_id, int template_filament_id,
-                       float template_initial, float template_spool_w) {
+                       float template_initial, float template_spool_w, float price) {
   if (!wifi_ok) return;
   // The template's empty spool is one someone stored, at whichever level
   // spoolTare() found it: the reading is weighed against it, and a full copy
@@ -150,9 +174,22 @@ void doCopySpoolCreate(int template_spool_id, int template_filament_id,
     // A spool the kept list does not have, and a row for it cannot be made up
     // from here. The stamp would catch it; BamBuddy has none.
     spoolCacheForget("spool created by copy");
+    // Before the link, which leaves for the main screen. A price that did not
+    // arrive costs the spool nothing, it only has to be said.
+    bool price_lost = false;
+    if (price > 0.0f) {
+      const int pc = backendPatchSpoolPrice(new_id, price, (float)start.initial_g);
+      price_lost = !backendWriteOk(pc);
+      if (price_lost) logSDf("Copy: price %.2f for spool %d -> HTTP %d", price, new_id, pc);
+    }
     // The spool exists either way; a tag that could not be bound has said so
     // on the status line, and that must stay readable.
-    if (finishCopyFlow(new_id)) statusMessageShow(T(STR_COPY_OK), UI_COL_GOOD);
+    if (finishCopyFlow(new_id)) {
+      if (price_lost) statusMessageShow(T(STR_TAGNEW_PRICE_LOST), UI_COL_WARN);
+      else            statusMessageShow(T(STR_COPY_OK), UI_COL_GOOD);
+    } else if (price_lost) {
+      newSpoolDonePriceLost();
+    }
     return;
   }
   Serial.printf("Copy spool POST failed: HTTP %d\n", code);
@@ -378,11 +415,7 @@ void showCopySpoolList() {
   lv_obj_t *btn_hdr_cancel = lv_btn_create(hdr);
   lv_obj_set_size(btn_hdr_cancel, 44, 44);
   lv_obj_align(btn_hdr_cancel, LV_ALIGN_RIGHT_MID, -4, 0);
-  lv_obj_set_style_bg_color(btn_hdr_cancel, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn_hdr_cancel, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn_hdr_cancel, 8, 0);
-  lv_obj_set_style_shadow_width(btn_hdr_cancel, 0, 0);
-  lv_obj_set_style_border_width(btn_hdr_cancel, 0, 0);
   lv_obj_add_event_cb(btn_hdr_cancel, [](lv_event_t *e) {
     logSD("BTN: CopyList -> Cancel");
     closeCopyListPopup();
@@ -390,9 +423,9 @@ void showCopySpoolList() {
   }, LV_EVENT_CLICKED, NULL);
   { lv_obj_t *l = lv_label_create(btn_hdr_cancel);
     lv_label_set_text(l, LV_SYMBOL_CLOSE);
-    lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_BAD_TEXT), 0);
     lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_18, 0);
     lv_obj_center(l); }
+  uiBtnRole(btn_hdr_cancel, BTN_CLOSE);
 
   // Separator
   lv_obj_t *div = lv_obj_create(scr_copy_list);
@@ -451,25 +484,13 @@ void showCopySpoolList() {
       logSDf("CopySpoolList: LVGL pool low, list cut at %d rows", i);
       break;
     }
-    lv_obj_t *row = lv_btn_create(list);
+    lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 56);
     if (!row) { logSDf("CopySpoolList: no room for a row, list cut at %d", i); break; }
-    lv_obj_set_size(row, 452, 56);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_radius(row, 6, 0);
-    lv_obj_set_style_shadow_width(row, 0, 0);
-    lv_obj_set_style_border_width(row, 1, 0);
-    lv_obj_set_style_border_color(row, lv_color_hex(UI_COL_LINE_SOFT), 0);
-    lv_obj_set_style_pad_all(row, 0, 0);
 
-    lv_obj_t *lbl_id = lv_label_create(row);
     char id_buf[10]; snprintf(id_buf, sizeof(id_buf), "%d", s.id);
-    lv_label_set_text(lbl_id, id_buf);
-    lv_obj_set_style_text_color(lbl_id, lv_color_hex(UI_COL_ACCENT), 0);
-    lv_obj_set_style_text_font(lbl_id, &lv_font_montserrat_ext_16, 0);
+    lv_obj_t *lbl_id = listRowLabel(row, LR_TEXT_ID, id_buf);
     lv_obj_align(lbl_id, LV_ALIGN_TOP_LEFT, 6, 5);
 
-    lv_obj_t *lbl_name = lv_label_create(row);
     char full_name[64];
     if (s.material[0]) {
       joinMaterialName(s.material, s.name, full_name, sizeof(full_name));
@@ -477,30 +498,17 @@ void showCopySpoolList() {
       strncpy(full_name, s.name, sizeof(full_name)-1);
     }
     full_name[sizeof(full_name)-1] = '\0';
-    lv_label_set_text(lbl_name, full_name);
-    lv_obj_set_style_text_color(lbl_name, lv_color_hex(UI_COL_INK), 0);
-    lv_obj_set_style_text_font(lbl_name, &lv_font_montserrat_ext_16, 0);
+    lv_obj_t *lbl_name = listRowLabel(row, LR_TEXT_NAME, full_name);
     lv_obj_align(lbl_name, LV_ALIGN_TOP_LEFT, 50, 5);
-    lv_label_set_long_mode(lbl_name, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(lbl_name, 396);
+    labelDotLine(lbl_name, 396);
 
-    lv_obj_t *swatch = lv_obj_create(row);
-    lv_obj_set_size(swatch, 14, 14);
+    lv_obj_t *swatch = listRowSwatch(row, s.color_hex);
     lv_obj_align(swatch, LV_ALIGN_BOTTOM_LEFT, 6, -6);
-    lv_obj_set_style_radius(swatch, 3, 0);
-    lv_obj_set_style_border_width(swatch, 1, 0);
-    lv_obj_set_style_border_color(swatch, lv_color_hex(UI_COL_RULE), 0);
-    lv_obj_set_style_pad_all(swatch, 0, 0);
-    lv_obj_clear_flag(swatch, LV_OBJ_FLAG_SCROLLABLE);
-    swatchPaintHex(swatch, s.color_hex);
 
-    lv_obj_t *lbl_rest = lv_label_create(row);
     char rest_buf[24];
     if (s.remaining <= 0 && s.total > 0) snprintf(rest_buf, sizeof(rest_buf), T(STR_NEW_SPOOL_WEIGHT_FMT), s.total);
     else snprintf(rest_buf, sizeof(rest_buf), "%.0f g", s.remaining);
-    lv_label_set_text(lbl_rest, rest_buf);
-    lv_obj_set_style_text_color(lbl_rest, lv_color_hex(UI_COL_CAPTION), 0);
-    lv_obj_set_style_text_font(lbl_rest, &lv_font_montserrat_ext_14, 0);
+    lv_obj_t *lbl_rest = listRowLabel(row, LR_TEXT_WEIGHT, rest_buf);
     lv_obj_align(lbl_rest, LV_ALIGN_BOTTOM_LEFT, 26, -5);
 
     lv_obj_add_event_cb(row, [](lv_event_t *e) {
@@ -554,7 +562,10 @@ static void copyEntryTiles(bool offer_from_tag, bool offer_from_db) {
   entryBottomRow(scr_copy_entry, id_text, [](lv_event_t *e) {
     link_id_input[0] = '\0';
     showIdInputPopup(strlen(g_tag.tray_uuid) == 32, true);
-  }, [](lv_event_t *e) { closeCopyEntryPopup(); });
+  }, [](lv_event_t *e) {
+    copyTaglessEnd("cancelled");
+    closeCopyEntryPopup();
+  });
 }
 
 // Entry popup: choose ID / Active spools / Archived spools
@@ -583,6 +594,7 @@ void showCopyEntryPopup() {
   // The same as Cancel below.
   flowCloseButton(scr_copy_entry, [](lv_event_t *e) {
     logSD("BTN: CopyEntry -> X");
+    copyTaglessEnd("closed");
     closeCopyEntryPopup();
   });
 
@@ -596,8 +608,10 @@ void showCopyEntryPopup() {
 
   // Context: material info if available
   lv_obj_t *lbl_ctx = lv_label_create(scr_copy_entry);
-  char ctx_buf[56];
-  if (strlen(g_tag.material) > 0) {
+  char ctx_buf[80];   // the tagless line in French needs more than the 56 it had
+  if (copyTaglessActive()) {
+    copyT(ctx_buf, sizeof(ctx_buf), STR_COPY_CTX_TAGLESS);
+  } else if (strlen(g_tag.material) > 0) {
     char fmt_c[48]; backendText(T(STR_LINK_CTX_NOT_IN_SM), fmt_c, sizeof(fmt_c));
     snprintf(ctx_buf, sizeof(ctx_buf), fmt_c, g_tag.material);
   } else if (strlen(link_tag_uid) > 0) {
@@ -613,8 +627,8 @@ void showCopyEntryPopup() {
   lv_obj_set_width(lbl_ctx, 450);
   lv_obj_align(lbl_ctx, LV_ALIGN_TOP_MID, 0, 60);
 
-  // A Bambu tag can become a spool by itself; a blank NTAG through the
-  // filament database. Never both: the one is a Bambu tag, the other not.
+  // A tag one of the input files recognises (tag_create.cpp) can become a
+  // spool by itself; a blank NTAG through the filament database. Never both.
   const bool offer_from_tag = tagCreateOffered();
   const bool offer_from_db  = !offer_from_tag && dbPickOffered();
   copyEntryTiles(offer_from_tag, offer_from_db);
@@ -805,15 +819,17 @@ static void copyRowRefresh(int idx) {
 }
 
 void copyCreateRequest(int template_spool_id, int template_filament_id,
-                       float template_initial, float template_spool_w) {
+                       float template_initial, float template_spool_w, float price) {
   copy_create_sid = template_spool_id;
   copy_create_fid = template_filament_id;
   copy_create_ini = template_initial;
   copy_create_spw = template_spool_w;
+  copy_create_price = price;
   copy_create_pending = true;
 }
 
 void copyFlowDeferredActions() {
+  pricePadTick();   // the copy confirmation has one too
   copyFetchTick();
   if (copy_reload_pending) {
     copy_reload_pending = false;
@@ -847,6 +863,7 @@ void copyFlowDeferredActions() {
     closeCopyConfirmPopup();
     closeCopyListPopup();
     closeCopyEntryPopup();
-    doCopySpoolCreate(copy_create_sid, copy_create_fid, copy_create_ini, copy_create_spw);
+    doCopySpoolCreate(copy_create_sid, copy_create_fid, copy_create_ini, copy_create_spw,
+                      copy_create_price);
   }
 }

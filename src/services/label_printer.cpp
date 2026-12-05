@@ -9,6 +9,7 @@
 #include "services/niimbot.h"
 #include "services/phomemo_m_series.h"
 #include "services/prefs_store.h"
+#include "services/tspl_printer.h"
 
 // The NVS keys. 15 characters at most, and never renamed: they sit in the
 // NVS of every device that ever picked a printer.
@@ -18,6 +19,10 @@
 #define LP_KEY_W     "printer_w"
 #define LP_KEY_H     "printer_h"
 #define LP_KEY_ASK   "printer_ask"
+// The last unchecked size picked, which the print sheet's size button keeps
+// in its round next to the checked ones (Nikolai, 18.11.2026).
+#define LP_KEY_CUSTOM_W "printer_cw"
+#define LP_KEY_CUSTOM_L "printer_cl"
 // The offset belongs to one printer, not to the scale: "px" and the device's
 // address without colons, 14 characters. A second printer starts at 0, and
 // the first gets its own back when it is picked again (Nikolai, 30.09.2026).
@@ -32,8 +37,11 @@ static const LabelPrinterProfile PROFILE_M220 = {
 };
 // M110: 48 mm head, 384 dots. Same transport, own preamble. A user printed
 // with this profile on an M100 (09.2026), which proves the M110 bytes.
+// Phomemo sells rolls from 20 to 50 mm for the M100, M110, M110S and M120;
+// a 50 mm roll prints 48 mm of it, as on the NIIMBOT B1. Asked for by a
+// user (05.12.2026); nobody has printed 50 mm on a Phomemo yet.
 static const LabelPrinterProfile PROFILE_M110 = {
-  LP_MODEL_M110, "Phomemo", "M110", 40, 30, 20, 48, 10, 150, 384, 384, false, true,
+  LP_MODEL_M110, "Phomemo", "M110", 40, 30, 20, 50, 10, 150, 384, 384, false, true,
   203, LP_PROTO_PHOMEMO_M110
 };
 // M110S: the M110's bytes, but its roll runs against the right wall, and a
@@ -43,19 +51,19 @@ static const LabelPrinterProfile PROFILE_M110 = {
 // it: a base width of 0 does that here, and leaves no offset to set. The
 // reporter's calibration page sat centred on 40 x 30 with beta.63.
 static const LabelPrinterProfile PROFILE_M110S = {
-  LP_MODEL_M110S, "Phomemo", "M110S", 40, 30, 20, 48, 10, 150, 0, 384, false, true,
+  LP_MODEL_M110S, "Phomemo", "M110S", 40, 30, 20, 50, 10, 150, 0, 384, false, true,
   203, LP_PROTO_PHOMEMO_M110
 };
 // M100: the M110's head and bytes under its own name, so a user finds it.
 static const LabelPrinterProfile PROFILE_M100 = {
-  LP_MODEL_M100, "Phomemo", "M100", 40, 30, 20, 48, 10, 150, 384, 384, false, true,
+  LP_MODEL_M100, "Phomemo", "M100", 40, 30, 20, 50, 10, 150, 384, 384, false, true,
   203, LP_PROTO_PHOMEMO_M110
 };
 // The siblings Phomemo sells the same label rolls for. phomemo-tools shows
 // the M120 speaking the M110 protocol; the M200 and M221 take the M220's
 // 20 to 80 mm stock at 203 dpi. Experimental until a user has printed.
 static const LabelPrinterProfile PROFILE_M120 = {
-  LP_MODEL_M120, "Phomemo", "M120", 40, 30, 20, 48, 10, 150, 384, 384, true, true,
+  LP_MODEL_M120, "Phomemo", "M120", 40, 30, 20, 50, 10, 150, 384, 384, true, true,
   203, LP_PROTO_PHOMEMO_M110
 };
 static const LabelPrinterProfile PROFILE_M200 = {
@@ -65,6 +73,19 @@ static const LabelPrinterProfile PROFILE_M200 = {
 static const LabelPrinterProfile PROFILE_M221 = {
   LP_MODEL_M221, "Phomemo", "M221", 40, 30, 20, 75, 10, 150, 576, 648, true, true,
   203, LP_PROTO_PHOMEMO_M220
+};
+
+// PM241-BT and PM245-BT: a 4 x 6 inch shipping label printer, 203 dpi direct thermal, head
+// 108 mm (864 dots), stock 25 to 117 mm wide. It speaks TSPL, and unlike the
+// M-series it has no rolls held against a wall: the printer places the label
+// from SIZE, so the row is as wide as the label and there is no offset to set
+// (base width 0, as on the M110S). Reaches the scale over BLE only, the
+// Phomemo ff00 service. A user printed on a PM245-BT (PR #80, 09.11.2026);
+// the PM241-BT is the same class but has not been tried, so only it is
+// marked untried, and the profile itself no longer experimental.
+static const LabelPrinterProfile PROFILE_PM241 = {
+  LP_MODEL_PM241, "Phomemo", "PM245-BT, PM241-BT", 40, 30, 25, 108, 10, 150, 0, 864, false, true,
+  203, LP_PROTO_TSPL, "PM241-BT"
 };
 
 // NIIMBOT's 50 mm class: B1, B21, B21S and B21 C2B at 384 dots, the B203 at
@@ -87,28 +108,38 @@ static const LabelPrinterProfile PROFILE_NIIMBOT_M2 = {
   LP_MODEL_NIIMBOT_M2, "NIIMBOT", "M2", 50, 30, 50, 50, 10, 150, 568, 568, false, false,
   300, LP_PROTO_NIIMBOT
 };
+// NIIMBOT B1 Pro: model id 0x1001, 300 dpi, a 567 dot head, which is 71 bytes
+// and so a 568 dot row, as on the M2. It prints by heat on the paper, no
+// ribbon, so the label does not survive the dryer, and takes rolls from 20 to
+// 50 mm wide like the B1. Its print sequence is the V4 task, the one the D110
+// M has on protocol 4; the B1 Pro itself reports protocol 5. A user printed on
+// one with this change on dev, v0.8.4-beta.69 (24.11.2026).
+static const LabelPrinterProfile PROFILE_NIIMBOT_B1PRO = {
+  LP_MODEL_NIIMBOT_B1PRO, "NIIMBOT", "B1 Pro", 50, 30, 20, 50, 10, 150, 568, 568, false, true,
+  300, LP_PROTO_NIIMBOT
+};
+
+// NIIMBOT D110 and D110 M: 96 dots, 12 mm, 203 dpi, each on its task from
+// niimbluelib (the D110 M on the V4 task from protocol 4 on). The roll runs
+// lengthwise under the head, so a 12 x 40 label is 96 dots across and 320
+// along the feed, and what is on it is drawn lying and turned
+// (labelPrinterIsTape()). Only 12 x 40, the roll a D110 M reports as
+// T12*40-160 (31.10.2026); 12 mm is all the head prints, a wider roll would
+// print the same 12. A user printed a test and a spool label on a D110 M
+// (01.11.2026); the D110 shares the renderer but has not been tried. The
+// proven one comes first in the name.
+static const LabelPrinterProfile PROFILE_NIIMBOT_D110 = {
+  LP_MODEL_NIIMBOT_D110, "NIIMBOT", "D110 M, D110", 12, 40, 12, 12, 40, 40, 96, 96, false, true,
+  203, LP_PROTO_NIIMBOT, "D110"
+};
 
 const LabelPrinterModel LABEL_PRINTER_MODELS[] = {
   LP_MODEL_M220, LP_MODEL_NIIMBOT_M2, LP_MODEL_M110, LP_MODEL_M110S, LP_MODEL_M100,
-  LP_MODEL_NIIMBOT_B, LP_MODEL_M120, LP_MODEL_M200, LP_MODEL_M221,
+  LP_MODEL_NIIMBOT_B, LP_MODEL_NIIMBOT_B1PRO, LP_MODEL_NIIMBOT_D110, LP_MODEL_M120,
+  LP_MODEL_M200, LP_MODEL_M221,
+  LP_MODEL_PM241,
 };
 const int LABEL_PRINTER_MODEL_COUNT = sizeof(LABEL_PRINTER_MODELS) / sizeof(LABEL_PRINTER_MODELS[0]);
-
-// The two sizes printed and checked on the M220 for 0.8.0 (Nikolai,
-// 26.09.2026). 40 x 20 and 30 x 20 leave no room for the code; the larger
-// ones come back with the label presets.
-const LabelMediaSize LABEL_MEDIA_SIZES[] = {
-  {40, 30}, {50, 30},
-};
-const int LABEL_MEDIA_SIZE_COUNT = sizeof(LABEL_MEDIA_SIZES) / sizeof(LABEL_MEDIA_SIZES[0]);
-
-// 50 x 50 rolls are sold for the M220, the B1 and the M2, but no layout of
-// ours is drawn for them yet (Nikolai, 22.10.2026).
-const LabelMediaSize LABEL_MEDIA_SIZES_PLANNED[] = {
-  {50, 50},
-};
-const int LABEL_MEDIA_PLANNED_COUNT =
-  sizeof(LABEL_MEDIA_SIZES_PLANNED) / sizeof(LABEL_MEDIA_SIZES_PLANNED[0]);
 
 static LabelPrinterConfig s_config{};
 static bool s_loaded = false;
@@ -146,20 +177,35 @@ const LabelPrinterProfile& labelPrinterProfile(LabelPrinterModel model) {
     case LP_MODEL_M120: return PROFILE_M120;
     case LP_MODEL_M200: return PROFILE_M200;
     case LP_MODEL_M221: return PROFILE_M221;
+    case LP_MODEL_PM241: return PROFILE_PM241;
     case LP_MODEL_NIIMBOT_B:  return PROFILE_NIIMBOT_B;
     case LP_MODEL_NIIMBOT_M2: return PROFILE_NIIMBOT_M2;
+    case LP_MODEL_NIIMBOT_D110: return PROFILE_NIIMBOT_D110;
+    case LP_MODEL_NIIMBOT_B1PRO: return PROFILE_NIIMBOT_B1PRO;
     default:            return PROFILE_NONE;
   }
 }
 
+static LabelMediaRange rangeOf(const LabelPrinterProfile& p) {
+  return LabelMediaRange{ p.min_width_mm, p.max_width_mm, p.min_length_mm, p.max_length_mm,
+                          p.dpi, p.max_raster_width };
+}
+
+// In the profile's range and small enough for the canvas: a size kept from
+// another model or an older firmware may be neither (a 50 x 100 from the B1
+// is 1.3 MB at the M2's 300 dpi).
 static bool mediaFits(const LabelPrinterProfile& p, uint16_t w, uint16_t h) {
-  return p.model != LP_MODEL_NONE &&
-         w >= p.min_width_mm && w <= p.max_width_mm &&
-         h >= p.min_length_mm && h <= p.max_length_mm;
+  if (p.model == LP_MODEL_NONE) return false;
+  const LabelMediaStatus s = labelMediaStatus(rangeOf(p), w, h);
+  return s == LABEL_MEDIA_CHECKED || s == LABEL_MEDIA_UNCHECKED;
 }
 
 bool labelPrinterTakesMedia(LabelPrinterModel model, uint16_t width_mm, uint16_t length_mm) {
   return mediaFits(labelPrinterProfile(model), width_mm, length_mm);
+}
+
+LabelMediaRange labelPrinterMediaRange(LabelPrinterModel model) {
+  return rangeOf(labelPrinterProfile(model));
 }
 
 // What is stored is taken as it is, except for two things that would leave
@@ -222,6 +268,12 @@ bool labelPrinterSaveConfig(const LabelPrinterConfig& in) {
   ok = prefsPutInt(LP_KEY_H, s_want_l) && ok;
   char key[20];
   if (offsetKey(c.address, key, sizeof(key))) ok = prefsPutInt(key, c.x_offset) && ok;
+  // Only a size typed in: a suggested roll has its own card and would push
+  // the typed one out of the cards and the print sheet's round.
+  if (!labelMediaChecked(s_want_w, s_want_l) && !labelMediaSuggested(s_want_w, s_want_l)) {
+    ok = prefsPutInt(LP_KEY_CUSTOM_W, s_want_w) && ok;
+    ok = prefsPutInt(LP_KEY_CUSTOM_L, s_want_l) && ok;
+  }
   if (ok) { s_config = c; s_loaded = true; }
   else { s_want_w = want_w; s_want_l = want_l; }
   logSDf("Printer: config %s %s '%s' %ux%u mm offset %d (%d) %s",
@@ -235,6 +287,10 @@ bool labelPrinterConfigured(const LabelPrinterConfig& c) { return c.address[0] !
 
 bool labelPrinterRecommended(LabelPrinterModel model) {
   return model == LP_MODEL_M220 || model == LP_MODEL_NIIMBOT_M2;
+}
+
+bool labelPrinterIsTape(LabelPrinterModel model) {
+  return model == LP_MODEL_NIIMBOT_D110;
 }
 
 bool labelPrinterForget() {
@@ -266,8 +322,8 @@ uint16_t labelPrinterRasterWidth(LabelPrinterModel model, uint16_t media_width_m
   return width > p.max_raster_width ? p.max_raster_width : width;
 }
 
-// Every Phomemo head is at least as wide as its widest stock, so there this
-// is the plain conversion; a 50 mm roll on a 48 mm head prints 48 mm of it.
+// The plain conversion, cut to the row: a roll wider than the head prints
+// what the head reaches, so a 50 mm roll on a 48 mm head prints 48 mm of it.
 uint16_t labelPrinterContentWidth(LabelPrinterModel model, uint16_t media_width_mm) {
   const uint16_t dots = labelPrinterDotsForMm(model, media_width_mm);
   const uint16_t row = labelPrinterRasterWidth(model, media_width_mm);
@@ -331,7 +387,10 @@ static LabelPrintResult fromBle(BleWriteResult r) {
 static LabelPrintResult printNiimbot(const LabelPrinterProfile& p, const LabelPrinterConfig& c,
                                      const LabelRaster& image, BleProgressFn progress) {
   NiimbotJobInfo info{};
-  const NiimbotClass cls = p.model == LP_MODEL_NIIMBOT_M2 ? NB_CLASS_M2 : NB_CLASS_B;
+  const NiimbotClass cls = p.model == LP_MODEL_NIIMBOT_M2     ? NB_CLASS_M2
+                          : p.model == LP_MODEL_NIIMBOT_D110  ? NB_CLASS_D110
+                          : p.model == LP_MODEL_NIIMBOT_B1PRO ? NB_CLASS_B1_PRO
+                                                              : NB_CLASS_B;
   const NiimbotResult r = niimbotPrint(c.address, image, cls, progress, &info);
   logSDf("Printer: NIIMBOT %s result=%d model=0x%04X transport=%d", p.name, (int)r,
          (unsigned)info.model_id, (int)info.transport);
@@ -364,6 +423,8 @@ LabelPrintResult labelPrinterPrint(const LabelPrinterConfig& c, const LabelRaste
   if (!labelPrinterRasterFits(c.model, image, c.media_width_mm, c.media_length_mm))
     return LP_MEDIA_MISMATCH;
   if (p.protocol == LP_PROTO_NIIMBOT) return printNiimbot(p, c, image, progress);
+  if (p.protocol == LP_PROTO_TSPL)
+    return fromBle(tsplPrint(c.address, image, c.media_width_mm, c.media_length_mm, progress));
   const PhomemoModel pm = p.protocol == LP_PROTO_PHOMEMO_M220 ? PHOMEMO_M220 : PHOMEMO_M110;
   return fromBle(phomemoMSeriesPrint(pm, c.address, image, progress));
 }
@@ -397,23 +458,33 @@ int labelPrintResultString(LabelPrintResult r) {
   }
 }
 
-// The next stock size the model can take, after the current one; the first
-// fitting one when the current one is not in the table.
+LabelMediaSize labelPrinterCustomMedia() {
+  const int w = prefsGetInt(LP_KEY_CUSTOM_W, 0), l = prefsGetInt(LP_KEY_CUSTOM_L, 0);
+  if (w > 0 && l > 0) return LabelMediaSize{ (uint8_t)w, (uint8_t)l };
+  // Set before the size was remembered: the one in effect, if it is unchecked.
+  const LabelPrinterConfig c = labelPrinterLoadConfig();
+  if (labelMediaChecked(c.media_width_mm, c.media_length_mm)) return LabelMediaSize{ 0, 0 };
+  return LabelMediaSize{ (uint8_t)c.media_width_mm, (uint8_t)c.media_length_mm };
+}
+
+// The round: the checked sizes the model takes, then the own one. A size not
+// in it, the own one forgotten, goes on to the first.
 void labelPrinterNextMedia(LabelPrinterConfig& c) {
-  const LabelPrinterProfile& p = labelPrinterProfile(c.model);
-  int at = -1;
+  LabelMediaSize round[LABEL_MEDIA_SIZE_COUNT + 1];
+  int n = 0;
   for (int i = 0; i < LABEL_MEDIA_SIZE_COUNT; i++)
-    if (LABEL_MEDIA_SIZES[i].width_mm == c.media_width_mm &&
-        LABEL_MEDIA_SIZES[i].length_mm == c.media_length_mm) { at = i; break; }
-  for (int step = 1; step <= LABEL_MEDIA_SIZE_COUNT; step++) {
-    const LabelMediaSize& s = LABEL_MEDIA_SIZES[(at + step) % LABEL_MEDIA_SIZE_COUNT];
-    if (s.width_mm >= p.min_width_mm && s.width_mm <= p.max_width_mm &&
-        s.length_mm >= p.min_length_mm && s.length_mm <= p.max_length_mm) {
-      c.media_width_mm = s.width_mm;
-      c.media_length_mm = s.length_mm;
-      return;
-    }
-  }
+    if (labelPrinterTakesMedia(c.model, LABEL_MEDIA_SIZES[i].width_mm, LABEL_MEDIA_SIZES[i].length_mm))
+      round[n++] = LABEL_MEDIA_SIZES[i];
+  const LabelMediaSize own = labelPrinterCustomMedia();
+  if (own.width_mm && !labelMediaChecked(own.width_mm, own.length_mm) &&
+      labelPrinterTakesMedia(c.model, own.width_mm, own.length_mm))
+    round[n++] = own;
+  if (n == 0) return;
+  int at = -1;
+  for (int i = 0; i < n; i++)
+    if (round[i].width_mm == c.media_width_mm && round[i].length_mm == c.media_length_mm) at = i;
+  c.media_width_mm = round[(at + 1) % n].width_mm;
+  c.media_length_mm = round[(at + 1) % n].length_mm;
 }
 
 bool labelPrinterAskFirst() {

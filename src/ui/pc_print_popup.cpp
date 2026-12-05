@@ -6,6 +6,7 @@
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
 #include "hardware/sd_logger.h"
+#include "hardware/sound.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
 #include "services/filaman_labels.h"
@@ -103,16 +104,11 @@ static void styleKind(lv_obj_t* b, bool enabled) {
 
 // Cancel, and OK under a refusal: the print card's quiet button.
 static void styleQuiet(lv_obj_t* b) {
-  lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_LINE), 0);
-  lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_POPUP_BORDER), LV_STATE_PRESSED);
-  uiSecondaryFill(b);
-  setButtonInk(b, UI_COL_INK_2);
+  uiBtnRole(b, BTN_NEUTRAL);
 }
 
 static void styleGood(lv_obj_t* b) {
-  lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_OK_BG), 0);
-  lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_OK_BG_PRESSED), LV_STATE_PRESSED);
-  setButtonInk(b, UI_COL_OK_TEXT);
+  uiBtnRole(b, BTN_CONFIRM);
 }
 
 // Each stage replaces the one before in the same place.
@@ -155,7 +151,7 @@ static void buildQuestion() {
   styleKind(makeButton(box, UI_CARD_ROW_X + PCP_KIND_W + PCP_GAP, PCP_KIND_Y, PCP_KIND_W,
                        STR_PCP_FILAMENT, PCP_FILAMENT),
             s_filament_id > 0);
-  styleQuiet(makeButton(box, UI_CARD_ROW_X, UI_CARD_ROW_Y, PCP_ROW_W, STR_CANCEL, PCP_CLOSE));
+  styleLeaveButton(makeButton(box, UI_CARD_ROW_X, UI_CARD_ROW_Y, PCP_ROW_W, STR_CANCEL, PCP_CLOSE));
   logSDf("SHOW: PcPrint spool=%d filament=%d", s_spool_id, s_filament_id);
 }
 
@@ -170,6 +166,7 @@ static void showSending() {
 // No countdown on success, unlike the print card: the text is what to do
 // next at the PC, and it has to stand until it was read.
 static void showResult(bool ok, const char* text) {
+  soundPlay(ok ? SND_PRINT_OK : SND_PRINT_FAIL);
   const uint32_t tone = ok ? UI_COL_GOOD : UI_COL_BAD;
   lv_obj_t* box = buildFrame(UI_CARD_H, tone);
   lv_obj_t* icon = lv_label_create(box);

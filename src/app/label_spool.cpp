@@ -12,10 +12,12 @@
 #include "app/label_link.h"
 #include "bambu/bambu_tag.h"
 #include "hardware/sd_logger.h"
+#include "services/worker_heap.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
 #include "services/drying_sync.h"
 #include "services/local_date.h"
+#include "services/location_display_rules.h"
 #include "services/tag_spool_match.h"
 #include "services/text_util.h"
 #include "ui/date_display.h"
@@ -28,7 +30,6 @@
 #define LABEL_DATE_STACK_BYTES 16384
 #define LABEL_DATE_PRIORITY    1
 #define LABEL_DATE_CORE        0
-#define LABEL_DATE_MIN_HEAP    60000
 // Above this a temperature is a typo or a unit mix-up, not a setting.
 #define LABEL_TEMP_MAX_C       500
 
@@ -46,12 +47,15 @@ struct SpiRamAllocator : ArduinoJson::Allocator {
   }
 };
 
-// What the backend adds to the scan: the dates, the temperatures and the
-// drying. One request brings them all, so they travel together.
+// What the backend adds to the scan: the dates, the temperatures, the
+// drying and the colour's name. One request brings them all, so they travel
+// together.
 struct LabelExtras {
   char first[12], added[12];
   int16_t nozzle_min, nozzle_max, bed;
   int16_t dry_c, dry_h;
+  char page_url[LABEL_QR_LEN];
+  char color_name[LABEL_LINE_LEN];
 };
 
 static void extrasInto(SpoolLabelData* d, const LabelExtras& e) {
@@ -60,6 +64,9 @@ static void extrasInto(SpoolLabelData* d, const LabelExtras& e) {
   d->nozzle_min = e.nozzle_min;
   d->nozzle_max = e.nozzle_max;
   d->bed_temp = e.bed;
+  snprintf(d->color_name, sizeof(d->color_name), "%s", e.color_name);
+  // Known from the scan already; an answer without one takes nothing away.
+  if (e.page_url[0]) snprintf(d->page_url, sizeof(d->page_url), "%s", e.page_url);
   // The backend's drying wins; without one the tag's from the scan stays.
   if (e.dry_c > 0 && e.dry_h > 0) {
     d->dry_temp_c = e.dry_c;
@@ -74,6 +81,8 @@ static LabelExtras extrasOf(const SpoolLabelData& d) {
   e.nozzle_min = d.nozzle_min;
   e.nozzle_max = d.nozzle_max;
   e.bed = d.bed_temp;
+  snprintf(e.page_url, sizeof(e.page_url), "%s", d.page_url);
+  snprintf(e.color_name, sizeof(e.color_name), "%s", d.color_name);
   e.dry_c = d.dry_temp_c;
   e.dry_h = d.dry_hours;
   return e;
@@ -103,8 +112,9 @@ bool labelSpoolFromScan(SpoolLabelData* out) {
   if (!out || !(sm_found && sm_id > 0)) return false;
   *out = SpoolLabelData{};
   out->id = sm_id;
+  snprintf(out->page_url, sizeof(out->page_url), "%s", sm_page_url);
   out->filament_id = sm_filament_id > 0 ? sm_filament_id : 0;
-  snprintf(out->name, sizeof(out->name), "%s", sm_filament_name);
+  snprintf(out->name, sizeof(out->name), "%s", sm_filament_name_label);
   snprintf(out->vendor, sizeof(out->vendor), "%s", sm_vendor_g);
   // Like the More info card: the backend's material when it named one,
   // else what the Bambu tag says.
@@ -114,7 +124,9 @@ bool labelSpoolFromScan(SpoolLabelData* out) {
   snprintf(out->article, sizeof(out->article), "%s", sm_article_nr);
   if (sm_tare_source != TARE_NONE && sm_spool_weight > 0) out->spool_weight_g = sm_spool_weight;
   if (sm_total > 0) out->net_weight_g = sm_total;
-  utf8Cut(sm_location_name, sizeof(out->location) - 1, out->location, sizeof(out->location));
+  char location_shown[sizeof(sm_location_name)];
+  locationForDisplay(sm_location_name, location_shown, sizeof(location_shown));
+  utf8Cut(location_shown, sizeof(out->location) - 1, out->location, sizeof(out->location));
   driedToLocal(sm_last_dried, out->dried, sizeof(out->dried));
   // The drying a Bambu tag recommends, until the backend's arrives: only
   // while the tag on the reader is the one that found this spool, and only
@@ -191,18 +203,21 @@ static bool fetchDates(const char* base_url, int id, LabelExtras* out) {
   LabelExtras e{};
   isoToDate(doc["first_used"] | "", e.first, sizeof(e.first));
   isoToDate(doc["registered"] | "", e.added, sizeof(e.added));
+  // A server on the Spoolman way may name the spool's page itself. Spooly does:
+  // its link keeps working when its numbers are counted anew, which a link built
+  // from the id would not.
+  snprintf(e.page_url, sizeof(e.page_url), "%s", backendSpoolLink(doc.as<JsonObjectConst>()));
   // Spoolman's filament settings; BamBuddy's range arrives under the same
   // name for its upper end and a name of the scale's own for the lower.
   JsonObjectConst f = doc["filament"];
   e.nozzle_max = tempOf(f["settings_extruder_temp"]);
   e.nozzle_min = tempOf(f["x_extruder_temp_min"]);
   e.bed = tempOf(f["settings_bed_temp"]);
-  // The drying: on the filament in Spoolman and FilaMan, on the spool in
-  // BamBuddy's own inventory, one text field either way.
-  const char* dry = f["extra"]["drying"] | (const char*)nullptr;
-  if (!dry) dry = doc["extra"]["drying"] | "";
+  // The colour's name, a field of the scale's own that the BamBuddy and
+  // FilaMan mappings fill; Spoolman keeps none.
+  colorNameClean(f["x_color_name"] | "", e.color_name, sizeof(e.color_name));
   int dry_c = 0, dry_h = 0;
-  if (dryingParse(dry, &dry_c, &dry_h)) {
+  if (dryingParse(dryingTextOf(doc.as<JsonObjectConst>()), &dry_c, &dry_h)) {
     e.dry_c = (int16_t)dry_c;
     e.dry_h = (int16_t)dry_h;
   }
@@ -262,10 +277,13 @@ static void dateTask(void*) {
   vTaskDelete(NULL);
 }
 
+// A refused start is asked for again on every loop pass.
+static LogGate s_refusal_gate{};
+
 // False when the task could not start; the caller then gives up on the dates.
 static bool startDateJob(int id) {
-  if (ESP.getFreeHeap() < LABEL_DATE_MIN_HEAP) {
-    logSDf("Label: dates not fetched, heap %u", (unsigned)ESP.getFreeHeap());
+  if (!workerHeapReady("Label: dates", workerFloorBackend(), LABEL_DATE_STACK_BYTES,
+                       &s_refusal_gate)) {
     return false;
   }
   s_job = DateJob{};

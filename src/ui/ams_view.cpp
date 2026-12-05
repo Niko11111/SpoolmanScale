@@ -1,12 +1,14 @@
 #include "ams_view.h"
 
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include <lvgl.h>
 #include <string.h>
 
 #include "app_config.h"
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
+#include "hardware/psram_new.h"
 #include "hardware/sd_logger.h"
 #include "services/ams_weights.h"
 #include "services/backend_api.h"
@@ -14,9 +16,11 @@
 #include "services/server_reach.h"
 #include "services/prefs_store.h"
 #include "ui/ams_detail_popup.h"
+#include "ui/ams_mark.h"
 #include "ui/loading_overlay.h"
 #include "ui/navigation.h"
 #include "ui/theme.h"
+#include "ui/ams_rack.h"
 #include "ui/ui_common.h"
 
 // Last, and after everything that pulls in ArduinoJson: its template
@@ -33,8 +37,30 @@
 #define AMSV_TILE_GAP     6
 #define AMSV_TILE_W       ((480 - AMSV_MARGIN - AMSV_MARGIN_R - 3 * AMSV_TILE_GAP) / 4)
 #define AMSV_TILE_H       58
+// Room kept free left and right of a tile's text, inside its border.
+#define AMSV_TILE_TEXT_PAD 4
+// Room a corner badge takes from the tile's text: the badge with its inset.
+#define AMSV_MARK_RESERVE 22
+// The bay in use: its frame, and the half-transparent ring around it.
+#define AMSV_MARK_BORDER  3
+#define AMSV_MARK_GLOW    2
+// The filament stroke below the bay being printed from: its width, where it
+// starts (clear of the frame and its ring), and the room a unit gains below
+// its bays so the stroke is long enough to read.
+#define AMSV_FEED_W       3
+#define AMSV_FEED_CLEAR   (AMSV_MARK_GLOW + 1)
+#define AMSV_FEED_EXTRA   8
+#define AMSV_FEED_FILLET  4   // radius where the frame turns into the stroke
 #define AMSV_UNIT_HDR_H   17
-#define AMSV_UNIT_H       (AMSV_UNIT_HDR_H + AMSV_TILE_H + 9)
+// Below the last row of a unit, before the next header.
+#define AMSV_UNIT_FOOT    9
+// The width a regular AMS gets: four tiles across.
+#define AMSV_COLS_REGULAR 4
+// An external holder with more bays than this (an H3C has nine, one per
+// hotend) shows only the bays that hold something.
+#define AMSV_EXT_ALL_MAX  2
+// Room above an AMS 3H's back row for the frame of its chamber (ams_rack.h).
+#define AMSV_RACK_HDR_EXTRA 4
 #define AMSV_BODY_TOP     40
 #define AMSV_HEADLINE_H   24
 // The status row: the printer's name, as a chip when there is more than one
@@ -117,13 +143,30 @@ static int          s_body_h   = 0;
 static AmsViewMode  s_mode      = AMS_VIEW_BROWSE;
 static AmsPickCb    s_cb        = nullptr;
 static char         s_headline[AMSV_HEADLINE_MAX] = "";
-static AmsSlotState s_state;
+// The printer's answer the page is drawn from. In PSRAM, taken when the page
+// is first built and kept (psram_new.h): 3.7 kB that BSS held for good.
+// buildScreen() sets s_scr only once this exists, so code that has checked
+// s_scr or s_body may use it without a check of its own.
+static AmsSlotState* s_state = nullptr;
+// Width of the tiles of the unit being laid out: four across on a regular
+// AMS, five narrower ones on an AMS 3H.
+static int          s_tile_w = AMSV_TILE_W;
+// The bay the printer is printing from, noted while its unit is laid out:
+// a short accent stroke then runs down from it, like the filament on its way
+// to the hotend. Drawn by the unit rather than the tile, because whether
+// there is room below a tile is only known once the whole unit stands.
+struct AmsFeedMark { bool set; int x; int top; };
+static AmsFeedMark  s_feed;
+static bool         s_printing = false;
 
 static bool s_build_pending = false;
 static bool s_fetch_pending = false;
 // Weights came in while the detail card stood over the grid. Drawn as soon
 // as the card is gone; without this they would wait for the next fetch.
 static bool s_weights_redraw = false;
+// A weights start was refused only because the task of the printer before was
+// still busy. Made up by the loop once the task is idle (startWeights()).
+static bool s_weights_owed = false;
 static bool s_close_pending = false;
 // The printers, fetched once and kept: their names are what the status line
 // shows, and asking again on every redraw would double the cost of a reload.
@@ -204,6 +247,7 @@ void requestAmsViewFromScaleMenu() {
 bool isAmsViewOpen() { return s_scr != nullptr; }
 
 int  amsViewPrinterId() { return s_printer_id; }
+const char* amsViewPrinterName() { return s_state && s_state->valid ? s_state->printer : ""; }
 
 // One place that lets go of the page. The fetch pumps LVGL, so the pointers
 // have to be cleared together with the screen: a stale s_body outliving its
@@ -212,6 +256,7 @@ static void closeAmsView() {
   // The card sits on lv_scr_act(), not inside the page, so freeing the page
   // would leave it standing over whatever comes next.
   closeAmsDetailPopup();
+  s_weights_owed = false;   // nothing left to draw the grams on
   releaseScreen(&s_scr);
   s_body     = nullptr;
   s_status   = nullptr;
@@ -315,8 +360,9 @@ static void setStatusFmt(int str_id, int value) {
 // refresh can reorder the grid between the tap and the answer.
 static const AmsSlotTray* findTray(int ams_id, int tray_id,
                                    const AmsSlotUnit** out_unit) {
-  for (uint8_t u = 0; u < s_state.unit_count; u++) {
-    const AmsSlotUnit& unit = s_state.unit[u];
+  if (!s_state) return nullptr;
+  for (uint8_t u = 0; u < s_state->unit_count; u++) {
+    const AmsSlotUnit& unit = s_state->unit[u];
     if (unit.ams_id != (uint8_t)ams_id) continue;
     for (uint8_t t = 0; t < unit.tray_count; t++) {
       if (unit.tray[t].tray_id != (uint8_t)tray_id) continue;
@@ -333,8 +379,9 @@ static bool trayExists(int ams_id, int tray_id) {
 }
 
 static bool unitIsExt(int ams_id) {
-  for (uint8_t u = 0; u < s_state.unit_count; u++) {
-    if (s_state.unit[u].ams_id == (uint8_t)ams_id) return s_state.unit[u].is_ext;
+  if (!s_state) return false;
+  for (uint8_t u = 0; u < s_state->unit_count; u++) {
+    if (s_state->unit[u].ams_id == (uint8_t)ams_id) return s_state->unit[u].is_ext;
   }
   return false;
 }
@@ -383,6 +430,57 @@ static void tileClicked(lv_event_t* e) {
   s_close_pending = true;
 }
 
+// Shared tile styles, as db_pick_screen.cpp keeps them: a local style
+// property is stored per object, so 20 tiles of an H3C setup held the same
+// radius, padding, frame and font 20 times over. What differs per tile - the
+// filament colour - stays local.
+enum AmsvText { AMSV_TEXT_MUTED, AMSV_TEXT_ON_BRIGHT, AMSV_TEXT_ON_DARK, AMSV_TEXT_KINDS };
+static lv_style_t s_st_tile, s_st_tile_active;
+static lv_style_t s_st_text[AMSV_TEXT_KINDS];
+static bool       s_tile_styles_ready = false;
+
+// Once, after boot: the palette is chosen at boot and fixed until a restart.
+static void initTileStyles() {
+  if (s_tile_styles_ready) return;
+  lv_style_init(&s_st_tile);
+  lv_style_set_radius(&s_st_tile, UI_RADIUS_INPUT);
+  lv_style_set_pad_all(&s_st_tile, 0);
+  lv_style_set_shadow_width(&s_st_tile, 0);
+  lv_style_set_border_width(&s_st_tile, 1);
+  lv_style_set_border_color(&s_st_tile, lv_color_hex(AMSV_COL_LINE));
+  // Added after s_st_tile, so it wins where both say something.
+  lv_style_init(&s_st_tile_active);
+  lv_style_set_border_width(&s_st_tile_active, AMSV_MARK_BORDER);
+  lv_style_set_border_color(&s_st_tile_active, lv_color_hex(AMSV_COL_ACCENT));
+  lv_style_set_outline_width(&s_st_tile_active, AMSV_MARK_GLOW);
+  lv_style_set_outline_pad(&s_st_tile_active, 1);
+  lv_style_set_outline_color(&s_st_tile_active, lv_color_hex(AMSV_COL_ACCENT));
+  lv_style_set_outline_opa(&s_st_tile_active, LV_OPA_50);
+  static const uint32_t text_col[AMSV_TEXT_KINDS] = {
+    AMSV_COL_MUTED, UI_COL_ON_BRIGHT_FILL, UI_COL_ON_DARK_FILL
+  };
+  for (int i = 0; i < AMSV_TEXT_KINDS; i++) {
+    lv_style_init(&s_st_text[i]);
+    lv_style_set_text_color(&s_st_text[i], lv_color_hex(text_col[i]));
+    lv_style_set_text_font(&s_st_text[i], &lv_font_montserrat_ext_12);
+    lv_style_set_text_align(&s_st_text[i], LV_TEXT_ALIGN_CENTER);
+  }
+  s_tile_styles_ready = true;
+}
+
+// The bay the printer feeds from gets the heavy accent frame; on a
+// dual-nozzle printer each bay a hotend holds also carries the hotend's
+// letter, filled for the one in use. A single-nozzle printer and the H3C have
+// nothing to tell apart beyond the frame, so they get no badge.
+// Returns the width the text has to leave free for the badge, 0 without.
+static int markBay(lv_obj_t* tile, const AmsSlotTray& tray) {
+  const bool active = tray.active;
+  if (active) lv_obj_add_style(tile, &s_st_tile_active, 0);
+  if (tray.hotend == AMS_HOTEND_NONE) return 0;
+  if (!amsMarkBadge(tile, tray.hotend, active)) return 0;
+  return AMSV_MARK_RESERVE;
+}
+
 // One bay. Two objects: the tile carries the filament colour itself, and a
 // single label carries material and fill level on two lines. Four objects a
 // tile would be 21 kB of pool for a full AMS setup, which is more than the
@@ -390,15 +488,14 @@ static void tileClicked(lv_event_t* e) {
 static lv_obj_t* buildTile(lv_obj_t* parent, const AmsSlotUnit& unit,
                            const AmsSlotTray& tray, int x, int y) {
   if (!lvPoolHasRoomForRow()) return nullptr;
+  initTileStyles();
 
   lv_obj_t* tile = lv_obj_create(parent);
   if (!tile) return nullptr;
-  lv_obj_set_size(tile, AMSV_TILE_W, AMSV_TILE_H);
+  lv_obj_set_size(tile, s_tile_w, AMSV_TILE_H);
   lv_obj_set_pos(tile, x, y);
   lv_obj_clear_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_style_radius(tile, 6, 0);
-  lv_obj_set_style_pad_all(tile, 0, 0);
-  lv_obj_set_style_shadow_width(tile, 0, 0);
+  lv_obj_add_style(tile, &s_st_tile, 0);
 
   // A see-through filament fades from its hue into the ground, like every
   // other swatch, so a clear spool reads as glass instead of an empty bay.
@@ -406,17 +503,11 @@ static lv_obj_t* buildTile(lv_obj_t* parent, const AmsSlotUnit& unit,
   if (filled) swatchPaint(tile, tray.color);
   else        lv_obj_set_style_bg_color(tile, lv_color_hex(AMSV_COL_EMPTY), 0);
 
-  // The loaded bay is the one thing on this page that says "this is printing
-  // right now", so it gets the accent border rather than a colour change.
-  const bool active = tray.active;
-  lv_obj_set_style_border_width(tile, active ? 2 : 1, 0);
-  lv_obj_set_style_border_color(tile,
-    lv_color_hex(active ? AMSV_COL_ACCENT : AMSV_COL_LINE), 0);
+  const int reserve = markBay(tile, tray);
+  if (tray.active && s_printing) s_feed = { true, x + s_tile_w / 2, y + AMSV_TILE_H };
 
-  uint32_t text_col;
-  if (!filled) {
-    text_col = AMSV_COL_MUTED;
-  } else {
+  AmsvText text = AMSV_TEXT_MUTED;
+  if (filled) {
     // Judged where the text sits, the middle of the tile, which on a fade is
     // darker than the hue at the top.
     const uint32_t mid = swatchCenterRgb(tray.color);
@@ -424,7 +515,7 @@ static lv_obj_t* buildTile(lv_obj_t* parent, const AmsSlotUnit& unit,
     const uint32_t g = (mid >> 8) & 0xFF;
     const uint32_t b = mid & 0xFF;
     const uint32_t luma = (299 * r + 587 * g + 114 * b) / 1000;
-    text_col = (luma > AMSV_LUMA_SWITCH) ? UI_COL_ON_BRIGHT_FILL : UI_COL_ON_DARK_FILL;
+    text = (luma > AMSV_LUMA_SWITCH) ? AMSV_TEXT_ON_BRIGHT : AMSV_TEXT_ON_DARK;
   }
 
   // A filled bay is always three lines, in the same order, with a dash where
@@ -440,7 +531,8 @@ static lv_obj_t* buildTile(lv_obj_t* parent, const AmsSlotUnit& unit,
     // should stay visible at a glance.
     copyT(line, sizeof(line), STR_AMSV_EMPTY);
   } else {
-    char name[AMS_NAME_MAX];
+    // Room for the dots uiFitLine() may add.
+    char name[AMS_NAME_MAX + 3];
     strncpy(name, tray.name[0] ? tray.name : T(STR_AMSV_EMPTY), sizeof(name) - 1);
     name[sizeof(name) - 1] = '\0';
 
@@ -466,19 +558,24 @@ static lv_obj_t* buildTile(lv_obj_t* parent, const AmsSlotUnit& unit,
       strncat(amount, b, sizeof(amount) - strlen(amount) - 1);
     }
 
-    snprintf(line, sizeof(line), "%s\n%s\n%s",
-             name,
-             tray.color_name[0] ? tray.color_name : "-",
-             amount[0]          ? amount          : "-");
+    // Each line cut to the tile with "..." on its own: one label holds all
+    // three, and centred text that overflows lost both of its ends.
+    char color[sizeof(tray.color_name) + 3];
+    snprintf(color, sizeof(color), "%s", tray.color_name[0] ? tray.color_name : "-");
+    if (!amount[0]) snprintf(amount, sizeof(amount), "-");
+    const lv_coord_t text_w = s_tile_w - 2 * AMSV_TILE_TEXT_PAD - reserve;
+    uiFitLine(name,   sizeof(name),   &lv_font_montserrat_ext_12, text_w);
+    uiFitLine(color,  sizeof(color),  &lv_font_montserrat_ext_12, text_w);
+    uiFitLine(amount, sizeof(amount), &lv_font_montserrat_ext_12, text_w);
+    snprintf(line, sizeof(line), "%s\n%s\n%s", name, color, amount);
   }
 
   lv_obj_t* lbl = lv_label_create(tile);
   if (!lbl) return tile;
   lv_label_set_text(lbl, line);
-  lv_obj_set_style_text_color(lbl, lv_color_hex(text_col), 0);
-  lv_obj_set_style_text_font(lbl, &lv_font_montserrat_ext_12, 0);
-  lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(lbl, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_add_style(lbl, &s_st_text[text], 0);
+  // Centred in what the badge leaves, so a long name clears it.
+  lv_obj_align(lbl, LV_ALIGN_CENTER, -reserve / 2, 0);
 
   lv_obj_set_user_data(tile, AMSV_KEY(unit.ams_id, tray.tray_id));
   // In a question every bay answers, including the external holder, which
@@ -505,6 +602,8 @@ static void buildUnitHeader(lv_obj_t* parent, const AmsSlotUnit& unit,
     title[sizeof(title) - 1] = '\0';
   } else if (unit.is_ext) {
     copyT(title, sizeof(title), STR_AMSV_UNIT_EXT);
+  } else if (unit.model == AMS_MODEL_AMS_3H) {
+    copyT(title, sizeof(title), STR_AMSV_UNIT_3H);
   } else {
     char fmt[24];
     copyT(fmt, sizeof(fmt), unit.is_ht ? STR_AMSV_UNIT_HT : STR_AMSV_UNIT);
@@ -537,8 +636,11 @@ static void buildUnitHeader(lv_obj_t* parent, const AmsSlotUnit& unit,
     strncat(right, tmp, sizeof(right) - strlen(right) - 1);
   }
 
+  // An AMS 3H dries in its chamber only, and says so inside the chamber's
+  // frame (ams_rack.cpp); up here it would read as the whole unit drying.
+  const bool dry_here = unit.drying && !unit.dryer_mask;
   char line[96] = "";
-  if (unit.drying) {
+  if (dry_here) {
     // Only the figures the printer really reported. An AMS HT sends the
     // minutes left and no target temperature at all, and printing it anyway
     // put the sentinel on the screen as "Trocknet -1 °C, 674 min".
@@ -569,9 +671,93 @@ static void buildUnitHeader(lv_obj_t* parent, const AmsSlotUnit& unit,
   if (!r) return;
   lv_label_set_text(r, line);
   lv_obj_set_style_text_color(r,
-    lv_color_hex(unit.drying ? AMSV_COL_WARM : AMSV_COL_MUTED), 0);
+    lv_color_hex(dry_here ? AMSV_COL_WARM : AMSV_COL_MUTED), 0);
   lv_obj_set_style_text_font(r, &lv_font_montserrat_ext_12, 0);
   lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -AMSV_MARGIN_R, y);
+}
+
+static bool bayShown(const AmsSlotUnit& unit, const AmsSlotTray& tray) {
+  if (!unit.is_ext || unit.tray_count <= AMSV_EXT_ALL_MAX) return true;
+  return tray.exists || tray.spool_id > 0;
+}
+
+// The AMS 3H's tiles, built by the same buildTile() as every other bay.
+static lv_obj_t* rackTile(const AmsSlotUnit& unit, const AmsSlotTray& tray,
+                          int x, int y, int w) {
+  s_tile_w = w;
+  return buildTile(s_body, unit, tray, x, y);
+}
+
+// One unit's bays, row by row. Returns the height used, -1 when the pool ran out.
+static int layoutUnitBays(const AmsSlotUnit& unit, int y, int& tiles) {
+  if (amsUnitIsRack(unit)) {
+    const int top = y + AMSV_UNIT_HDR_H + AMSV_RACK_HDR_EXTRA;
+    const AmsRackArea area = { s_body, AMSV_MARGIN, 480 - AMSV_MARGIN_R, top,
+                               AMSV_TILE_H, AMSV_TILE_GAP };
+    const int h = amsRackBuild(area, unit, rackTile, tiles);
+    return h < 0 ? -1 : (top - y) + h;
+  }
+  // An external holder with nine inputs wraps onto more rows of four.
+  const int cols = AMSV_COLS_REGULAR;
+  s_tile_w = AMSV_TILE_W;
+  int col = 0, row = 0;
+  for (uint8_t t = 0; t < unit.tray_count; t++) {
+    if (!bayShown(unit, unit.tray[t])) continue;
+    const int x  = AMSV_MARGIN + col * (s_tile_w + AMSV_TILE_GAP);
+    const int ty = y + AMSV_UNIT_HDR_H + row * (AMSV_TILE_H + AMSV_TILE_GAP);
+    if (!buildTile(s_body, unit, unit.tray[t], x, ty)) return -1;
+    tiles++;
+    if (++col == cols) { col = 0; row++; }
+  }
+  const int rows = row + (col > 0 ? 1 : 0);
+  return AMSV_UNIT_HDR_H + rows * AMSV_TILE_H + (rows - 1) * AMSV_TILE_GAP;
+}
+
+static bool printerIsPrinting(const char* st);   // behind printerActivity()
+
+// The stroke from the printed bay down to bottom. A regular unit has room
+// only below its last row; in an AMS 3H a back bay sits over the gap between
+// two front bays, so its stroke runs down through that gap.
+// Returns whether it was drawn, so the unit only grows when it was.
+// A plain rectangle on the body: the stroke and its joint are built from these.
+struct FeedRect { int x, y, w, h; };
+
+static lv_obj_t* feedPart(const FeedRect& r, uint32_t col, int radius) {
+  lv_obj_t* o = lv_obj_create(s_body);
+  if (!o) return nullptr;
+  lv_obj_set_size(o, r.w, r.h);
+  lv_obj_set_pos(o, r.x, r.y);
+  lv_obj_set_style_bg_color(o, lv_color_hex(col), 0);
+  lv_obj_set_style_border_width(o, 0, 0);
+  lv_obj_set_style_radius(o, radius, 0);
+  lv_obj_set_style_pad_all(o, 0, 0);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+  return o;
+}
+
+static bool drawFeed(const AmsSlotUnit& unit, int unit_bottom, int bottom) {
+  if (!s_feed.set) return false;
+  if (!amsUnitIsRack(unit) && s_feed.top != unit_bottom) return false;
+  const int x   = s_feed.x - AMSV_FEED_W / 2;
+  const int top = s_feed.top;
+  if (!feedPart({x, top, AMSV_FEED_W, bottom - top}, AMSV_COL_ACCENT, 1)) return false;
+  // The joint: a block as wide as the stroke plus a fillet each side, from
+  // the frame through its ring, with two discs of the ground carving the
+  // fillets out of its lower corners. The frame flows into the stroke
+  // instead of the stroke standing against it.
+  const int r   = AMSV_FEED_FILLET;
+  const int y0  = top + AMSV_FEED_CLEAR;
+  feedPart({x - r, top, AMSV_FEED_W + 2 * r, AMSV_FEED_CLEAR + r}, AMSV_COL_ACCENT, 0);
+  feedPart({x - 2 * r, y0, 2 * r, 2 * r}, AMSV_COL_BG, LV_RADIUS_CIRCLE);
+  feedPart({x + AMSV_FEED_W, y0, 2 * r, 2 * r}, AMSV_COL_BG, LV_RADIUS_CIRCLE);
+  return true;
+}
+
+static bool unitHasShownBay(const AmsSlotUnit& unit) {
+  for (uint8_t t = 0; t < unit.tray_count; t++) {
+    if (bayShown(unit, unit.tray[t])) return true;
+  }
+  return false;
 }
 
 // The grid. Kept as its own function because the plan keeps a two step
@@ -582,29 +768,46 @@ static void layoutGrid(const AmsSlotState& st) {
   logLvMem("amsview/pre", 0);
   int tiles = 0;
   int y = 0;
+  s_printing = printerIsPrinting(st.state);
 
   for (uint8_t u = 0; u < st.unit_count; u++) {
     const AmsSlotUnit& unit = st.unit[u];
+    if (!unitHasShownBay(unit)) continue;
     buildUnitHeader(s_body, unit, u, y);
-
-    int x = AMSV_MARGIN;
-    for (uint8_t t = 0; t < unit.tray_count; t++) {
-      lv_obj_t* tile = buildTile(s_body, unit, unit.tray[t], x,
-                                 y + AMSV_UNIT_HDR_H);
-      if (!tile) {
-        // Out of pool. Says so instead of leaving a short grid that looks
-        // like the printer reported fewer bays than it has.
-        setStatus(T(STR_AMSV_ERR_FULL));
-        logSDf("AMSVIEW: pool exhausted after %d tiles", tiles);
-        logLvMem("amsview/post", tiles);
-        return;
-      }
-      tiles++;
-      x += AMSV_TILE_W + AMSV_TILE_GAP;
+    s_feed.set = false;
+    const int used = layoutUnitBays(unit, y, tiles);
+    if (used < 0) {
+      // Out of pool. Says so instead of leaving a short grid that looks
+      // like the printer reported fewer bays than it has.
+      setStatus(T(STR_AMSV_ERR_FULL));
+      logSDf("AMSVIEW: pool exhausted after %d tiles", tiles);
+      logLvMem("amsview/post", tiles);
+      return;
     }
-    y += AMSV_UNIT_H;
+    if (drawFeed(unit, y + used, y + used + AMSV_UNIT_FOOT + AMSV_FEED_EXTRA - 1)) {
+      y += AMSV_FEED_EXTRA;
+    }
+    y += used + AMSV_UNIT_FOOT;
   }
   logLvMem("amsview/post", tiles);
+}
+
+// The grid again, over the same printer, for the weights that came in behind
+// the first frame. The body is emptied first, as fetchAndDraw() does: laid on
+// the full body, every weights result put a second set of tiles exactly over
+// the first, nothing to see, but the pool held both, and with many bays it
+// could run out. lv_obj_clean() also scrolls the body back to the top, so the
+// offset is taken before and put back after; the layout runs first, or LVGL
+// clamps the offset against a content height of zero. The grams come a moment
+// after the page opens, and whoever had scrolled to a lower unit would be
+// thrown back to the top.
+static void redrawGrid() {
+  if (!s_body) return;
+  const lv_coord_t scroll_y = lv_obj_get_scroll_y(s_body);
+  lv_obj_clean(s_body);
+  layoutGrid(*s_state);
+  lv_obj_update_layout(s_body);
+  lv_obj_scroll_to_y(s_body, scroll_y, LV_ANIM_OFF);
 }
 
 static void backCb(lv_event_t* e) {
@@ -632,12 +835,7 @@ static lv_obj_t* footButton(int x, int str_id, bool primary, lv_event_cb_t cb) {
   if (!b) return nullptr;
   lv_obj_set_size(b, AMSV_FOOT_BTN_W, AMSV_FOOT_BTN_H);
   lv_obj_set_pos(b, x, 320 - AMSV_FOOT_H + (AMSV_FOOT_H - AMSV_FOOT_BTN_H) / 2);
-  lv_obj_set_style_bg_color(b, lv_color_hex(primary ? UI_COL_OK_BG : UI_COL_SURFACE), 0);
-  lv_obj_set_style_bg_color(b, lv_color_hex(primary ? UI_COL_OK_BG_PRESSED : UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-  lv_obj_set_style_border_width(b, 1, 0);
-  lv_obj_set_style_border_color(b, lv_color_hex(primary ? UI_COL_OK_BG_PRESSED : UI_COL_LINE), 0);
   lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(b, 0, 0);
   // Under the 44 px touch minimum by design, so the strip stays small; the
   // hit area is widened instead.
   lv_obj_set_ext_click_area(b, AMSV_FOOT_BTN_EXT);
@@ -647,10 +845,10 @@ static lv_obj_t* footButton(int x, int str_id, bool primary, lv_event_cb_t cb) {
     char t[24];
     copyT(t, sizeof(t), str_id);
     lv_label_set_text(l, t);
-    lv_obj_set_style_text_color(l, lv_color_hex(primary ? UI_COL_OK_TEXT : UI_COL_INK_2), 0);
     lv_obj_set_style_text_font(l, UI_FONT_SMALL, 0);
     lv_obj_align(l, LV_ALIGN_CENTER, 0, 0);
   }
+  uiBtnRole(b, primary ? BTN_CONFIRM : BTN_NEUTRAL);
   return b;
 }
 
@@ -659,16 +857,18 @@ static lv_obj_t* footButton(int x, int str_id, bool primary, lv_event_cb_t cb) {
 // stay clickable either way, only what a tap means changes.
 static void applyInfoMode() {
   if (s_info_btn) {
-    const bool on = s_info_mode;
-    lv_obj_set_style_border_width(s_info_btn, on ? 2 : 1, 0);
-    lv_obj_set_style_border_color(s_info_btn,
-      lv_color_hex(on ? UI_COL_ACCENT : UI_COL_LINE), 0);
-    lv_obj_set_style_bg_color(s_info_btn,
-      lv_color_hex(on ? UI_COL_GO_BG : UI_COL_SURFACE), 0);
+    // On is the one local look; off hands the button back to its neutral role.
     lv_obj_t* l = lv_obj_get_child(s_info_btn, 0);
-    if (l) {
-      lv_obj_set_style_text_color(l,
-        lv_color_hex(on ? UI_COL_ACCENT : UI_COL_INK_2), 0);
+    if (s_info_mode) {
+      lv_obj_set_style_border_width(s_info_btn, 2, 0);
+      lv_obj_set_style_border_color(s_info_btn, lv_color_hex(UI_COL_ACCENT), 0);
+      lv_obj_set_style_bg_color(s_info_btn, lv_color_hex(UI_COL_GO_BG), 0);
+      if (l) lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_ACCENT), 0);
+    } else {
+      lv_obj_remove_local_style_prop(s_info_btn, LV_STYLE_BORDER_WIDTH, 0);
+      lv_obj_remove_local_style_prop(s_info_btn, LV_STYLE_BORDER_COLOR, 0);
+      lv_obj_remove_local_style_prop(s_info_btn, LV_STYLE_BG_COLOR, 0);
+      if (l) lv_obj_remove_local_style_prop(l, LV_STYLE_TEXT_COLOR, 0);
     }
   }
   if (s_headline_lbl) {
@@ -696,23 +896,19 @@ static unsigned long pickRemainingMs() {
   return PICK_COUNTDOWN_MS - elapsed;
 }
 
-// Inside the button's 1 px border, behind its label, not clickable.
-#define AMSV_FILL_W  (AMSV_FOOT_BTN_W - 2)
-#define AMSV_FILL_H  (AMSV_FOOT_BTN_H - 2)
+// Inside the leave outline, behind the label, not clickable.
+#define AMSV_FILL_W  (AMSV_FOOT_BTN_W - 2 * UI_LEAVE_BORDER_W)
+#define AMSV_FILL_H  (AMSV_FOOT_BTN_H - 2 * UI_LEAVE_BORDER_W)
 
-// Red like every other cancel button (ui/entry_tile.cpp). The 1 px border
-// stays, in the same red: the countdown fill is sized to sit inside it.
-static lv_obj_t* redCancel(lv_obj_t* btn) {
-  if (!btn) return nullptr;
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_border_color(btn, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_t* l = lv_obj_get_child(btn, 0);
-  if (l) lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_BAD_TEXT), 0);
+// Cancel looks like every other way out (styleLeaveButton); the countdown
+// fill is sized to sit inside its outline.
+static lv_obj_t* leaveCancel(lv_obj_t* btn) {
+  styleLeaveButton(btn);
   return btn;
 }
 
-// The countdown drains in the stronger red over the cancel button.
+// The countdown drains over the cancel button in the neutral countdown tone:
+// a red fill would say danger, and cancelling is the harmless answer.
 static void addCancelFill(lv_obj_t* btn) {
   if (!btn) return;
   lv_obj_set_style_pad_all(btn, 0, 0);
@@ -721,7 +917,7 @@ static void addCancelFill(lv_obj_t* btn) {
   lv_obj_remove_style_all(s_cancel_fill);
   lv_obj_set_size(s_cancel_fill, AMSV_FILL_W, AMSV_FILL_H);
   lv_obj_set_pos(s_cancel_fill, 0, 0);
-  lv_obj_set_style_bg_color(s_cancel_fill, lv_color_hex(UI_COL_BAD_BG_PRESSED), 0);
+  lv_obj_set_style_bg_color(s_cancel_fill, lv_color_hex(UI_COL_COUNTDOWN_FILL), 0);
   lv_obj_set_style_bg_opa(s_cancel_fill, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(s_cancel_fill, UI_RADIUS_BTN, 0);
   lv_obj_clear_flag(s_cancel_fill, LV_OBJ_FLAG_CLICKABLE);
@@ -738,11 +934,7 @@ static bool tickPickCountdown() {
     restartPickCountdown();
   }
   const unsigned long rem = pickRemainingMs();
-  const lv_coord_t w = (lv_coord_t)((uint64_t)AMSV_FILL_W * rem / PICK_COUNTDOWN_MS);
-  if (w != s_cancel_fill_w) {
-    s_cancel_fill_w = w;
-    lv_obj_set_width(s_cancel_fill, w);
-  }
+  uiCountdownFillSet(s_cancel_fill, AMSV_FILL_W, &s_cancel_fill_w, rem, PICK_COUNTDOWN_MS);
   if (rem > 0) return false;
   logSDf("AMSV: no bay chosen in %lus, closed as Cancel",
          (unsigned long)(PICK_COUNTDOWN_MS / 1000));
@@ -776,6 +968,11 @@ static void nextPrinterCb(lv_event_t* e) {
 
 static void buildScreen() {
   closeAmsView();
+  if (!s_state) s_state = psramNew<AmsSlotState>();
+  if (!s_state) {
+    logSD("AMSVIEW: no memory for the printer state, page not built");
+    return;
+  }
   s_scr = buildOverlayScreen();
   if (!s_scr) return;
 
@@ -900,11 +1097,11 @@ static void buildScreen() {
   if (s_mode == AMS_VIEW_PICK) {
     s_info_btn = footButton(240 - AMSV_FOOT_GAP / 2 - AMSV_FOOT_BTN_W,
                             STR_AMSV_INFO, false, footInfoCb);
-    addCancelFill(redCancel(footButton(240 + AMSV_FOOT_GAP / 2, STR_CANCEL, false, footCancelCb)));
+    addCancelFill(leaveCancel(footButton(240 + AMSV_FOOT_GAP / 2, STR_CANCEL, false, footCancelCb)));
     applyInfoMode();
   } else if (s_mode == AMS_VIEW_WINDOW) {
     footButton(240 - AMSV_FOOT_GAP / 2 - AMSV_FOOT_BTN_W, STR_AMSV_BTN_WINDOW, true, footOpenCb);
-    redCancel(footButton(240 + AMSV_FOOT_GAP / 2, STR_CANCEL, false, footCancelCb));
+    leaveCancel(footButton(240 + AMSV_FOOT_GAP / 2, STR_CANCEL, false, footCancelCb));
   }
 }
 
@@ -937,10 +1134,19 @@ static PrinterActivity printerActivity(const char* st) {
   return PRINTER_OTHER;
 }
 
+static bool printerIsPrinting(const char* st) {
+  return printerActivity(st) == PRINTER_PRINTING;
+}
+
+static bool startWeights();   // defined behind applyWeights()
+
 // Fills the page. Blocks for the length of the request, so the screen is
 // drawn first and pumped, and the screen is checked again afterwards: the
 // user can have tapped back during those milliseconds.
 static void fetchAndDraw() {
+  // Every switch and every reload comes through here, so a start owed for the
+  // page as it was is void whatever way the printer was chosen.
+  s_weights_owed = false;
   if (!s_scr) return;
   setStatus(T(STR_AMSV_LOADING));
 
@@ -956,7 +1162,7 @@ static void fetchAndDraw() {
   }
 
   if (s_printers.count == 0) {
-    int code = serverReachNote(backendListPrinters(s_printers, 8000), true);
+    int code = amsReachNote(backendListPrinters(s_printers, 8000), true);
     if (!s_scr) return;
     if (code != 200) {
       setStatusFmt(STR_AMSV_ERR_HTTP, code);
@@ -978,7 +1184,7 @@ static void fetchAndDraw() {
     s_printer_id = s_printers.p[s_printer_idx].id;
   }
 
-  int code = serverReachNote(backendGetAmsState(s_printer_id, s_state, 8000), true);
+  int code = amsReachNote(backendGetAmsState(s_printer_id, *s_state, 8000), true);
   if (!s_scr) return;
   if (code != 200) {
     setStatusFmt(STR_AMSV_ERR_HTTP, code);
@@ -989,7 +1195,7 @@ static void fetchAndDraw() {
   // tiles, and clean() is the only way that also frees them.
   if (s_body) lv_obj_clean(s_body);
 
-  if (s_state.unit_count == 0) {
+  if (s_state->unit_count == 0) {
     setStatus(T(STR_AMSV_NO_AMS));
     return;
   }
@@ -1001,15 +1207,15 @@ static void fetchAndDraw() {
     // What the printer is doing, without its name: offline, a job, a state,
     // or nothing at all.
     char what[48] = "";
-    const PrinterActivity act = printerActivity(s_state.state);
-    if (!s_state.connected) {
+    const PrinterActivity act = printerActivity(s_state->state);
+    if (!s_state->connected) {
       // An offline printer still has a last known state worth showing, so
       // this is a note next to the grid rather than a refusal to draw it.
       // A backend that never said either way gets its own wording: blaming
       // the printer for a driver that has not reported sends the user to
       // the wrong machine.
-      copyT(what, sizeof(what), s_state.conn_known ? STR_AMSV_OFFLINE : STR_AMSV_UNKNOWN);
-    } else if (s_state.job_percent >= 0 &&
+      copyT(what, sizeof(what), s_state->conn_known ? STR_AMSV_OFFLINE : STR_AMSV_UNKNOWN);
+    } else if (s_state->job_percent >= 0 &&
                (act == PRINTER_PRINTING || act == PRINTER_PAUSED)) {
       // The percentage only while it means something. Bambu reports the
       // finished job and its 100 % until the next print starts, and FilaMan
@@ -1017,7 +1223,7 @@ static void fetchAndDraw() {
       // "printing 100%" the whole time.
       char fmt[24];
       copyT(fmt, sizeof(fmt), act == PRINTER_PAUSED ? STR_AMSV_JOB_PAUSED : STR_AMSV_JOB);
-      snprintf(what, sizeof(what), fmt, (int)s_state.job_percent);
+      snprintf(what, sizeof(what), fmt, (int)s_state->job_percent);
     } else if (act == PRINTER_FINISHED) {
       copyT(what, sizeof(what), STR_AMSV_STATE_FINISH);
     } else if (act == PRINTER_FAILED) {
@@ -1026,10 +1232,10 @@ static void fetchAndDraw() {
       copyT(what, sizeof(what), STR_AMSV_STATE_IDLE);
     } else if (act == PRINTER_PREPARING) {
       copyT(what, sizeof(what), STR_AMSV_STATE_PREPARE);
-    } else if (s_state.state[0]) {
+    } else if (s_state->state[0]) {
       // A state this list does not know is shown as the server wrote it,
       // rather than hidden.
-      snprintf(what, sizeof(what), "%s", s_state.state);
+      snprintf(what, sizeof(what), "%s", s_state->state);
     }
 
     // With two or more printers the name is the switch, and looks like one:
@@ -1043,7 +1249,7 @@ static void fetchAndDraw() {
       char fmt[12], n[12], name[48];
       copyT(fmt, sizeof(fmt), STR_AMSV_PRN_OF);
       snprintf(n, sizeof(n), fmt, (int)s_printer_idx + 1, (int)s_printers.count);
-      snprintf(name, sizeof(name), "%s  %s", n, s_state.printer);
+      snprintf(name, sizeof(name), "%s  %s", n, s_state->printer);
       lv_label_set_text(s_printer_lbl, name);
       // Sized to the name. A name of the user's choosing can be long; the chip
       // stops where the status would have no room left, and the label inside
@@ -1064,19 +1270,19 @@ static void fetchAndDraw() {
       lv_obj_clear_flag(s_status, LV_OBJ_FLAG_HIDDEN);
     } else {
       char line[80];
-      if (what[0]) snprintf(line, sizeof(line), "%s - %s", s_state.printer, what);
-      else         snprintf(line, sizeof(line), "%s", s_state.printer);
+      if (what[0]) snprintf(line, sizeof(line), "%s - %s", s_state->printer, what);
+      else         snprintf(line, sizeof(line), "%s", s_state->printer);
       setStatus(line);
     }
   }
 
-  layoutGrid(s_state);
+  layoutGrid(*s_state);
 
   // The grams the grid could not show. BamBuddy's answer carries the
   // printer's percentage, the weighed figure sits in the inventory, and
   // fetching it here would hold the first frame for a request per bay. So it
   // is asked for in the background and laid over the tiles when it arrives.
-  amsWeightsStart(s_printer_id, s_state);
+  startWeights();
 }
 
 // Takes what the weight fetch found into the state the grid draws from, and
@@ -1086,8 +1292,8 @@ static bool applyWeights(const AmsWeightsResult& r) {
   bool changed = false;
   for (uint8_t i = 0; i < r.count; i++) {
     if (r.item[i].grams < 0) continue;
-    for (uint8_t u = 0; u < s_state.unit_count; u++) {
-      AmsSlotUnit& unit = s_state.unit[u];
+    for (uint8_t u = 0; u < s_state->unit_count; u++) {
+      AmsSlotUnit& unit = s_state->unit[u];
       if (unit.ams_id != r.item[i].ams_id) continue;
       for (uint8_t t = 0; t < unit.tray_count; t++) {
         AmsSlotTray& tray = unit.tray[t];
@@ -1101,6 +1307,37 @@ static bool applyWeights(const AmsWeightsResult& r) {
   return changed;
 }
 
+// Takes a finished weights result: into the grid when it is the shown
+// printer's (applyWeights() ignores another's), and gives the slot back.
+static void collectWeights() {
+  if (amsWeightsState() != AWS_DONE) return;
+  if (s_scr && applyWeights(amsWeightsResult())) s_weights_redraw = true;
+  amsWeightsTake();
+}
+
+// Starts the weights for the state on screen. True when the task was started.
+// A quick printer switch ran fetchAndDraw() while the task of the printer
+// before was still running or its result uncollected (the loop collects after
+// the fetch branch, which returns first). amsWeightsStart() refused, nothing
+// asked again, and the new printer never got its grams. So a finished result is
+// collected first (dropped when it is another printer's), and a start refused
+// because the task is busy is owed: the loop makes it up once the task is idle
+// (handleAmsViewDeferredActions()). The other refusals (heap floor, nothing to
+// weigh, backend, drying batch) are not retried: they have their own reasons
+// and one log line, and a retry every pass would hold the loop. Only "busy" is
+// told apart, by asking before the call, so the signature of amsWeightsStart()
+// stays. test/test_ams_weights_owed.py holds this.
+static bool startWeights() {
+  collectWeights();
+  const bool busy = amsWeightsBusy();
+  if (amsWeightsStart(s_printer_id, *s_state)) {
+    s_weights_owed = false;
+    return true;
+  }
+  s_weights_owed = busy;
+  return false;
+}
+
 // The unit's name, the way the unit header writes it: a name the user gave
 // the unit where there is one, otherwise "AMS 2" or "AMS HT 1" built from the
 // number.
@@ -1109,6 +1346,8 @@ static void unitName(const AmsSlotUnit& unit, char* out, size_t n) {
     snprintf(out, n, "%s", unit.label);
   } else if (unit.is_ext) {
     copyT(out, n, STR_AMSV_UNIT_EXT);
+  } else if (unit.model == AMS_MODEL_AMS_3H) {
+    copyT(out, n, STR_AMSV_UNIT_3H);
   } else {
     char fmt[24];
     copyT(fmt, sizeof(fmt), unit.is_ht ? STR_AMSV_UNIT_HT : STR_AMSV_UNIT);
@@ -1140,6 +1379,8 @@ static void detailFromTray(const AmsSlotUnit& unit, const AmsSlotTray& tray,
   bayName(unit, tray, out.bay, sizeof(out.bay));
   out.color      = tray.color;
   out.spool_id   = tray.spool_id;
+  out.ams_id     = unit.ams_id;
+  out.tray_id    = tray.tray_id;
   out.remain_pct = tray.remain;
   out.nozzle_min = tray.nozzle_min;
   out.nozzle_max = tray.nozzle_max;
@@ -1147,6 +1388,9 @@ static void detailFromTray(const AmsSlotUnit& unit, const AmsSlotTray& tray,
   snprintf(out.printer_type, sizeof(out.printer_type), "%s", tray.type);
   snprintf(out.backup_of, sizeof(out.backup_of), "%s", tray.backup_of);
   snprintf(out.color_name, sizeof(out.color_name), "%s", tray.color_name);
+  out.hotend   = tray.hotend;
+  out.feeding  = tray.active;
+  out.printing = printerIsPrinting(s_state->state);
 
   // The grams the printer reports are a fill level, not a weighing, so they
   // stand in only until the database says otherwise.
@@ -1215,7 +1459,16 @@ static void openDetail(int ams_id, int tray_id) {
     }
   }
 
-  if (spool_id > 0) backendGetSpoolDetail(spool_id, det);
+  if (spool_id > 0) {
+    // Code, time and heap of the one request behind the card, so a "details
+    // unavailable" in the field says whether the server, the network or the
+    // memory was the cause.
+    const uint32_t started_ms = millis();
+    const int code = backendGetSpoolDetail(spool_id, det);
+    logSDf("AMSVIEW: detail of spool %d, HTTP %d in %lu ms, found=%d heap=%u",
+           spool_id, code, (unsigned long)(millis() - started_ms), (int)det.found,
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  }
 
   // The printer's word against the database's. The grid above is drawn from
   // the printer and the card from the spool the backend has assigned to the
@@ -1334,12 +1587,18 @@ void handleAmsViewDeferredActions() {
   // The weights that came in behind the first frame. Redrawn only with the
   // page really in front: rebuilding the tiles under an open detail card
   // would hold two sets of them in the pool at once for nothing.
-  if (amsWeightsState() == AWS_DONE) {
-    if (s_scr && applyWeights(amsWeightsResult())) s_weights_redraw = true;
-    amsWeightsTake();
+  collectWeights();
+  // The start a switch could not make because the task was busy (startWeights()),
+  // made up behind the fetch branch, so for a printer that is drawn. The flag is
+  // void on every fetch and when the page closes; the checks guard the same.
+  if (s_weights_owed && s_scr && s_state->valid && s_state->printer_id == s_printer_id &&
+      amsWeightsState() == AWS_IDLE) {
+    if (startWeights()) {
+      logSDf("AMSWEIGHTS: start for printer %d made up after a busy task", s_printer_id);
+    }
   }
   if (s_weights_redraw && !isAmsDetailPopupOpen()) {
     s_weights_redraw = false;
-    if (s_scr) layoutGrid(s_state);
+    if (s_scr) redrawGrid();
   }
 }

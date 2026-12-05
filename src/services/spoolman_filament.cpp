@@ -1,14 +1,19 @@
 #include "spoolman_filament.h"
+#include "text_util.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <math.h>
+#include <new>
 #include <string.h>
 #include <strings.h>
 
 #include "../hardware/sd_logger.h"
+#include "density_rules.h"
 #include "spoolman_api.h"
 #include "spoolman_filament_db.h"
+#include "tag_color_match.h"
+#include "tag_create_record.h"
 
 #define SM_FIL_TIMEOUT_MS        8000
 // The database search answers from a file of some 8000 entries.
@@ -90,6 +95,8 @@ static int findFilament(const char* base_url, const String& query, FilamentAccep
   // What a spool created under it is weighed against (tagCreateTare()).
   f["spool_weight"]                 = true;
   f["vendor"]["empty_spool_weight"] = true;
+  // And its full weight, for a tag that names none.
+  f["weight"]                       = true;
 
   JsonDocument doc;
   const int code = spoolmanGetJson(base_url, (String("/api/v1/filament?") + query).c_str(),
@@ -106,6 +113,7 @@ static int findFilament(const char* base_url, const String& query, FilamentAccep
       snprintf(plan->name, sizeof(plan->name), "%s", fil["name"] | "");
       plan->found_spool_weight_g  = (int)lroundf(fil["spool_weight"] | 0.0f);
       plan->vendor_spool_weight_g = (int)lroundf(fil["vendor"]["empty_spool_weight"] | 0.0f);
+      plan->found_net_weight_g    = (int)lroundf(fil["weight"] | 0.0f);
     }
   }
   if (hits > 1) logSDf("Spoolman: %d filaments fit %s, taking #%d", hits, query.c_str(), best);
@@ -117,18 +125,56 @@ static String exactTerm(const char* key, const char* value) {
   return String(key) + "=" + spoolmanUrlEncode((String("\"") + value + "\"").c_str());
 }
 
+// A name searched without regard to case: Spoolman's exact term (in quotes)
+// tells "Anycubic" from the "ANYCUBIC" a SpoolmanDB import made, and the
+// scale filed a second maker beside it. Unquoted the term is a part of the
+// name in any case, so the caller compares the rows itself (strcasecmp). A
+// comma would split the term in two, a quote end it: those stay exact.
+static String caselessTerm(const char* key, const char* value) {
+  if (strpbrk(value, ",\"")) return exactTerm(key, value);
+  return String(key) + "=" + spoolmanUrlEncode(value);
+}
+
 // ------------------------------------------------------------
 //  SpoolmanDB and the material list
 // ------------------------------------------------------------
 
-static bool dbEntryFits(JsonObjectConst e, const TagCreateInput& in) {
+// Maker, material, diameter, weight and product line: everything but the colour.
+static bool dbEntryFitsBesidesColor(JsonObjectConst e, const TagCreateInput& in) {
   if (strcasecmp(e["manufacturer"] | "", in.vendor) != 0) return false;
   if (strcasecmp(e["material"] | "", in.material) != 0) return false;
-  if (!colorsFit(e["color_hex"], in)) return false;
   if (in.diameter_mm > 0 && fabsf((e["diameter"] | 0.0f) - in.diameter_mm) > SM_FIL_DIAMETER_TOL_MM)
     return false;
   if (in.net_weight_g > 0 && (int)lroundf(e["weight"] | 0.0f) != in.net_weight_g) return false;
   return tagCreateNameMatches(e["name"] | "", in);
+}
+
+static bool dbEntryFits(JsonObjectConst e, const TagCreateInput& in) {
+  return colorsFit(e["color_hex"], in) && dbEntryFitsBesidesColor(e, in);
+}
+
+static void matcherBegin(ColorMatcher* mt, const TagCreateInput& in) {
+  const ColorQuery q = { in.color_hex, in.subtype, (uint16_t)in.net_weight_g };
+  tagColorMatchBegin(mt, q);
+}
+
+// Offers one entry to the match; true when it is the nearest so far.
+static bool matcherAdd(ColorMatcher* mt, JsonObjectConst e, const TagCreateInput& in, int index) {
+  if (e["color_hexes"].is<JsonArrayConst>()) return false;   // multi colour
+  if (!dbEntryFitsBesidesColor(e, in)) return false;
+  // Maker, material and line fit already; SpoolmanDB keeps the line in the name.
+  const ColorCandidate c = { e["color_hex"] | "", 1, e["name"] | "", "",
+                             (uint16_t)lroundf(e["weight"] | 0.0f) };
+  return tagColorMatchAdd(mt, c, index);
+}
+
+// Whether the nearest colour counts, said in the log either way.
+static bool matcherSure(const ColorMatcher& mt) {
+  const ColorMatch m = tagColorMatchEnd(mt);
+  char text[TCM_TEXT_MAX];
+  tagColorMatchText(mt, m, text, sizeof(text));
+  if (text[0]) logSDf("Spoolman: %s", text);
+  return m.verdict == CMV_SURE;
 }
 
 // The entry as the card compares it with the tag and fills in from it
@@ -167,22 +213,68 @@ struct DbLookup {
   const TagCreateInput* in;
   TagFilamentPlan*      plan;
   bool                  found;
+  // The nearest colour, for a tag that names none: the list streams past,
+  // so the best entry so far is kept as a plan of its own.
+  bool                  near;
+  ColorMatcher          mt;
+  TagFilamentPlan       near_plan;
+  int                   index;
 };
 
 static void lookupElement(JsonObjectConst e, void* p) {
   DbLookup* l = (DbLookup*)p;
-  if (l->found || !dbEntryFits(e, *l->in)) return;
-  takeDbEntry(e, l->plan);
-  l->found = true;
+  if (l->found) return;
+  if (dbEntryFits(e, *l->in)) {
+    takeDbEntry(e, l->plan);
+    l->found = true;
+    return;
+  }
+  if (l->near && matcherAdd(&l->mt, e, *l->in, l->index)) {
+    tagFilamentPlanClear(&l->near_plan);
+    takeDbEntry(e, &l->near_plan);
+  }
+  l->index++;
 }
 
 // The light form has no word search: the maker's entries of the material,
-// compared one by one as they come.
+// compared one by one as they come. Its list is the maker's whole one, so
+// the nearest colour in it is the nearest there is.
 static bool findInLightList(const char* base_url, const TagCreateInput& in, TagFilamentPlan* plan) {
-  DbLookup l = { &in, plan, false };
-  const int code = spoolmanFdbEachOf(base_url, in.vendor, in.material, lookupElement, &l);
+  // On the heap: the kept plan and the match are larger than a stack frame
+  // of the loop task should carry.
+  DbLookup* l = new (std::nothrow) DbLookup();
+  if (!l) return false;
+  l->in = &in;
+  l->plan = plan;
+  l->near = tagCreateNearestColorAllowed(in);
+  if (l->near) matcherBegin(&l->mt, in);
+  const int code = spoolmanFdbEachOf(base_url, in.vendor, in.material, lookupElement, l);
   if (code != 200) logSDf("Spoolman: filament database list -> HTTP %d", code);
-  return l.found;
+  bool found = l->found;
+  if (!found && code == 200 && l->near && matcherSure(l->mt)) {
+    *plan = l->near_plan;
+    found = true;
+  }
+  delete l;
+  return found;
+}
+
+// The nearest colour among the search's answers. Only from a complete
+// answer: the nearest of a list cut at the limit may not be the nearest.
+static bool findNearestInSearch(JsonArrayConst list, const TagCreateInput& in,
+                                TagFilamentPlan* plan) {
+  if (!tagCreateNearestColorAllowed(in)) return false;
+  if (list.size() >= SM_FIL_DB_LIMIT) {
+    logSDf("Spoolman: %u database entries, the limit - no nearest colour", (unsigned)list.size());
+    return false;
+  }
+  ColorMatcher mt;
+  matcherBegin(&mt, in);
+  int i = 0;
+  for (JsonObjectConst e : list) matcherAdd(&mt, e, in, i++);
+  if (!matcherSure(mt)) return false;
+  takeDbEntry(list[tagColorMatchEnd(mt).best].as<JsonObjectConst>(), plan);
+  return true;
 }
 
 // Looks the product up in the server's filament database. True with plan
@@ -213,7 +305,7 @@ static bool findInDatabase(const char* base_url, const TagCreateInput& in, TagFi
     takeDbEntry(e, plan);
     return true;
   }
-  return false;
+  return findNearestInSearch(doc.as<JsonArrayConst>(), in, plan);
 }
 
 // A filament picked from SpoolmanDB on the scale: the entry is known already,
@@ -300,15 +392,74 @@ static float materialDensity(const char* base_url, const char* material) {
   return 0.0f;
 }
 
+// The density of one database entry when it is the tag's product, else 0.
+static float entryProductDensity(JsonObjectConst e, const DensityProduct& want) {
+  const float d = e["density"] | 0.0f;
+  if (!densityPlausible(d)) return 0.0f;
+  const int weight_g = (int)lroundf(e["weight"] | 0.0f);
+  return densityEntryIsProduct(e["manufacturer"] | "", e["name"] | "", weight_g, want) ? d : 0.0f;
+}
+
+struct ProductDensityScan {
+  DensityProduct want;
+  float          density;
+  char           name[48];  // the entry it came from, for the log; copied,
+                            // the document it was read from is gone by then
+};
+
+static void scanProductDensity(JsonObjectConst e, void* p) {
+  ProductDensityScan* scan = (ProductDensityScan*)p;
+  if (scan->density > 0.0f) return;
+  scan->density = entryProductDensity(e, scan->want);
+  if (scan->density > 0.0f) snprintf(scan->name, sizeof(scan->name), "%s", e["name"] | "");
+}
+
+// The density of the database entry that carries the tag's product name, 0
+// if there is none. A Bambu support tag names its material ABS-S, which
+// neither the database nor Spoolman's material list knows; the database has
+// the product as "Support for ABS", material ABS. Only the density is taken:
+// the filament is still made from the tag, with the tag's material.
+static float productDensity(const char* base_url, const TagCreateInput& in) {
+  if (!in.product[0]) return 0.0f;
+  ProductDensityScan scan = { { in.vendor, in.product, in.net_weight_g }, 0.0f, "" };
+  const SmFdbForm form = spoolmanFdbForm(base_url);
+  if (form == SM_FDB_LIGHT) {
+    // No word search there: the maker's list of the material the product is
+    // filed under, known for the support codes only.
+    const char* base = densitySupportBase(in.material);
+    if (!base) return 0.0f;
+    const int code = spoolmanFdbEachOf(base_url, in.vendor, base, scanProductDensity, &scan);
+    if (code != 200) logSDf("Spoolman: filament database list by product -> HTTP %d", code);
+  } else if (form == SM_FDB_SPOOLMAN) {
+    JsonDocument filter;
+    JsonObject f = filter.to<JsonArray>().add<JsonObject>();
+    f["manufacturer"] = true;
+    f["name"]         = true;
+    f["weight"]       = true;
+    f["density"]      = true;
+    const String words = String(in.vendor) + " " + in.product;
+    const String path = String("/api/v1/external/filament/search?limit=") + SM_FIL_DB_LIMIT +
+                        "&query=" + spoolmanUrlEncode(words.c_str());
+    JsonDocument doc;
+    const int code = spoolmanGetJson(base_url, path.c_str(), doc, SM_FIL_DB_TIMEOUT_MS, &filter);
+    if (code != 200) logSDf("Spoolman: filament database search by product -> HTTP %d", code);
+    else for (JsonObjectConst e : doc.as<JsonArrayConst>()) scanProductDensity(e, &scan);
+  }
+  if (scan.density > 0.0f)
+    logSDf("Spoolman: density %.2f for %s from the database entry \"%s\"",
+           scan.density, in.material, scan.name);
+  return scan.density;
+}
+
 // The vendor's id, 0 when the inventory has none yet; -1 when the server
 // could not be asked, its code in the plan.
 static int findVendor(const char* base_url, const char* vendor, TagFilamentPlan* plan) {
   JsonDocument doc;
-  const String path = String("/api/v1/vendor?") + exactTerm("name", vendor);
+  const String path = String("/api/v1/vendor?") + caselessTerm("name", vendor);
   const int code = spoolmanGetJson(base_url, path.c_str(), doc, SM_FIL_TIMEOUT_MS);
   if (code != 200) { plan->http_code = code; return -1; }
   for (JsonObjectConst v : doc.as<JsonArrayConst>()) {
-    if (strcasecmp(v["name"] | "", vendor) != 0) continue;
+    if (!tagCreateVendorIs(v["name"] | "", vendor)) continue;
     // The brand's empty spool, for what the new spool is weighed against.
     plan->vendor_spool_weight_g = (int)lroundf(v["empty_spool_weight"] | 0.0f);
     return v["id"] | 0;
@@ -331,7 +482,7 @@ static bool planExisting(const char* base_url, const TagCreateInput& in, TagFila
   if (id == 0 && (in.color_count || in.clear)) {
     // Spoolman's colour filter knows one colour; a multi colour or clear
     // spool is compared here, among the vendor's filaments of the material.
-    String q = exactTerm("vendor.name", in.vendor) + "&" + exactTerm("material", in.material);
+    String q = caselessTerm("vendor.name", in.vendor) + "&" + caselessTerm("material", in.material);
     if (in.color_count == 1) q += String("&color_similarity_threshold=0&color_hex=") + in.color_hex;
     id = findFilament(base_url, q, acceptByLook, in, plan);
   }
@@ -340,17 +491,27 @@ static bool planExisting(const char* base_url, const TagCreateInput& in, TagFila
   return false;
 }
 
+// The last word on a density nothing else had: the one typed in on the card,
+// or a plan that asks for it. Spoolman refuses a filament without one, and
+// the scale used to stop here with "failed (HTTP 0)", as if the server were
+// gone. False when the plan stops.
+static bool densityOrAsk(const TagCreateInput& in, TagFilamentPlan* plan) {
+  if (plan->density > 0.0f) return true;
+  if (in.user_density > 0.0f) { plan->density = in.user_density; return true; }
+  logSDf("Spoolman: no density known for %s, asking for one", in.material);
+  plan->state = TFS_NEEDS_DENSITY;
+  return false;
+}
+
 // A filament from the tag alone: only with names for it (article number and
-// colour), and only with a density, which Spoolman requires.
+// colour, or material and hex where the format has no names), and only with
+// a density, which Spoolman requires.
 static void planFromTag(const char* base_url, const TagCreateInput& in, TagFilamentPlan* plan) {
-  if (!in.names_known || (!in.color_count && !in.clear)) { plan->state = TFS_NEEDS_CATALOG; return; }
+  if (!tagCreateNamesEnough(in) || (!in.color_count && !in.clear)) { plan->state = TFS_NEEDS_CATALOG; return; }
   plan->density = databaseDensity(base_url, in.vendor, in.material);
   if (plan->density <= 0.0f) plan->density = materialDensity(base_url, in.material);
-  if (plan->density <= 0.0f) {
-    logSDf("Spoolman: no density known for %s, filament not created", in.material);
-    plan->state = TFS_FAILED;
-    return;
-  }
+  if (plan->density <= 0.0f) plan->density = productDensity(base_url, in);
+  if (!densityOrAsk(in, plan)) return;
   tagCreateSpoolmanName(in, plan->name, sizeof(plan->name));
   plan->spool_weight_g = in.spool_weight_g;
   plan->state = TFS_CREATE_TAG;
@@ -371,11 +532,7 @@ void spoolmanPlanTagFilament(const char* base_url, const TagCreateInput& in,
   // way a filament from a tag does.
   if (picked && plan->density <= 0.0f) plan->density = databaseDensity(base_url, in.vendor, in.material);
   if (picked && plan->density <= 0.0f) plan->density = materialDensity(base_url, in.material);
-  if (picked && plan->density <= 0.0f) {
-    logSDf("Spoolman: no density known for %s, filament not created", in.material);
-    plan->state = TFS_FAILED;
-    return;
-  }
+  if (picked && !densityOrAsk(in, plan)) return;
   if (in_db) { plan->state = TFS_CREATE_DB; return; }
   planFromTag(base_url, in, plan);
 }
@@ -455,5 +612,28 @@ int spoolmanCreateTagFilament(const char* base_url, const TagCreateInput& in,
   const int code = spoolmanPostJson(base_url, "/api/v1/filament", payload, answer, SM_FIL_TIMEOUT_MS);
   *out_filament_id = answer["id"] | 0;
   logSDf("Spoolman: filament \"%s\" created -> HTTP %d, id %d", plan.name, code, *out_filament_id);
+  return code;
+}
+
+int spoolmanVendorSpools(const char* base_url, SpoolChoice* out, int max, int* n) {
+  *n = 0;
+  JsonDocument filter;
+  JsonObject f = filter.to<JsonArray>().add<JsonObject>();
+  f["name"] = true;
+  f["empty_spool_weight"] = true;
+  JsonDocument doc;
+  const int code = spoolmanGetJson(base_url, "/api/v1/vendor", doc, SM_FIL_TIMEOUT_MS, &filter);
+  if (code != 200) { logSDf("Spoolman: vendor spools -> HTTP %d", code); return code; }
+  for (JsonObjectConst v : doc.as<JsonArrayConst>()) {
+    if (*n >= max) break;
+    const int weight = (int)lroundf(v["empty_spool_weight"] | 0.0f);
+    if (weight <= 0 || weight > UINT16_MAX) continue;
+    spoolChoiceClear(&out[*n]);
+    out[*n].weight_g = (uint16_t)weight;
+    out[*n].source   = SCS_SERVER;
+    // Cut on a whole character: a tile and the NVS recents show it.
+    utf8Cut(v["name"] | "", sizeof(out[*n].name) - 1, out[*n].name, sizeof(out[*n].name));
+    (*n)++;
+  }
   return code;
 }

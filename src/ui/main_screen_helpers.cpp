@@ -16,6 +16,9 @@
 #include "ui/theme.h"
 #include "ui/ui_common.h"
 #include "services/spool_color.h"
+#include "services/material_family.h"
+#include "services/spool_temp_rules.h"
+#include "services/tag_write.h"
 #include "hardware/sd_logger.h"
 // After backend_api.h and the ArduinoJson it brings: the T() macro would
 // otherwise expand inside ArduinoJson's own templates.
@@ -30,6 +33,9 @@
 // is the target when it switches between tag and spool.
 #define STATUS_TAP_EXT_PX       5
 
+static SpoolColor s_swatch_color  = {};
+static SpoolColor s_swatch_second = {};
+
 static unsigned long s_msg_ms = 0;                       // 0: nothing held
 static char          s_msg_uid[sizeof(g_tag.uid_str)] = "";
 
@@ -41,6 +47,25 @@ void statusMessageShow(const char* text, uint32_t color) {
   s_msg_ms = millis() ? millis() : 1;
 }
 
+void mainSwatchPaint(const SpoolColor& c, const SpoolColor* second) {
+  s_swatch_color  = c;
+  s_swatch_second = second ? *second : SpoolColor{};
+  swatchPaint(lbl_color_swatch, c);
+}
+
+const SpoolColor* tagSecondColor(const SpoolColor& shown) {
+  if (!shown.valid || g_tag.color_count < 2 || !g_tag.color2.valid) return nullptr;
+  if (shown.rgb != g_tag.color.rgb || shown.alpha != g_tag.color.alpha) return nullptr;
+  return &g_tag.color2;
+}
+
+ColorTileSpec mainSwatchTileSpec() {
+  // The name label holds "-" or nothing while no filament is known.
+  const char* name = lbl_filament_name ? lv_label_get_text(lbl_filament_name) : "";
+  if (strcmp(name, "-") == 0) name = "";
+  return ColorTileSpec{s_swatch_color, s_swatch_second, name};
+}
+
 void applyTagSpoolView() {
   if (!lbl_material || !lbl_vendor || !lbl_color_swatch) return;
   if (tagSpoolLookupShowsSpool()) {
@@ -49,7 +74,7 @@ void applyTagSpoolView() {
     lv_label_set_text(lbl_material, m[0] ? m : "-");
     lv_label_set_text(lbl_vendor,   v[0] ? v : "-");
     SpoolColor c;
-    if (spoolColorParse(tagSpoolLookupColor(), &c)) swatchPaint(lbl_color_swatch, c);
+    if (spoolColorParse(tagSpoolLookupColor(), &c)) mainSwatchPaint(c, nullptr);
     return;
   }
   // The tag's side, painted exactly as updateDisplay() and applyServerColor()
@@ -59,7 +84,43 @@ void applyTagSpoolView() {
   SpoolColor server;
   spoolColorParse(sm_color_global, &server);
   const SpoolColor shown = spoolColorResolve(g_tag.color, server);
-  if (shown.valid) swatchPaint(lbl_color_swatch, shown);
+  if (shown.valid) mainSwatchPaint(shown, tagSecondColor(shown));
+}
+
+// The range on the tag that lies on the pad: a manufacturer tag decoded into
+// g_tag, an NTAG record from the cache, nothing for a UID-only tag.
+static SpoolTempRange tagTempOnPad(bool maker_tag) {
+  if (maker_tag) return spoolTempRange(g_tag.temp_min, g_tag.temp_max);
+  if (!tagCachedHasRecord()) return spoolTempRange(0, 0);
+  const TagInfo* ti = tagCachedInfo();
+  return spoolTempRange(ti->et_lo, ti->et_hi);
+}
+
+// The family's textbook range for a material name, empty outside the table.
+static SpoolTempRange familyTemp(const char* material) {
+  const MatFamily* fam = matchFamily(material);
+  return fam ? spoolTempRange(fam->et_lo, fam->et_hi) : spoolTempRange(0, 0);
+}
+
+void mainTempSet(const char* text, bool guide) {
+  if (!lbl_temp) return;
+  lv_label_set_text(lbl_temp, text);
+  lv_obj_set_style_text_color(lbl_temp,
+                              lv_color_hex(guide ? UI_COL_INK_SOFT : UI_COL_INK_2), 0);
+}
+
+void mainShowBackendTemp(const SpoolTempInput& in) {
+  if (!lbl_temp) return;
+  const SpoolTempRange backend = spoolTempRange(in.backend_lo, in.backend_hi);
+  const SpoolTempRange tag = tagTempOnPad(in.maker_tag);
+  const SpoolTempChoice shown = spoolTempPick(backend, tag, familyTemp(in.material));
+  char text[24];
+  spoolTempFormat(shown.range, shown.guide, text, sizeof(text));
+  // Nothing on any side: the label keeps what the tag pass wrote.
+  if (!text[0]) return;
+  mainTempSet(text, shown.guide);
+  logSDf("UI: temperature %s (backend %d-%d, tag %d-%d, material '%s')",
+         text, backend.lo, backend.hi, tag.lo, tag.hi, in.material ? in.material : "");
 }
 
 void tagSpoolViewAttach(lv_obj_t* status_label) {
@@ -99,6 +160,12 @@ void paintTagStatus() {
     char nb[48];
     backendText(T(STR_NO_CONNECTION_TO), nb, sizeof(nb));
     lv_label_set_text(lbl_status, nb);
+    lv_obj_set_style_text_color(lbl_status, lv_color_hex(UI_COL_BAD_TEXT), 0);
+    return;
+  }
+  // The server answered, but not the question: the spool may well be there.
+  if (!sm_found && lookupFailureText() >= 0) {
+    lv_label_set_text(lbl_status, T(lookupFailureText()));
     lv_obj_set_style_text_color(lbl_status, lv_color_hex(UI_COL_BAD_TEXT), 0);
     return;
   }
@@ -288,16 +355,8 @@ void updateAmsMainButton() {
     }
   }
 
-  // Drains from the right with the time the window has left, set from that
-  // time on every pass rather than run as an lv_anim: a blocking request
-  // would leave an animation running ahead of the window it shows.
-  lv_coord_t w = 0;
-  if (rem_ms > 0 && g_ams_window_s > 0) {
-    w = (lv_coord_t)((uint64_t)MAIN_AMS_FILL_W * rem_ms /
-                     ((uint64_t)g_ams_window_s * 1000UL));
-  }
-  if (w != s_fill_w) {
-    s_fill_w = w;
-    lv_obj_set_width(bar_ams_main_fill, w);
-  }
+  // Drains towards the right with the time the window has left.
+  const uint32_t window_ms = g_ams_window_s > 0 ? (uint32_t)g_ams_window_s * 1000UL : 0;
+  uiCountdownFillSet(bar_ams_main_fill, MAIN_AMS_FILL_W, &s_fill_w,
+                     window_ms ? rem_ms : 0, window_ms ? window_ms : 1);
 }

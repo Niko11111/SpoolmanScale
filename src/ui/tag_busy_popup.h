@@ -21,8 +21,20 @@
 //  on the spot, because the very next thing the caller does is block.
 // ============================================================
 
-// `erase` picks the wording. Does nothing when the card is already up.
-void tagBusyShow(bool erase);
+// `erase` picks the wording. `hands_off` turns the card amber and its title
+// into "Do not touch the spool": for a MIFARE write (CFS), where a tag that
+// leaves the field before the last block keeps a half written record. Does
+// nothing when the card is already up.
+void tagBusyShow(bool erase, bool hands_off = false);
 
 // Takes it down again. Safe to call when it is not there.
 void tagBusyHide();
+
+// Replaces the hint with the request to put the spool back: a CFS write is
+// waiting for a tag that stopped answering. seconds_left goes under it, so
+// the card says how long the scale still waits; repainted only when it changes.
+void tagBusyAskReplace(int seconds_left);
+
+// The tag is back: the hint the card was shown with returns. Does nothing
+// when the request to put the spool back is not shown.
+void tagBusyAskDone();

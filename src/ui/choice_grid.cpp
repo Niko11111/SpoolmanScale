@@ -16,7 +16,10 @@
 #define CG_CELL_H       72    // caption, value, tag
 #define CG_CELL_H_SHAPE 124   // the same with a label outline above the value
 #define CG_SHAPE_PX_PER_MM_X10 12   // 50 mm draws 60 px
-#define CG_SHAPE_SLOT_PX 62         // the largest outline, 50 mm, and its border
+// The slot holds the largest outline and its border: 60 mm across (the
+// 60 x 30 roll), 50 mm tall (the 50 x 50 one).
+#define CG_SHAPE_SLOT_W_PX 74
+#define CG_SHAPE_SLOT_H_PX 62
 #define CG_SHAPE_LINE_PX 2          // the outline's stroke
 #define CG_CLOSE_SIZE   40
 #define CG_SCREEN_W     480
@@ -58,8 +61,7 @@ static lv_obj_t* addText(lv_obj_t* parent, const char* text, const lv_font_t* fo
   lv_obj_set_style_text_font(l, font, 0);
   lv_obj_set_style_text_color(l, lv_color_hex(colour), 0);
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_width(l, width);
-  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  labelDotLine(l, width);
   return l;
 }
 
@@ -68,7 +70,7 @@ static lv_obj_t* addText(lv_obj_t* parent, const char* text, const lv_font_t* fo
 static void addShape(lv_obj_t* card, const ChoiceCard& c, uint32_t colour) {
   lv_obj_t* slot = lv_obj_create(card);
   if (!slot) return;
-  lv_obj_set_size(slot, CG_SHAPE_SLOT_PX, CG_SHAPE_SLOT_PX);
+  lv_obj_set_size(slot, CG_SHAPE_SLOT_W_PX, CG_SHAPE_SLOT_H_PX);
   lv_obj_set_style_bg_opa(slot, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(slot, 0, 0);
   lv_obj_set_style_pad_all(slot, 0, 0);
@@ -76,8 +78,13 @@ static void addShape(lv_obj_t* card, const ChoiceCard& c, uint32_t colour) {
   lv_obj_t* r = lv_obj_create(slot);
   if (!r) return;
   lv_obj_center(r);
-  lv_obj_set_size(r, c.shape_w_mm * CG_SHAPE_PX_PER_MM_X10 / 10,
-                  c.shape_h_mm * CG_SHAPE_PX_PER_MM_X10 / 10);
+  // To scale; a roll that would outgrow the slot (70 x 80 mm is 84 x 96 px)
+  // is drawn smaller in the same proportion, so it still shows.
+  lv_coord_t w = c.shape_w_mm * CG_SHAPE_PX_PER_MM_X10 / 10;
+  lv_coord_t h = c.shape_h_mm * CG_SHAPE_PX_PER_MM_X10 / 10;
+  if (w > CG_SHAPE_SLOT_W_PX) { h = h * CG_SHAPE_SLOT_W_PX / w; w = CG_SHAPE_SLOT_W_PX; }
+  if (h > CG_SHAPE_SLOT_H_PX) { w = w * CG_SHAPE_SLOT_H_PX / h; h = CG_SHAPE_SLOT_H_PX; }
+  lv_obj_set_size(r, w, h);
   lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_color(r, lv_color_hex(colour), 0);
   lv_obj_set_style_border_width(r, CG_SHAPE_LINE_PX, 0);
@@ -159,19 +166,14 @@ static void buildHeader(lv_obj_t* box, int title) {
   if (!x) return;
   lv_obj_set_size(x, CG_CLOSE_SIZE, CG_CLOSE_SIZE);
   lv_obj_align(x, LV_ALIGN_RIGHT_MID, -4, 0);
-  lv_obj_set_style_bg_color(x, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(x, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_border_width(x, 1, 0);
-  lv_obj_set_style_border_color(x, lv_color_hex(UI_COL_CLOSE_LINE), 0);
   lv_obj_set_style_radius(x, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(x, 0, 0);
   lv_obj_add_event_cb(x, cancelCb, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* lx = lv_label_create(x);
   if (!lx) return;
   lv_label_set_text(lx, LV_SYMBOL_CLOSE);
-  lv_obj_set_style_text_color(lx, lv_color_hex(UI_COL_BAD_TEXT), 0);
   lv_obj_set_style_text_font(lx, UI_FONT_TITLE, 0);
   lv_obj_center(lx);
+  uiBtnRole(x, BTN_CLOSE);
 }
 
 static lv_obj_t* buildBox(int height) {

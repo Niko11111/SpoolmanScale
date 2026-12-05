@@ -5,6 +5,7 @@
 
 #include "app/deferred_actions.h"
 #include "hardware/sd_logger.h"
+#include "hardware/sound.h"
 #include "lang.h"
 #include "services/ble_service.h"
 #include "services/text_util.h"
@@ -158,11 +159,7 @@ static void addOwnLayoutButton() {
   lv_obj_t* btn = lv_btn_create(s_box);
   lv_obj_set_size(btn, UI_POPUP_BTN_W, UI_POPUP_BTN_H);
   lv_obj_set_pos(btn, UI_CARD_ROW_X, UI_CARD_ROW_Y);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_OK_BG), 0);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_OK_BG_PRESSED), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(btn, 0, 0);
-  lv_obj_set_style_border_width(btn, 0, 0);
   lv_obj_set_style_pad_all(btn, 0, 0);
   lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(btn, [](lv_event_t*) {
@@ -171,9 +168,9 @@ static void addOwnLayoutButton() {
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t* l = lv_label_create(btn);
   lv_label_set_text(l, T(STR_PRN_OWN_LAYOUT));
-  lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_OK_TEXT), 0);
   lv_obj_set_style_text_font(l, UI_FONT_TITLE, 0);
   lv_obj_center(l);
+  uiBtnRole(btn, BTN_CONFIRM);
 }
 
 void printCardResult(LabelPrintResult result, const char* detail, bool offer_own_layout) {
@@ -182,6 +179,9 @@ void printCardResult(LabelPrintResult result, const char* detail, bool offer_own
 
   const bool ok = (result == LP_OK);
   const bool unconfirmed = (result == LP_SENT_UNCONFIRMED);
+  // Unconfirmed counts as printed: the label went out, only the printer's
+  // answer did not come back.
+  soundPlay(ok || unconfirmed ? SND_PRINT_OK : SND_PRINT_FAIL);
   const char* symbol = ok ? LV_SYMBOL_OK : LV_SYMBOL_WARNING;
   const uint32_t tone = ok ? UI_COL_GOOD : (unconfirmed ? UI_COL_WARN : UI_COL_BAD);
   const int title = ok ? STR_PRN_DONE_TITLE
@@ -227,20 +227,15 @@ void printCardResult(LabelPrintResult result, const char* detail, bool offer_own
     lv_obj_set_size(btn, UI_POPUP_W - 2 * UI_CARD_ROW_X, UI_POPUP_BTN_H);
     lv_obj_set_pos(btn, UI_CARD_ROW_X, UI_CARD_ROW_Y);
   }
-  lv_obj_set_style_bg_color(btn, lv_color_hex(ok ? UI_COL_OK_BG : UI_COL_LINE), 0);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(ok ? UI_COL_OK_BG_PRESSED : UI_COL_POPUP_BORDER),
-                            LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(btn, 0, 0);
-  lv_obj_set_style_border_width(btn, 0, 0);
-  if (!ok) uiSecondaryFill(btn);
   lv_obj_set_style_pad_all(btn, 0, 0);
   lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(btn, [](lv_event_t*) { s_close_req = true; }, LV_EVENT_CLICKED, NULL);
 
   if (ok) {
-    // The house countdown (ui/info_popup.cpp): a lighter fill that drains
-    // from the right behind the label; empty, it closes the card as OK does.
+    // The house countdown (ui/info_popup.cpp): a lighter fill behind the
+    // label that hangs from the right edge, its left edge travelling with the
+    // reading direction; empty, it closes the card as OK does.
     // Closing itself stays with printCardLoop().
     const lv_coord_t btn_w = UI_POPUP_W - 2 * UI_CARD_ROW_X;
     lv_obj_t* fill = lv_obj_create(btn);
@@ -257,7 +252,9 @@ void printCardResult(LabelPrintResult result, const char* detail, bool offer_own
     lv_anim_set_values(&a, btn_w, 0);
     lv_anim_set_time(&a, PC_AUTOCLOSE_MS);
     lv_anim_set_exec_cb(&a, [](void* obj, int32_t v) {
-      lv_obj_set_width((lv_obj_t*)obj, (lv_coord_t)v);
+      lv_obj_t* fill = (lv_obj_t*)obj;
+      lv_obj_set_width(fill, (lv_coord_t)v);
+      lv_obj_set_x(fill, lv_obj_get_content_width(lv_obj_get_parent(fill)) - (lv_coord_t)v);
     });
     lv_anim_set_ready_cb(&a, [](lv_anim_t*) { s_close_req = true; });
     lv_anim_start(&a);
@@ -265,9 +262,9 @@ void printCardResult(LabelPrintResult result, const char* detail, bool offer_own
 
   s_btn_l = lv_label_create(btn);
   lv_label_set_text(s_btn_l, T(STR_BTN_OK));
-  lv_obj_set_style_text_color(s_btn_l, lv_color_hex(ok ? UI_COL_OK_TEXT : UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(s_btn_l, UI_FONT_TITLE, 0);
   lv_obj_center(s_btn_l);
+  uiBtnRole(btn, ok ? BTN_CONFIRM : BTN_NEUTRAL);
   logSDf("PrintCard: result=%d", (int)result);
 }
 

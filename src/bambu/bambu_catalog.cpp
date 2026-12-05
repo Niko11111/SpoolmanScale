@@ -29,7 +29,7 @@
 #define BAMBU_CATALOG_STALL_MS    20000UL
 #define BAMBU_CATALOG_POLL_MS     10
 
-#define CAT_OFFSET        FLASH_LOG_BYTES
+#define CAT_OFFSET        DATA_BAMBU_CATALOG_OFFSET
 #define CAT_SECTOR        4096UL
 #define CAT_MAGIC         0x54414342UL   // "BCAT"
 // 2: the ETag the copy was downloaded under. 3: how the colours of a record

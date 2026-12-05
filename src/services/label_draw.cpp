@@ -7,6 +7,7 @@
 
 #include "hardware/sd_logger.h"
 #include "services/accent_fold.h"
+#include "services/label_digits.h"
 #include "services/label_render.h"
 #include "services/text_util.h"
 #include "src/extra/libs/qrcode/qrcodegen.h"
@@ -219,33 +220,62 @@ void fillRect(lv_obj_t* canvas, lv_coord_t x, lv_coord_t y, lv_coord_t w,
   lv_canvas_draw_rect(canvas, x, y, w, h, &dsc);
 }
 
+// How a code sits in its box: the quiet zone and the dots per module.
+struct QrFit { int quiet; int scale; };
+
+// Whole dots per module for a code of `size` modules in `box` dots: the full
+// quiet zone where it fits, the tight one where not. False when even that
+// leaves a module under the minimum.
+static bool qrFit(int size, lv_coord_t box, QrFit* f) {
+  // At 300 dpi 3 dots would be a module of 0.25 mm: the minimum is a length.
+  const int module_min = dots(LR_QR_MODULE_MIN);
+  f->quiet = LR_QR_QUIET;
+  f->scale = box / (size + 2 * f->quiet);
+  if (f->scale < module_min) {
+    f->quiet = LR_QR_QUIET_TIGHT;
+    f->scale = box / (size + 2 * f->quiet);
+  }
+  return f->scale >= module_min;
+}
+
+// Encodes `text` into `qr` at `ecc` or above (qrcodegen raises it where the
+// version has room) and fits it into `box`. False when it does not encode or
+// fit.
+static bool qrEncodeFit(const char* text, qrcodegen_Ecc ecc, lv_coord_t box, uint8_t* qr,
+                        QrFit* f) {
+  uint8_t tmp[qrcodegen_BUFFER_LEN_FOR_VERSION(LR_QR_MAX_VERSION)];
+  if (!qrcodegen_encodeText(text, tmp, qr, ecc, 1, LR_QR_MAX_VERSION, qrcodegen_Mask_AUTO, true))
+    return false;
+  return qrFit(qrcodegen_getSize(qr), box, f);
+}
+
 // The code, drawn module by module into a box of box x box dots at x, y:
 // whole dots per module, the quiet zone inside the box and white, the rest
 // centred. Returns the edge length used, 0 when it does not fit readably.
 // With no canvas it only measures; `silent` keeps a measurement that tries
 // several boxes out of the log, the drawing call logs what it had to drop.
+//
+// Medium error correction first, low where medium does not fit. A spool page
+// on a public name, "https://spoolman.my-domain.com/spool/show/27", is 44
+// characters: two over what version 3 holds at medium, so it took version 4
+// at 111 dots, and a label with the text column at its widest has 110. The
+// code went missing from most labels without a word (11.11.2026). At low the
+// same address is version 3 again. The measuring call and the drawing call
+// choose alike, because the drawing box is the measured edge.
 lv_coord_t drawQr(lv_obj_t* canvas, lv_coord_t x, lv_coord_t y,
                          lv_coord_t box, const char* text, bool silent) {
-  uint8_t tmp[qrcodegen_BUFFER_LEN_FOR_VERSION(LR_QR_MAX_VERSION)];
   uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(LR_QR_MAX_VERSION)];
-  if (!qrcodegen_encodeText(text, tmp, qr, qrcodegen_Ecc_MEDIUM, 1,
-                            LR_QR_MAX_VERSION, qrcodegen_Mask_AUTO, true)) {
-    if (!silent) logSDf("Label: QR does not fit version %d: %s", LR_QR_MAX_VERSION, text);
+  QrFit fit{};
+  if (!qrEncodeFit(text, qrcodegen_Ecc_MEDIUM, box, qr, &fit) &&
+      !qrEncodeFit(text, qrcodegen_Ecc_LOW, box, qr, &fit)) {
+    if (silent) return 0;
+    if (qr[0] == 0) logSDf("Label: QR does not fit version %d: %s", LR_QR_MAX_VERSION, text);
+    else logSDf("Label: QR of %d modules does not fit %d dots", qrcodegen_getSize(qr), (int)box);
     return 0;
   }
   const int size = qrcodegen_getSize(qr);
-  int quiet = LR_QR_QUIET;
-  // At 300 dpi 3 dots would be a module of 0.25 mm: the minimum is a length.
-  const int module_min = dots(LR_QR_MODULE_MIN);
-  int scale = box / (size + 2 * quiet);
-  if (scale < module_min) {
-    quiet = LR_QR_QUIET_TIGHT;
-    scale = box / (size + 2 * quiet);
-  }
-  if (scale < module_min) {
-    if (!silent) logSDf("Label: QR of %d modules does not fit %d dots", size, (int)box);
-    return 0;
-  }
+  const int quiet = fit.quiet;
+  const int scale = fit.scale;
   const lv_coord_t total = (size + 2 * quiet) * scale;
   if (!canvas) return total;
   const lv_coord_t ox = x + (box - total) / 2;
@@ -267,6 +297,29 @@ lv_coord_t drawQr(lv_obj_t* canvas, lv_coord_t x, lv_coord_t y,
   return total;
 }
 
+const lv_font_t* fitFontUnder(const char* text, lv_coord_t w, lv_coord_t max_h,
+                              const lv_font_t* const* fonts, int count) {
+  const lv_font_t* last = fonts[count - 1];
+  for (int i = 0; i < count; i++) {
+    if (lineHeight(fonts[i]) > max_h) continue;
+    last = fonts[i];
+    if (fitsLine(text, fonts[i], w)) return fonts[i];
+  }
+  return last;
+}
+
+static void digitRun(int x, int y, int w, void* ctx) {
+  lv_img_dsc_t* img = (lv_img_dsc_t*)ctx;
+  if (y < 0 || y >= (int)img->header.h) return;
+  for (int i = x < 0 ? 0 : x; i < x + w && i < (int)img->header.w; i++)
+    lv_img_buf_set_px_color(img, i, y, lv_color_black());
+}
+
+void drawBigDigits(lv_obj_t* canvas, lv_coord_t x, lv_coord_t y, lv_coord_t height, const char* digits) {
+  if (!canvas) return;
+  labelDigitsDraw(digits, LabelDigitsAt{ x, y, height }, digitRun, lv_canvas_get_img(canvas));
+}
+
 // Whether a line fits the width whole in this font, as the font spells it.
 bool fitsLine(const char* text, const lv_font_t* f, lv_coord_t w) {
   char plain[LR_SPELL_LEN];
@@ -284,16 +337,29 @@ bool splitTwoLines(const char* text, const lv_font_t* f, lv_coord_t w,
   lv_coord_t used = 0;
   const uint32_t n = _lv_txt_get_next_line(text, sized(f), 0, w - boldFor(f), &used,
                                            LV_TEXT_FLAG_NONE);
-  if (n == 0 || n >= strlen(text) || n >= LABEL_LINE_LEN) return false;
-  snprintf(first, LABEL_LINE_LEN, "%.*s", (int)n, text);
+  if (n == 0 || n >= strlen(text) || n >= LABEL_NAME_BYTES) return false;
+  snprintf(first, LABEL_NAME_BYTES, "%.*s", (int)n, text);
   const char* rest = text + n;
   while (*rest == ' ') rest++;
   // Only spaces after the break: that is one line, not two.
   if (!*rest) return false;
-  snprintf(second, LABEL_LINE_LEN, "%s", rest);
+  snprintf(second, LABEL_NAME_BYTES, "%s", rest);
   // The break leaves a space at the end of the first line.
   for (size_t k = strlen(first); k > 0 && first[k - 1] == ' '; k--) first[k - 1] = '\0';
   return fitsLine(first, f, w) && fitsLine(second, f, w);
+}
+
+const char* takeLine(const char* text, const lv_font_t* f, lv_coord_t w, char* first) {
+  if (!canSpell(f, text)) return nullptr;
+  lv_coord_t used = 0;
+  const uint32_t n = _lv_txt_get_next_line(text, sized(f), 0, w - boldFor(f), &used,
+                                           LV_TEXT_FLAG_NONE);
+  if (n == 0 || n >= strlen(text) || n >= LABEL_NAME_BYTES) return nullptr;
+  snprintf(first, LABEL_NAME_BYTES, "%.*s", (int)n, text);
+  for (size_t k = strlen(first); k > 0 && first[k - 1] == ' '; k--) first[k - 1] = '\0';
+  const char* rest = text + n;
+  while (*rest == ' ') rest++;
+  return *rest ? rest : nullptr;
 }
 
 void setDpi(uint16_t dpi) { s_dpi = dpi; }

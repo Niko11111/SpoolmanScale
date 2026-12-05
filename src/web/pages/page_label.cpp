@@ -30,6 +30,7 @@
 #include "services/backend.h"
 #include "services/ble_service.h"
 #include "services/label_bmp.h"
+#include "services/label_capacity.h"
 #include "services/label_fit.h"
 #include "services/label_gaps.h"
 #include "services/label_layout.h"
@@ -75,9 +76,23 @@ static const OptionRow OPTION_ROWS[] = {
 };
 static const int OPTION_ROW_COUNT = sizeof(OPTION_ROWS) / sizeof(OPTION_ROWS[0]);
 
+// The colour by its hex code or by the backend's name for it (issue #94):
+// shown while the colour is on and the backend names colours at all.
+static void colorChoice(String& h) {
+  h += F("<div class='field' id='lcn' style='display:none'><label>");
+  h += T(STR_W_L_COLOR_AS);
+  h += F("</label><div class='btabs' id='lcol'><button class='btab' data-c='0'>");
+  h += T(STR_W_L_COLOR_HEX);
+  h += F("</button><button class='btab' data-c='1'>");
+  h += T(STR_W_L_COLOR_NAME);
+  h += F("</button></div><span class='hint'>");
+  h += T(STR_W_L_COLOR_HINT);
+  h += F("</span></div>");
+}
+
 static const int PRESET_CAPTIONS[LABEL_PRESET_COUNT] = {
   STR_W_L_P_STANDARD, STR_W_L_P_COMPACT, STR_W_L_P_BIG_QR, STR_W_L_P_MATERIAL_BIG,
-  STR_W_L_P_TEXT_ONLY,
+  STR_W_L_P_TEXT_ONLY, STR_W_L_P_BIG_ID, STR_W_L_P_BIG_ID_SIDE,
 };
 
 // What the preview shows until a spool has been found since boot: a spool
@@ -87,8 +102,15 @@ static void sampleSpool(SpoolLabelData* d) {
   d->id = 42;
   snprintf(d->vendor, sizeof(d->vendor), "Bambu Lab");
   snprintf(d->material, sizeof(d->material), "PLA");
-  snprintf(d->name, sizeof(d->name), "PLA Basic Jade White");
+  // The title as the backend builds it: BamBuddy appends the colour name
+  // (mapSpool), so the sample shows what its real labels print.
+  snprintf(d->name, sizeof(d->name), "%s",
+           backendMode() == BACKEND_BAMBUDDY ? "PLA Basic Jade White" : "PLA Basic");
   snprintf(d->color, sizeof(d->color), "F2F2E8");
+  // Only where the backend names colours: elsewhere a spool has none, and a
+  // layout keeping the Name choice from another backend prints the hex code.
+  if (labelBackendHasColorName(backendMode()))
+    snprintf(d->color_name, sizeof(d->color_name), "Jade White");
   snprintf(d->article, sizeof(d->article), "10100");
   isoToLabelDate("2026-03-03", d->first_used, sizeof(d->first_used));
   isoToLabelDate("2026-03-01", d->added, sizeof(d->added));
@@ -112,8 +134,10 @@ static void serverJson(String& j, const LabelPrinterConfig& c, int spool_id) {
   static const char* const PREVIEW_STATES[] = { "none", "loading", "ready", "failed" };
   const FilamanLabelPresetList* list = nullptr;
   const LabelServerListState st = labelServerList(&list);
+  // A tape printer prints its own label, never a preset (labelServerInUse()):
+  // the page shows the scale's preview for it, not the server's.
   j += F(",\"source\":");
-  j += String(labelServerPresetId());
+  j += String(labelPrinterIsTape(c.model) ? 0 : labelServerPresetId());
   j += F(",\"fm\":\"");
   j += LIST_STATES[st];
   j += F("\",\"presets\":[");
@@ -159,14 +183,18 @@ static void layoutJson(String& j, LabelKind kind, const LabelPrinterConfig& c, b
   j += F(",\"preset\":");   j += String((unsigned)l.preset);
   j += F(",\"fields\":");   j += String((unsigned long)l.fields);
   j += F(",\"options\":");  j += String((unsigned long)l.options);
+  j += F(",\"idSet\":");    j += String((unsigned)l.id_share);
+  j += F(",\"idShare\":");  j += String((unsigned)labelIdShareFor(l.id_share, l.preset));
   const bool code_possible = kind == LABEL_KIND_SPOOL || fil_page;
   if (!code_possible) l.fields &= ~(1u << LF_QR);
   j += F(",\"cap\":");
-  j += String(labelFactCapacity(l, c.media_width_mm, c.media_length_mm));
+  j += String(labelFactCapacityFor(c, l));
   j += F(",\"factBits\":"); j += String((unsigned long)labelFactFields(l.preset));
   j += F(",\"kindFields\":"); j += String((unsigned long)labelKindFields(kind));
   j += F(",\"hasQr\":");
   j += labelPresetHasQr(l.preset) && code_possible ? F("true") : F("false");
+  j += F(",\"colorNames\":");
+  j += labelBackendHasColorName(backendMode()) ? F("true") : F("false");
   j += F(",\"filPage\":");
   j += fil_page ? F("true") : F("false");
 }
@@ -179,7 +207,7 @@ static String stateJson(LabelKind kind) {
   // The preview waits for these; the loop asks the backend, once per spool.
   if (have && !labelSpoolDatesKnown()) label_dates_pending = true;
   char fil_qr[LABEL_QR_LEN];
-  labelQrForFilament(s.filament_id, fil_qr, sizeof(fil_qr));
+  labelQrForFilament(s, fil_qr, sizeof(fil_qr));
   String j;
   j.reserve(1600);
   layoutJson(j, kind, c, fil_qr[0] != '\0');
@@ -201,6 +229,8 @@ static String stateJson(LabelKind kind) {
   // The switches that would print nothing: once the backend has answered,
   // so a value still on its way is not called missing.
   const LabelLayout l = labelLayoutLoad(kind);
+  j += F(",\"idMax\":");
+  j += String(labelIdShareLimit(c, l, s));
   j += F(",\"empty\":");
   j += String((unsigned long)(have && labelSpoolDatesKnown() ? labelEmptyFields(s, l.options) : 0));
   j += F(",\"lacks\":");
@@ -210,6 +240,11 @@ static String stateJson(LabelKind kind) {
   j += F(",\"mediaKey\":\""); j += String((unsigned)c.media_width_mm); j += 'x';
   j += String((unsigned)c.media_length_mm);
   j += F("\",\"dpi\":");    j += String((unsigned)labelPrinterProfile(c.model).dpi);
+  j += F(",\"checked\":");
+  j += labelMediaChecked(c.media_width_mm, c.media_length_mm) ? F("true") : F("false");
+  // A tape printer's label is fixed: the template stays in view, out of use.
+  j += F(",\"tape\":");
+  j += labelPrinterIsTape(c.model) ? F("true") : F("false");
   j += F(",\"media\":\"");
   j += String((unsigned)c.media_width_mm); j += F(" x ");
   j += String((unsigned)c.media_length_mm); j += F(" mm\",\"model\":\"");
@@ -266,7 +301,11 @@ static void templateCard(String& h) {
   h += T(STR_W_L_FIL_NO_PAGE);
   h += F("</span></div>");
   sourceRow(h);
-  h += F("<div id='ltpl'><div class='field'><label>");
+  h += F("<div class='field' id='ltp' style='display:none'><span class='hint'>");
+  h += T(STR_W_L_TAPE_FIXED);
+  // A fieldset: disabling it switches off every control inside at once, and
+  // leaves what each one holds for the other printers as it is.
+  h += F("</span></div><fieldset id='ltpl'><div class='field'><label>");
   h += T(STR_W_L_ORIENT);
   h += F("</label><div class='btabs' id='lori'><button class='btab' data-o='0'>");
   h += T(STR_W_L_FLAT);
@@ -286,7 +325,16 @@ static void templateCard(String& h) {
   }
   h += F("</div><span class='hint'>");
   h += T(STR_W_L_ARRANGE_HINT);
-  h += F("</span></div><div class='field'><label>");
+  // How far the big number and the text push against each other.
+  h += F("</span></div><div class='field' id='lish' style='display:none'><label for='lis'>");
+  h += T(STR_W_L_ID_SHARE);
+  h += F("</label><div class='range'><input id='lis' type='range' min='");
+  h += String(LABEL_ID_SHARE_MIN);
+  h += F("' max='");
+  h += String(LABEL_ID_SHARE_MAX);
+  h += F("' step='");
+  h += String(LABEL_ID_SHARE_STEP);
+  h += F("'><output id='lisv'></output></div></div><div class='field'><label>");
   h += T(STR_W_L_FIELDS);
   h += F("</label><div id='lf' class='lb-sw'>");
   for (int i = 0; i < FIELD_ROW_COUNT; i++) {
@@ -296,14 +344,17 @@ static void templateCard(String& h) {
     h += T(FIELD_ROWS[i].caption);
     h += F("<small class='lb-gap'></small></span></label>");
   }
-  h += F("</div><span class='hint' id='lcap'></span><span class='msg' id='lcap-s'></span>"
-         "<input id='ltx' type='text' maxlength='");
+  h += F("</div><span class='hint' id='lcap'></span><span class='msg' id='lcap-s'></span></div>");
+  // Beside the colour switch it belongs to, not below the own line's text.
+  colorChoice(h);
+  h += F("<div class='field'><input id='ltx' type='text' maxlength='");
   h += LABEL_FREE_TEXT_CHARS;
   h += F("' autocomplete='off'><span class='hint'>");
   h += T(STR_W_L_TEXT_HINT);
   h += ' ';
   h += T(STR_W_L_CHANGE_HINT);
-  h += F("</span><span class='msg' id='ltx-s'></span></div><div class='field'><label>");
+  h += F("</span><span class='msg' id='ltx-s'></span></div>");
+  h += F("<div class='field'><label>");
   h += T(STR_W_L_OPTIONS);
   h += F("</label><div id='lo'>");
   for (int i = 0; i < OPTION_ROW_COUNT; i++) {
@@ -315,9 +366,9 @@ static void templateCard(String& h) {
   }
   h += F("</div><span class='hint' id='ldh'>");
   h += T(STR_W_L_DATE_HINT);
-  h += F("</span></div><div class='field'><div class='inrow'><button id='lr' class='quiet'>");
+  h += F("</span></div><div class='field'><div class='inrow'><button id='lr' class='quiet' data-ic='back'>");
   h += T(STR_W_DEFAULTS);
-  h += F("</button><span class='msg' id='ls-s'></span></div></div></div></div>");
+  h += F("</button><span class='msg' id='ls-s'></span></div></div></fieldset></div>");
 }
 
 // The printer and the stock, to change right here: the same lists and the
@@ -332,7 +383,12 @@ static void printerRows(String& h, const LabelPrinterConfig& c) {
   h += T(STR_PRN_MEDIA);
   h += F("</label><div class='inrow'><select id='lps'>");
   webPrinterMediaOptions(h, c);
-  h += F("</select><span class='hint' id='lme'></span></div><span class='msg' id='lps-s'></span></div>");
+  h += F("</select><span class='hint' id='lme'></span></div><span class='msg' id='lps-s'></span>"
+         "<span class='hint' id='lmu' style='display:none'>");
+  h += T(STR_W_LBL_UNCHECKED);
+  h += F("</span><span class='hint lb-wish'>");
+  webPrinterWishLink(h);
+  h += F("</span></div>");
 }
 
 // The right card: the label as the scale draws it, what it was drawn for,
@@ -352,7 +408,7 @@ static void previewCard(String& h) {
   h += T(STR_W_L_NO_PRINTER);
   h += F(" <a href='/printer'>");
   h += T(STR_W_NAV_PRINTER);
-  h += F("</a></div><div class='field lb-print'><div class='inrow'><button id='lpb'>");
+  h += F("</a></div><div class='field lb-print'><div class='inrow'><button id='lpb' data-ic='pr'>");
   h += T(STR_W_L_PRINT);
   h += F("</button><span class='hint' style='flex:1'>");
   h += T(STR_W_L_PRINT_HINT);
@@ -379,17 +435,28 @@ static void styles(String& h) {
          ".lb-sw .check+.check{margin-top:0}"
          ".lb-note{margin-top:12px}"
          ".lb-print{margin-top:16px}"
-         // Five tiles, three to a row, all as wide as each other.
+         // Seven tiles, three to a row, all as wide as each other.
          "#lpre{display:grid;grid-template-columns:repeat(3,1fr)}"
          ".lb-tile{flex-direction:column;gap:6px;min-width:0;padding:8px 6px}"
          ".lb-ic{height:58px;display:flex;align-items:center;justify-content:center}"
          ".lb-ic svg{display:block}"
          ".lb-sw .check.off{opacity:.45}"
+         "#ltp{margin-bottom:16px}"
+         "#ltpl{border:0;margin:0;padding:0;min-width:0}"
+         // Out of use as one block: the controls' own dimming would multiply
+         // with it and leave them unreadable.
+         "#ltpl:disabled{opacity:.55}"
+         "#ltpl:disabled button:disabled,#ltpl:disabled .check.off{opacity:1}"
          ".lb-gap{display:block;color:var(--ink-soft);font-size:12px}.lb-gap:empty{display:none}"
-         "#ltx{margin-top:10px;width:100%;box-sizing:border-box}"
+         "#ltx{width:100%;box-sizing:border-box}"
          ".lb-pick{margin-top:12px}.lb-pick select{flex:1;min-width:0}"
          // One column on a phone: the preview first, so a switch shows its
          // effect without scrolling.
+         ".lb-wish{display:block;margin-top:6px}.lb-wish a{color:var(--accent)}"
+         // Side by side, the preview stays in sight while the switches on the
+         // left scroll by; a card taller than the window scrolls in itself.
+         "@media(min-width:701px){.lb-prev{position:sticky;top:16px;align-self:start;"
+         "max-height:calc(100vh - 32px);overflow-y:auto}}"
          "@media(max-width:700px){.lb-prev{order:-1}}"
          "@media(max-width:420px){.lb-sw{grid-template-columns:1fr}}"
          "</style>");
@@ -411,23 +478,39 @@ static void scriptTemplate(String& h) {
          "['b2,2,36,8 l10,12,20,2.5 l6,16,28,2.5 l2,21,16,2 l2,24.5,14,2 q28,19,9,9',"
          "'b2,2,26,8 l7,12,16,2.5 l4,16,22,2.5 l2,21,8,1.5 l2,23.5,14,3 l2,28,8,1.5 q11,31,8,8'],"
          "['l8,2,24,4 b2,8,36,4 l6,14,28,3 l2,19,8,1.5 l2,21.5,14,3 l22,19,8,1.5 l22,21.5,14,3 l2,26,8,1.5',"
-         "'l6,2,18,4 b2,8,26,4 l4,14,22,3 l2,19,8,1.5 l2,21.5,14,3 l2,26,8,1.5 l2,28.5,14,3 l2,33,8,1.5 l2,35.5,14,3']];"
+         "'l6,2,18,4 b2,8,26,4 l4,14,22,3 l2,19,8,1.5 l2,21.5,14,3 l2,26,8,1.5 l2,28.5,14,3 l2,33,8,1.5 l2,35.5,14,3'],"
+         // The big number: three digits as blocks, the lines under them.
+         "['b4,2,9,15 b15.5,2,9,15 b27,2,9,15 l8,19,24,2.5 l4,23,32,2 l4,26,32,2',"
+         "'b3,2,7,13 b11.5,2,7,13 b20,2,7,13 l6,18,18,3 b2,23,26,3 l4,28,22,2 l4,32,22,2 l4,36,22,2'],"
+         // The same with the number on the right, the lines beside it.
+         "['l3,4,17,3 b3,9,17,4 l3,15,17,2 l3,19,14,2 l3,23,16,2 b22,10,7,10 b30.5,10,7,10',"
+         "'l3,6,11,3 b3,11,11,4 l3,17,11,2 l3,21,9,2 l3,25,10,2 l3,29,11,2 b16,15,5,10 b22.5,15,5,10']];"
          "function icon(p,up){const w=up?30:40,h=up?40:30;"
          "let s='<svg viewBox=\"0 0 '+w+' '+h+'\" width=\"'+w*1.4+'\" height=\"'+h*1.4+'\">'"
          "+'<rect x=\".5\" y=\".5\" width=\"'+(w-1)+'\" height=\"'+(h-1)+'\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-opacity=\".4\"/>';"
          "IC[p][up?1:0].split(' ').forEach(function(t){const v=t.slice(1).split(',');"
          "s+='<rect x=\"'+v[0]+'\" y=\"'+v[1]+'\" width=\"'+v[2]+'\" height=\"'+v[3]+'\" fill=\"currentColor\"'"
          "+(t[0]==='l'?' fill-opacity=\".45\"':'')+'/>';});return s+'</svg>';}"
-         "function tiles(d){const up=!!(d.options&PB);"
+         // The slider ends where the number stops growing, and goes when it
+         // would move nothing. The share saved stays: other numbers may use it.
+         "function shareRow(d){const r=$('lis'),on=bigId(d.preset)&&d.idMax>+r.min;"
+         "$('lish').style.display=on?'':'none';if(!on)return;r.max=d.idMax;"
+         "if(document.activeElement!==r)r.value=Math.min(d.idShare,d.idMax);"
+         "$('lisv').textContent=r.value+' %';}"
+         "function tiles(d){const up=!!(d.options&PB);shareRow(d);"
          "document.querySelectorAll('#lkind .btab').forEach(function(b){b.classList.toggle('on',+b.dataset.k===d.kind);});"
          "$('lkh').style.display=d.kind===1?'':'none';"
-         "$('lfq').style.display=d.kind===1&&!d.filPage?'':'none';"
+         "$('lfq').style.display=d.kind===1&&!d.filPage&&!d.tape?'':'none';"
          // A filament has no date: its option and the hint go with it.
          "$('ldh').style.display=d.kind===1?'none':'';"
          "document.querySelectorAll('#lo input').forEach(function(i){"
          "i.closest('label').style.display=d.kind===1&&+i.dataset.b===DB?'none':'';});"
          "document.querySelectorAll('#lori .btab').forEach(function(b){b.classList.toggle('on',+b.dataset.o===(up?1:0));});"
+         "$('lcn').style.display=d.colorNames&&(d.fields&(1<<CLB))?'':'none';"
+         "document.querySelectorAll('#lcol .btab').forEach(function(b){"
+         "b.classList.toggle('on',+b.dataset.c===(d.options&CB?1:0));});"
          "document.querySelectorAll('#lpre .btab').forEach(function(b){"
+         "b.style.display=d.kind===1&&bigId(+b.dataset.p)?'none':'';"
          "b.classList.toggle('on',+b.dataset.p===d.preset);const k=up?'u':'f';if(b.dataset.k===k)return;"
          "b.dataset.k=k;b.querySelector('.lb-ic').innerHTML=icon(+b.dataset.p,up);});}"
          // The line budget: the fact switches that are off close once it is
@@ -439,12 +522,12 @@ static void scriptTemplate(String& h) {
          "m.classList.toggle('bad',n>d.cap);"
          "document.querySelectorAll('#lf input').forEach(function(i){const b=+i.dataset.b;"
          "i.closest('label').style.display=d.kindFields&(1<<b)?'':'none';"
-         "i.disabled=(b===QRB&&!d.hasQr)||(!i.checked&&!!(d.factBits&(1<<b))&&n>=d.cap);"
+         "i.disabled=(b===QRB&&!d.hasQr)||(b===IDB&&bigId(d.preset))||(!i.checked&&!!(d.factBits&(1<<b))&&n>=d.cap);"
          "i.closest('label').classList.toggle('off',i.disabled);"
          // Beside a switch that would print nothing, why.
          "i.closest('label').querySelector('.lb-gap').textContent="
          "d.lacks&(1<<b)?L.gapB:(d.empty&(1<<b)?L.gapS:'');});}"
-         "function opts(){return mask('lo')|(S.options&PB);}");
+         "function opts(){return mask('lo')|(S.options&(PB|CB));}");
 }
 
 // The state, the preview and the saving; the handlers are bound below.
@@ -484,13 +567,24 @@ static void scriptFunctions(String& h) {
   h += jsStr(lacks);
   h += F("};const QRB=");
   h += String((int)LF_QR);
+  h += F(",IDB=");
+  h += String((int)LF_SPOOL_ID);
+  h += F(",BI1=");
+  h += String((int)LABEL_PRESET_BIG_ID);
+  h += F(",BI2=");
+  h += String((int)LABEL_PRESET_BIG_ID_SIDE);
   h += F(",PB=");
   h += String(1u << LO_PORTRAIT);
   h += F(",DB=");
   h += String((int)LO_DATE_ADDED);
+  h += F(",CB=");
+  h += String(1u << LO_COLOR_NAME);
+  h += F(",CLB=");
+  h += String((int)LF_COLOR);
   // CSS pixels per millimetre of label in the preview.
   h += F(",PPM=8");
   h += F(";let S=null,shown='',timer=0,srcKey='',K=0;"
+         "function bigId(p){return p===BI1||p===BI2;}"
          // The kind last looked at, per browser: a convenience, not state.
          "try{K=localStorage.getItem('lbkind')==='1'?1:0;}catch(e){}"
          "function q(){return '?kind='+K;}");
@@ -511,17 +605,18 @@ static void scriptFunctions(String& h) {
          // The picture is drawn anew only when something it shows changed.
          "function pic(d){if(srv(d)){picServer(d);return;}"
          "$('lp').parentNode.style.display='';$('lp-s').classList.add('bad');"
-         "const k=[d.kind,d.preset,d.fields,d.options,d.text,d.spool?d.spool.id:0,"
+         "const k=[d.kind,d.preset,d.fields,d.options,d.idShare,d.text,d.spool?d.spool.id:0,"
          "d.dates,d.media,d.model].join('|');if(k===shown)return;shown=k;"
          "$('lp-s').textContent='';$('lp').src='/api/label/preview.bmp'+q()+'&t='+Date.now();}"
          // The source list, built anew only when the presets or the choice
          // changed; a preset the loaded roll cannot take is listed, not offered.
-         "function srcRow(d){const on=d.fm!=='absent'&&d.fm!=='unknown';"
+         "function srcRow(d){const on=!d.tape&&d.fm!=='absent'&&d.fm!=='unknown';"
          "$('lsrcf').style.display=on?'':'none';"
          // Our own status line only: a "saved" flashed there stays until it fades.
          "const m=$('lsrc-s'),t=d.fm==='loading'?L.srcLoading:(d.fm==='failed'?L.srcFailed:'');"
          "if(t||m.dataset.st)m.textContent=t;m.dataset.st=t;"
          "$('ltpl').style.display=srv(d)?'none':'';$('lsrv').style.display=srv(d)?'':'none';"
+         "$('ltpl').disabled=!!d.tape;$('ltp').style.display=d.tape?'':'none';"
          "const k=d.source+'|'+JSON.stringify(d.presets);if(k===srcKey)return;srcKey=k;"
          "const b=$('lsrc');b.textContent='';"
          "[{id:0,name:L.scale,fit:true}].concat(d.presets).forEach(function(p){"
@@ -533,10 +628,15 @@ static void scriptFunctions(String& h) {
          "setMask('lf',d.fields);setMask('lo',d.options);capRow(d);"
          "if(document.activeElement!==$('ltx'))$('ltx').value=d.text;"
          "$('lsp').textContent=d.spool?(d.spool.text+' \u00b7 #'+d.spool.id+(d.spool.on?'':' '+L.offPad)):'-';"
-         "$('lme').textContent=d.options&PB?L.upright:'';"
+         "$('lme').textContent=d.options&PB&&!d.tape?L.upright:'';"
          "$('ldpi').textContent=d.dpi+' dpi';"
          "if(document.activeElement!==$('lpm'))$('lpm').value=String(d.modelId);"
+         // Only the sizes the picked model takes; disabled as well, for the
+         // browsers that ignore hidden on an option.
+         "$('lps').querySelectorAll('option[data-fit]').forEach(function(o){"
+         "o.hidden=o.disabled=o.dataset.fit.split(' ').indexOf(String(d.modelId))<0;});"
          "if(document.activeElement!==$('lps'))$('lps').value=d.mediaKey;"
+         "$('lmu').style.display=d.checked||d.tape?'none':'';"
          "$('lsa').style.display=d.spool||srv(d)?'none':'';"
          "$('lnp').style.display=d.configured?'none':'';"
          "$('lpb').disabled=!d.spool||!d.canPrint;"
@@ -550,7 +650,7 @@ static void scriptFunctions(String& h) {
          "function load(){if(document.hidden)return;"
          "getJson('/api/label'+q()).then(function(d){if(d&&d.kind===K)paint(d);});}"
          "function save(p,f,o){"
-         "postFlash('/api/label'+q(),p+','+f+','+o,'ls-s',2500).then(load);}");
+         "postFlash('/api/label'+q(),p+','+f+','+o+','+S.idSet,'ls-s',2500).then(load);}");
 }
 
 // Every handler is bound here rather than written into an onclick
@@ -565,8 +665,14 @@ static void scriptBindings(String& h) {
          "document.querySelectorAll('#lori .btab').forEach(function(b){"
          "b.addEventListener('click',function(){if(S)save(S.preset,S.fields,"
          "(S.options&~PB)|(+b.dataset.o?PB:0));});});"
+         "document.querySelectorAll('#lcol .btab').forEach(function(b){"
+         "b.addEventListener('click',function(){if(S)save(S.preset,S.fields,"
+         "(S.options&~CB)|(+b.dataset.c?CB:0));});});"
          "document.querySelectorAll('#lf input,#lo input').forEach(function(i){"
          "i.addEventListener('change',function(){if(!S)return;capRow(S);save(S.preset,mask('lf'),opts());});});"
+         "$('lis').addEventListener('input',function(){$('lisv').textContent=$('lis').value+' %';});"
+         "$('lis').addEventListener('change',function(){if(!S)return;S.idSet=+$('lis').value;"
+         "save(S.preset,S.fields,S.options);});"
          "$('lpm').addEventListener('change',function(){"
          "postFlash('/api/printer/model',$('lpm').value,'lpm-s',2500).then(load);});"
          "$('lps').addEventListener('change',function(){"
@@ -676,11 +782,13 @@ static void sendPreview(WebServer& srv, LabelKind kind) {
     srv.send(409, "text/plain", T(STR_W_L_PREVIEW_FAIL));
     return;
   }
-  sendRasterBmp(srv, r, labelPrinterContentX(c), labelLayoutOption(layout, LO_PORTRAIT));
+  sendRasterBmp(srv, r, labelPrinterContentX(c),
+                labelLayoutOption(layout, LO_PORTRAIT) || labelPrinterIsTape(c.model));
   labelRasterFree(&r);
 }
 
-// "preset,fields,options" as numbers; anything unknown in them is dropped.
+// "preset,fields,options,id_share" as numbers; anything unknown in them is
+// dropped, and without the last the arrangement's own share applies.
 static bool parseLayout(const String& v, LabelLayout* out) {
   const int a = v.indexOf(',');
   const int b = a < 0 ? -1 : v.indexOf(',', a + 1);
@@ -689,6 +797,8 @@ static bool parseLayout(const String& v, LabelLayout* out) {
   l.preset = (uint8_t)strtoul(v.c_str(), nullptr, 10);
   l.fields = strtoul(v.c_str() + a + 1, nullptr, 10);
   l.options = strtoul(v.c_str() + b + 1, nullptr, 10);
+  const int c = v.indexOf(',', b + 1);
+  if (c > b) l.id_share = (uint8_t)strtoul(v.c_str() + c + 1, nullptr, 10);
   *out = labelLayoutSanitized(l);
   return true;
 }

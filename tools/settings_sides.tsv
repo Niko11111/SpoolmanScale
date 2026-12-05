@@ -1,0 +1,222 @@
+# Where each stored setting can be changed: on the scale, in the browser, both,
+# or nowhere because it is state the firmware keeps for itself.
+# scripts/check_settings_sides.py (check.sh rule 16) holds src/ to this list:
+# every NVS key the firmware reads or writes has a row, every "both" row names
+# a file on each side that really carries it, and a row on one side only says
+# why. Keys the script cannot read by name are reached through the @ rows at
+# the end.
+#
+# key     the NVS key, as in prefsGet*/prefsPut* or the registry's id; a
+#         pattern "dry_y_*" for keys built at run time
+# side    both | device | web | internal
+# device  the screen that changes it, path under src/[:text the file holds],
+#         :text required unless the file names the key itself;
+#         "registry" for a row of services/settings_registry.cpp, whose
+#         sides (SIDES_DEVICE) have to agree
+# web     the page that changes it, the same way ("-" when none)
+# why     for device, web and internal: the reason, in a few words
+#
+# A page with a tab of its own (Drying, Printer, Labels, Empty spools,
+# Backend) is a place in the browser like any other: its settings are not
+# repeated under Settings (Nikolai, 03.12.2026).
+key	side	device	web	why
+alt_*	internal	-	-	the parked server set, swapped whole with the active one (services/server_sets.cpp)
+ams_mode	device	ui/ams_assign_screen.cpp	-	the bay assignment is set up at the scale, the web shows it read only
+ams_printer	internal	-	-	the printer last shown in the AMS view
+ams_src_host	web	-	web/pages/page_backend.cpp:/api/ams-source	an address is typed, the scale has a numeric pad
+ams_src_key	web	-	web/pages/page_backend.cpp:/api/ams-source	a key is typed, the scale has a numeric pad
+ams_tmr_yes	device	ui/ams_assign_screen.cpp	-	part of the AMS assignment, follows with section Spools & scale
+ams_window	device	ui/ams_assign_screen.cpp	-	part of the AMS assignment, follows with section Spools & scale
+auto_loc_popup	both	registry	registry
+auto_tare	both	registry	registry
+auto_weight	both	registry	registry
+backend_mode	both	ui/backend_screen.cpp:backendApplyMode	web/pages/page_backend.cpp:/api/backend/mode
+backend_prof	both	ui/online_screen.cpp:pending_backend_profile	web/pages/page_backend_online.cpp:/api/backend/online
+bag_weight	both	ui/bag_screen.cpp:saveBagWeight	web/pages/page_config_scale.cpp:/api/bag
+bat_pct	web	-	web/pages/page_config.cpp:/api/batpercent	follows with section Display/Sound
+bb_ams_ask	both	registry	registry
+bb_dried	both	registry	registry
+bb_host	both	ui/spoolman_screen.cpp:backendApplyHost	web/pages/page_backend.cpp:/api/host
+bb_key	web	-	web/pages/page_backend.cpp:/api/bambuddy/key	a key is typed, the scale has a numeric pad
+bcat_chk	internal	-	-	when the Bambu catalogue was last compared
+ble_on	both	ui/bluetooth_screen.cpp:bleSetEnabled	web/pages/page_printer.cpp:/api/ble
+bp1_auth	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	the second profile's access, typed with its key
+bp1_bind	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	the server a typed key is bound to, set with it
+bp1_for	internal	-	-	which server the second profile belongs to
+bp1_ip	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	an address is typed, the scale has a numeric pad
+bp1_name	internal	-	-	the second profile's name, set with it
+bp1_secret	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	a key is typed, the scale has a numeric pad
+bp1_user	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	a user name is typed, the scale has a numeric pad
+bp2_auth	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	the online service's access, typed with its key
+bp2_bind	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	the server a typed key is bound to, set with it
+bp2_secret	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	a key is typed, the scale has a numeric pad
+bp2_user	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	a user name is typed, the scale has a numeric pad
+bright	device	ui/display_screen.cpp	-	follows with section Display/Sound
+cal_factor	device	ui/factor_screen.cpp:saveCalFactor	-	calibrating needs a weight on the scale
+cal_reset	device	registry	-	a confirmation at the scale, no value of its own
+clim_f	device	ui/language_screen.cpp:climateSetFahrenheit	-	follows with section System
+creality	internal	-	-	the on/off switch of an older firmware, read once to move it
+creality_l	internal	-	-	whether a Creality tag has been seen here
+creality_m	both	ui/tag_settings_screen.cpp:tagReadSetMode(TAG_READ_CREALITY	web/pages/page_config.cpp:/api/creality
+cu_write	both	registry	registry
+date_fmt	device	ui/language_screen.cpp	-	follows with section System
+dim_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
+dry_clim	both	ui/drying_reminder_screen.cpp:dryingSetClimate	web/pages/page_drying.cpp:/api/drying
+dry_man_r	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying
+dry_man_y	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying
+dry_mode	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying
+dry_mult_s	web	-	web/pages/page_drying.cpp:/api/drying	part of the table per material, which needs a page
+dry_r_*	web	-	web/pages/page_drying.cpp:/api/drying	part of the table per material, which needs a page
+dry_s_*	web	-	web/pages/page_drying.cpp:/api/drying	part of the table per material, which needs a page
+dry_y_*	web	-	web/pages/page_drying.cpp:/api/drying	part of the table per material, which needs a page
+embed_any	both	registry	registry
+fair_card	internal	-	-	the trade fair card, set from the browser for one event
+filaman_dev	internal	-	-	the device token FilaMan hands out at registration
+filaman_host	both	ui/spoolman_screen.cpp:backendApplyHost	web/pages/page_backend.cpp:/api/host
+filaman_key	web	-	web/pages/page_backend.cpp:/api/filaman/key	a key is typed, the scale has a numeric pad
+first_boot	internal	-	-	whether the first setup has run
+flm_autolink	both	registry	registry
+flm_btags	device	ui/filaman_fields_screen.cpp	-	follows with the Backend page
+flm_extid	device	ui/filaman_fields_screen.cpp	-	follows with the Backend page
+flm_fields	device	registry	-	a registry row without a value: opens the field screen, the web row names the scale
+flm_tagless	both	registry	registry
+flm_write	both	registry	registry
+fuel_full	internal	-	-	the battery gauge's learnt full charge
+fuel_seen	internal	-	-	whether a battery gauge has ever answered
+fw_since	internal	-	-	when the running firmware was installed
+fw_ver	internal	-	-	the firmware version seen at the last boot
+gh_prerelease	both	ui/ota_github.cpp	web/pages/page_firmware.cpp:pre=
+hw_uid_write	both	registry	registry
+ip_bar_mode	device	ui/wifi_info.cpp	-	follows with section Connection
+lang	device	ui/language_screen.cpp	-	follows with section System
+lang_set	internal	-	-	whether a language has been chosen at first setup
+lbl_fields	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lbl_fm_preset	internal	-	-	the label preset FilaMan's label server asked for last
+lbl_idshare	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lbl_opts	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lbl_preset	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lbl_text	web	-	web/pages/page_label.cpp:/api/label/text	free text for the label, typed
+lbl_ver	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lblf_fields	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lblf_idshare	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lblf_opts	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lblf_preset	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+lblf_ver	both	ui/print_sheet.cpp:labelLayoutSave	web/pages/page_label.cpp:labelLayoutSave
+list_limit	web	-	web/pages/page_config.cpp:/api/listlimit	follows with section Spools & scale
+loc_limit	web	-	web/pages/page_config.cpp:/api/loclimit	follows with section Spools & scale
+log_clr_seq	internal	-	-	counts cleared logs
+log_dest	web	-	web/pages/page_logs.cpp:/api/logdest	the log is read in the browser
+log_lvl	web	-	web/pages/page_logs.cpp:/api/loglevel	the log is read in the browser
+lu_mode	both	ui/last_used_screen.cpp	web/pages/page_config_scale.cpp:/api/lumode
+mdns_host	web	-	web/pages/page_config.cpp:/api/hostname	a name is typed, the scale has a numeric pad
+mdns_on	web	-	web/pages/page_config.cpp:/api/mdns	beside the name it applies to
+net_domain	web	-	web/pages/page_config.cpp:/api/hostname	part of the name
+nfc_wake_on	web	-	web/pages/page_config.cpp:/api/nfcwake	needs the reset wire checked first, follows with section Display/Sound
+off_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
+opt_wr_weight	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+osm_tag	internal	-	-	the tag field of an older firmware, read once to move it
+pn7160tune	internal	-	-	reader tuning, set from the maintenance tools
+printer_addr	both	ui/ble_devices_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/device
+printer_ask	device	ui/printer_screen.cpp:labelPrinterSetAskFirst	-	follows with the Printer page
+printer_cl	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/calib
+printer_cw	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/calib
+printer_h	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/media
+printer_model	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/model
+printer_name	both	ui/ble_devices_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/device
+printer_w	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/media
+px*	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/offset
+rst_boots	internal	-	-	NFC reset bookkeeping
+rst_due_at	internal	-	-	NFC reset bookkeeping
+rst_never	internal	-	-	NFC reset bookkeeping
+rst_ok	internal	-	-	NFC reset bookkeeping
+rst_recov	internal	-	-	NFC reset bookkeeping
+scale_fitted	both	registry	web/pages/page_config.cpp:/api/scalefitted
+sd_log	internal	-	-	the log switch of an older firmware, read once to move it
+set_name	web	-	web/pages/page_backend_sets.cpp:serverSetRename	a name is typed, the scale has a numeric pad
+setup_fresh	internal	-	-	a first setup runs, so its end takes the backend's colours
+setup_resume	internal	-	-	where an interrupted first setup picks up
+sleep_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
+sm_ams_ask	both	registry	registry
+sm_ams_loc	both	registry	registry
+sm_auth	web	-	web/pages/page_backend.cpp:backendApplyAuth	the Spoolman access, typed with its key
+sm_bind	web	-	web/pages/page_backend.cpp:backendApplyAuth	the server a typed key is bound to, set with it
+sm_secret	web	-	web/pages/page_backend.cpp:backendApplyAuth	a key is typed, the scale has a numeric pad
+sm_user	web	-	web/pages/page_backend.cpp:backendApplyAuth	a user name is typed, the scale has a numeric pad
+snapmaker	internal	-	-	the on/off switch of an older firmware, read once to move it
+snapmaker_l	internal	-	-	whether a Snapmaker tag has been seen here
+snapmaker_m	both	ui/tag_settings_screen.cpp:tagReadSetMode(TAG_READ_SNAPMAKER	web/pages/page_config.cpp:/api/snapmaker
+snd_ask	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_att	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_chime	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_link	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_nfc	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_on	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_print	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_update	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_weight	device	ui/display_screen.cpp	-	follows with section Display/Sound
+snd_write	device	ui/display_screen.cpp	-	follows with section Display/Sound
+sp_fields	device	registry	-	a registry row without a value: opens the field screen, the web row names the scale
+spool_mine	internal	-	-	which spools this scale created
+spool_recent0	internal	-	-	the spools picked last, offered first in the options popup
+spool_recent1	internal	-	-	the spools picked last, offered first in the options popup
+spoolman_ip	both	ui/spoolman_screen.cpp:backendApplyHost	web/pages/page_backend.cpp:/api/host
+tag2_ask	both	registry	registry
+tag_comp	device	ui/tag_companion_screen.cpp	-	follows with the Backend page
+tag_field	device	ui/tag_field_screen.cpp	-	follows with the Backend page
+tag_mv27	internal	-	-	marks a tag field move of an older firmware as done
+tag_read	both	registry	web/pages/page_config.cpp:/api/creality	a row for two keys (creality_m, snapmaker_m), no key of its own
+tagmism_ask	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+tagwr_mode	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+tagwrite_ask	internal	-	-	the write switch of an older firmware, read once to move it
+tagwrite_fmt	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+tls_insec	web	-	web/pages/page_backend.cpp:/api/tls	beside the address it applies to
+tls_keep	web	-	web/pages/page_backend.cpp:/api/tlskeep	beside the address it applies to
+tt_wr_weight	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
+tw_unfinished	internal	-	-	a tag write cut off by a restart
+tz	both	ui/timezone_screen.cpp:timeZoneSet	web/pages/page_config.cpp:/api/timezone
+ui_accent	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_follow	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_gain	web	-	web/pages/page_config.cpp:/api/gain	follows with section Display/Sound
+ui_theme	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_tone	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_tone_str	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
+ui_web_os	web	-	web/pages/page_theme.cpp:/api/theme/web	a setting of the browser page itself
+unk_ask	both	registry	registry
+upd_check	device	ui/ota_github.cpp	-	follows with section System
+upd_last	internal	-	-	when updates were last looked for
+upd_sha	internal	-	-	the update last found
+upd_ver	internal	-	-	the update last found
+wake_load	web	-	web/pages/page_config.cpp:/api/wakeload	follows with section Display/Sound
+web_config	device	ui/web_screen.cpp:webSetConfigEnabled	-	the web gates open only at the scale, on purpose
+web_maint	device	ui/web_screen.cpp:webSetMaintenanceEnabled	-	the web gates open only at the scale, on purpose
+web_master	device	ui/web_screen.cpp:webSetMasterEnabled	-	the web gates open only at the scale, on purpose
+web_pass	device	ui/web_screen.cpp:webSetPassword	-	the web gates open only at the scale, on purpose
+whole_gram	both	registry	registry
+wifi_pass	both	ui/wifi_pass_screen.cpp:wifiSetupSubmitPassword	web/pages/page_config_wifi.cpp:/api/wifi/try
+wifi_ssid	both	ui/wifi_setup_screen.cpp:wifiSetupConnectWith	web/pages/page_config_wifi.cpp:/api/wifi/try
+wk_*	both	ui/wifi_saved_screen.cpp:wifiKnownForgetSsid	web/pages/page_config_wifi.cpp:wifiKnownForgetSsid
+wk_n	internal	-	-	how many networks are remembered, kept with the list
+zero_offset	device	ui/factor_screen.cpp:saveTareOffset	-	set while calibrating
+
+# ---- Keys the check cannot read by name ------------------------------------
+#
+# @site    a file whose prefs calls pass a key the script cannot read: path,
+#          the expressions exactly as passed (comma-separated, spaces dropped),
+#          what they reach - keys, patterns "dry_y_*", TABLE or TABLE.field of
+#          a table in src/ - and why. A new call of that kind, a new key in a
+#          named table and a new snprintf() key prefix fail until listed.
+# @wrapper a function of the file that passes its first argument on as the
+#          key: path, function, why. Its calls with a literal count as keys.
+@site	services/app_settings.cpp	key	dry_y_*,dry_r_*,dry_s_*	the drying table per material, keys built per material
+@site	web/pages/page_drying.cpp	key	dry_y_*,dry_r_*,dry_s_*	the drying table per material, keys built per material
+@site	services/backend.cpp	k.ip,k.auth,k.user,k.secret,k.bind,backendProfileKeys(p.id	KEYS.ip,KEYS.auth,KEYS.user,KEYS.secret,KEYS.bind	the keys of the active profile (services/backend_profiles.cpp)
+@site	services/backend_profiles.cpp	KEYS[BP_OTHER].ip,backendProfileKeys(id	KEYS.ip,KEYS.auth,KEYS.user,KEYS.secret,KEYS.bind	one set of keys per profile
+@site	services/server_sets.cpp	keyOf(i,keyOf(SLOT_NAME,keyOf(SLOT_PROFILE,keyOf(SLOT_SM_AUTH,s.active,s.parked	SLOTS.active,SLOTS.parked	every key of a server set, active and parked
+@site	services/label_layout.cpp	k.version,k.preset,k.fields,k.options,k.id_share	LL_KEYS.version,LL_KEYS.preset,LL_KEYS.fields,LL_KEYS.options,LL_KEYS.id_share	one layout per label kind
+@site	services/label_printer.cpp	key	px*	the print offset per printer, keyed by its address
+@site	services/settings_registry.cpp	s.id	-	the registry's own ids, each a row of this list
+@site	services/tag_read_mode.cpp	f.mode_key,f->mode_key,f.seen_key,f->seen_key,f.switch_key	s_families.mode_key,s_families.seen_key,s_families.switch_key	one set of keys per tag family
+@site	services/wifi_known.cpp	ks,kp	wk_*	one SSID and password per remembered network
+@site	ui/display_screen.cpp	key,row.key	SOUND_ROWS.key	saveBool() below, fed from the sound table
+@wrapper	ui/display_screen.cpp	saveBool	the sound switches save through it
+@site	ui/spool_options_popup.cpp	RECENT_KEYS[i]	RECENT_KEYS	the recent spools, one key per place

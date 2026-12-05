@@ -70,12 +70,25 @@ extern bool g_flm_tagless;
 // scale that shares a bench with something that knocks it.
 extern bool g_wake_on_load;
 
-// Try Snapmaker's keys on a 4 byte tag that refused the Bambu ones. Off by
-// default, and off means not one extra byte goes to the reader: nobody here
-// owns a Snapmaker spool, so the decoding is proven on a contributor's tag
-// only, and the attempt costs every other 4 byte tag about half a second.
-// Only in the web interface, the device has no screen to spare for it.
+// Whether the battery in the header carries its percent. Only means anything
+// on a scale that has had a fuel gauge, which is the only place the switch is
+// shown. On by default: the fill alone says little more than "some left".
+extern bool g_bat_percent;
+
+// The full Snapmaker path: its keys on every 4 byte tag that the Bambu probe
+// found nothing on, costing such a tag about half a second. Nobody here owns
+// a Snapmaker spool, so the decoding is proven on a contributor's tag only.
+// Set by services/tag_read_mode.cpp alone: ON, or AUTO once a Snapmaker tag
+// has opened on this scale. Read-only everywhere else.
 extern bool g_snapmaker_tags;
+
+// The full Creality CFS path (K2 Plus, K2 Pro, K2 Max, Hi): material, colour
+// and weight, the Creality key first on an unknown 4 byte tag, and the offer
+// to write a blank MIFARE tag as one. The key first costs every new Bambu tag
+// about a second (seven refused authentications), which is why it waits in
+// AUTO until a Creality tag has opened on this scale. Set by
+// services/tag_read_mode.cpp alone; read-only everywhere else.
+extern bool g_creality_tags;
 
 // Where the drying date goes in BamBuddy mode. BamBuddy has no field for it
 // at all - upstream issues #2863 and #1754 are open and waiting for votes -
@@ -170,6 +183,23 @@ extern uint8_t g_tagwrite_mode;
 // nothing about the spool being wrong.
 extern bool g_tagmismatch_ask;
 
+// After a weight the backend took, the remaining weight goes onto the
+// OpenPrintTag on the reader as well, as consumed_weight in its aux region
+// (openprinttag/opt_write.h). PN7160 only; off by default, since a Prusa
+// printer writes the same field (Nikolai, 26.11.2026).
+extern bool g_opt_write_weight;
+
+// After a weight the backend took, the remaining weight goes onto the
+// TigerTag on the reader, page 0x17 (services/tag_tiger.h). Off, only tags
+// this scale wrote for that very spool (the default), or every TigerTag a
+// maker wrote as well (Nikolai, 02.12.2026).
+enum TigerWeightMode : uint8_t {
+  TIGER_WEIGHT_OFF = 0,
+  TIGER_WEIGHT_OWN = 1,
+  TIGER_WEIGHT_ALL = 2,
+};
+extern uint8_t g_tiger_write_weight;
+
 // A TagFormat - see services/tag_write.h. OpenSpool by default: it is the
 // record the filament managers read, where ACE only ever talks to the printer.
 extern uint8_t g_tagwrite_fmt;
@@ -256,6 +286,17 @@ extern bool g_tag2_ask;
 // only those buttons, as before.
 extern bool g_unk_ask;
 
+// Whether any page may show the web interface in a frame, not only the
+// backend address stored on the scale (issue #78). Off by default: off sends
+// frame-ancestors with exactly that one origin, so opening FilaMan or
+// BamBuddy by its name while the scale knows its IP leaves the frame empty.
+// On sends frame-ancestors *, so both work - and so would any other page open
+// in the same browser, which could lay its own buttons over the scale's.
+// Flashing, erasing and restarting stay behind the maintenance switch, which
+// is what keeps that trade acceptable. Only read in FilaMan and BamBuddy
+// mode, the two backends that embed the scale.
+extern bool g_embed_any;
+
 // Whether the scale offers the AMS bay picker after weighing a spool, for the
 // backends that can pin a spool to a bay. Off by default: the assignment also
 // configures the bay on the printer over MQTT, and that is a side effect
@@ -266,6 +307,14 @@ extern bool g_unk_ask;
 // and every weighing opens a window; here there is no window and no implicit
 // bay, so an "always" would have nothing to do.
 extern bool g_ams_pick_ask;
+// The same question on Spoolman, where an AMS source records the bay. A switch
+// of its own: that server configures the printer's bay as well, and a user who
+// allowed it for BamBuddy has not allowed it for another server.
+extern bool g_sm_ams_pick_ask;
+// Whether a spool assigned through the AMS source also gets the bay's unit as
+// its Spoolman location, "<printer> AMS 1". On by default: in Spoolman's own
+// interface the location is the only place a spool's whereabouts show.
+extern bool g_sm_ams_loc;
 
 // Whether the device may use Bluetooth Low Energy at all. Off by default, and
 // off means the BLE stack is never started: no radio time shared with WiFi,

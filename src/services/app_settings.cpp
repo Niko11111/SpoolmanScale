@@ -8,6 +8,7 @@
 #include "ams_assign.h"
 #include "app_config.h"
 #include "backend.h"
+#include "cal_factor_rules.h"
 #include "auto_weight_state.h"
 #include "drying_config.h"
 #include "lang.h"
@@ -17,11 +18,16 @@
 #include "prefs_store.h"
 #include "settings_registry.h"
 #include "tag_field.h"
+#include "tag_read_mode.h"
 #include "tag_write.h"
 #include "time_service.h"
 #include "user_options.h"
+#include "wifi_known.h"
+#include "wifi_manager.h"
 #include "web/web_access.h"
 #include "hardware/display.h"
+#include "hardware/sd_logger.h"
+#include "hardware/sound.h"
 
 
 void loadPrefs() {
@@ -46,6 +52,12 @@ void loadPrefs() {
     Serial.printf("cal_factor %.6f is unusable, back to %.4f\n",
                   cal_factor, CAL_FACTOR_DEFAULT);
     cal_factor = CAL_FACTOR_DEFAULT;
+    prefsPutFloat("cal_factor", cal_factor);
+  }
+  const float migrated_factor = calFactorFromStored(cal_factor);
+  if (migrated_factor != cal_factor) {
+    Serial.printf("cal_factor %.4f is the old factory value, now %.4f\n", cal_factor, migrated_factor);
+    cal_factor = migrated_factor;
     prefsPutFloat("cal_factor", cal_factor);
   }
   zero_offset = prefsGetInt("zero_offset", 0);
@@ -89,16 +101,11 @@ void loadPrefs() {
   cfg_first_boot = prefsGetBool("first_boot", true);
   cfg_setup_resume = prefsGetBool("setup_resume", false);
   last_used_mode = prefsGetUChar("lu_mode", 0);
-  // On unless someone deliberately turned it off. The toggle writes the key on
-  // every press, so a device that has one stored keeps its own answer - only a
-  // device that never touched it follows this default.
-  g_whole_gram = prefsGetBool("whole_gram", true);
   g_wake_on_load = prefsGetBool("wake_load", true);
-  g_snapmaker_tags = prefsGetBool("snapmaker", false);
+  g_bat_percent = prefsGetBool("bat_pct", true);
+  // Creality and Snapmaker: automatic, on or off, see tag_read_mode.h.
+  tagReadModeLoad();
   g_ble_enabled = prefsGetBool("ble_on", false);
-  // Same default and the same reason: a device that was never told otherwise
-  // has a scale. Only one built without a load cell says so once.
-  g_scale_fitted = prefsGetBool("scale_fitted", true);
   g_ip_bar_mode = prefsGetUChar("ip_bar_mode", IP_BAR_OFF);
   // 0xFF as the default rather than TAG_FIELD_TAG, so "never chosen" can be
   // told apart from "chose extra.tag". The two behave the same until a server
@@ -115,7 +122,10 @@ void loadPrefs() {
   //
   // The four below stay written out: they belong to the sub screens, which
   // carry logic no table holds - a create assistant, a numeric window - and
-  // are not in the registry yet.
+  // are not in the registry yet. The switches of Spools & scale load here
+  // too (whole_gram, scale_fitted, auto_weight, auto_loc_popup, auto_tare),
+  // with the defaults they always had: whole grams on and a scale fitted
+  // unless someone said otherwise, auto-tare per AUTO_TARE_DEFAULT.
   settingsLoadAll();
 
   // The card_uids switch only means anything on a list field. Clamping here
@@ -131,9 +141,7 @@ void loadPrefs() {
   g_flm_ext_id     = prefsGetBool("flm_extid", true);
   g_ams_timer_yes = prefsGetBool("ams_tmr_yes", true);
   g_ams_window_s  = (int)prefsGetInt("ams_window", AMS_WINDOW_DEFAULT_S);
-  g_auto_weight = prefsGetBool("auto_weight", false);
-  g_auto_loc_popup = prefsGetBool("auto_loc_popup", false);
-  g_auto_tare = prefsGetBool("auto_tare", false);
+  soundLoadPrefs();
   // Three states now, where this used to be a yes/no switch. Nobody loses their
   // setting: an installation that had the question turned on comes back as
   // "ask", one that had it off as "off", and the old key is left in NVS rather
@@ -145,12 +153,16 @@ void loadPrefs() {
   // Short key: NVS takes 15 characters and "tagmismatch_ask" is exactly at the
   // limit, which is no place to be.
   g_tagmismatch_ask = prefsGetBool("tagmism_ask", false);
+  g_opt_write_weight = prefsGetBool("opt_wr_weight", false);
+  g_tiger_write_weight = prefsGetUChar("tt_wr_weight", TIGER_WEIGHT_OWN);
+  if (g_tiger_write_weight > TIGER_WEIGHT_ALL) g_tiger_write_weight = TIGER_WEIGHT_OWN;
   // Clamped rather than trusted: the value is persisted, and a firmware that
   // once knew a fourth format would otherwise leave one behind that this build
   // cannot write. TAG_FMT_ERASE is deliberately not offered here - erasing is
   // an answer to an unlink, not to a link.
   g_tagwrite_fmt   = prefsGetUChar("tagwrite_fmt", TAG_FMT_OPENSPOOL);
-  if (g_tagwrite_fmt != TAG_FMT_ACE && !TAG_FMT_IS_NDEF(g_tagwrite_fmt))
+  if (g_tagwrite_fmt != TAG_FMT_ACE && g_tagwrite_fmt != TAG_FMT_TIGERTAG &&
+      !TAG_FMT_IS_NDEF(g_tagwrite_fmt))
     g_tagwrite_fmt = TAG_FMT_OPENSPOOL;
   gh_prerelease = prefsGetBool("gh_prerelease", false);
   g_upd_autocheck = prefsGetBool("upd_check", true);
@@ -160,6 +172,7 @@ void loadPrefs() {
   g_dry_man_yellow = (int)prefsGetInt("dry_man_y", 30);
   g_dry_man_red = (int)prefsGetInt("dry_man_r", 90);
   g_dry_mult_sealed = prefsGetFloat("dry_mult_s", 2.0f);
+  g_dry_climate = prefsGetBool(DRY_CLIMATE_KEY, false);
   char key[16];
   for (int i = 0; i < DRY_MAT_COUNT; i++) {
     snprintf(key, sizeof(key), "dry_y_%s", DRY_MAT_NAMES[i]);
@@ -184,7 +197,19 @@ void saveWifiCredentials(const char* ssid, const char* pass) {
   cfg_wifi_password[sizeof(cfg_wifi_password)-1] = '\0';
   prefsPutString("wifi_ssid", ssid);
   prefsPutString("wifi_pass", pass);
+  wifiKnownSetPreferred(ssid, pass);
   Serial.printf("WiFi saved: SSID=%s\n", ssid);
+}
+
+bool preferConnectedNetwork(const char* ssid) {
+  char on[WIFI_KNOWN_SSID_BYTES];
+  wifiManagerCurrentSsid(on, sizeof(on));
+  const WifiKnownList& l = wifiKnownList();
+  if (!wifiCanPrefer(l, ssid, on, wifiPreferredSsid())) return false;
+  const WifiKnownEntry& e = l.e[wifiKnownFind(l, ssid)];
+  saveWifiCredentials(e.ssid, e.pass);
+  logSDf("WiFi: %s is now the preferred network, the link stays as it is", e.ssid);
+  return true;
 }
 
 void saveSpoolmanIP(const char* ip) {

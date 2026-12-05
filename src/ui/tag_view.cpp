@@ -7,8 +7,10 @@
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
 #include "hardware/sd_logger.h"
+#include "services/cfs_offer.h"
 #include "services/tag_write.h"
 #include "services/user_options.h"
+#include "tigertag/tigertag_tag.h"
 #include "tag_write_popup.h"
 #include "theme.h"
 #include "ui_common.h"
@@ -47,7 +49,6 @@
 #define TV_R2           152
 #define TV_R3           194
 #define TV_ROW_STEP     (TV_R2 - TV_R1)   // one row of the scrolling field area
-#define TV_ITEMS_MAX    16
 #define TV_DIV2_Y       238
 #define TV_BTN_Y        246
 #define TV_BTN_H        UI_TOUCH_MIN
@@ -93,6 +94,13 @@ static void snapshot(Shown* s) {
   // memcpy rather than assignment: the whole struct is compared with memcmp,
   // padding included, and the cache clears its padding before it fills.
   memcpy(&s->info, tagCachedInfo(), sizeof(s->info));
+  // The cache calls a MIFARE tag with nothing to decode "unsupported", which
+  // the card words as read only. One known to be empty - a blank sticker, or
+  // a CFS tag erased - is blank here, and the write below is offered for it.
+  // The same rule the tag page uses (services/cfs_offer).
+  char shown[sizeof(s->info.fmt)];
+  cfsShownFormat(s->uid, s->kind, s->info.fmt, shown, sizeof(shown));
+  snprintf(s->info.fmt, sizeof(s->info.fmt), "%s", shown);
   s->reader_ok = nfc_ok;
   s->found     = sm_found && sm_id > 0;
   s->spool_id  = s->found ? sm_id : 0;
@@ -180,11 +188,14 @@ static const char* formatText(const TagInfo& i) {
   if (!strcmp(i.fmt, "unsupported")) return T(STR_TV_FMT_NONE);
   if (!strcmp(i.fmt, "ACE"))         return "Anycubic ACE";
   if (!strcmp(i.fmt, "Bambu"))       return "Bambu Lab";
+  // A TigerTag that names a catalogue product is a "TigerTag+" by the spec.
+  if (!strcmp(i.fmt, "TigerTag") && i.code[0]) return "TigerTag+";
   return i.fmt;
 }
 
 static void chipText(char* out, size_t n, uint8_t kind, uint16_t bytes) {
   if (kind == TAG_KIND_MIFARE) { snprintf(out, n, "MIFARE Classic"); return; }
+  if (kind == TAG_KIND_VICINITY) { snprintf(out, n, "ISO 15693"); return; }
   const char* model = bytes == TV_NTAG213_BYTES ? "NTAG213"
                     : bytes == TV_NTAG215_BYTES ? "NTAG215"
                     : bytes == TV_NTAG216_BYTES ? "NTAG216" : "NTAG";
@@ -249,20 +260,15 @@ static void buildHeader(lv_obj_t* box, const Shown& s) {
   if (!x) return;
   lv_obj_set_size(x, TV_CLOSE, TV_CLOSE);
   lv_obj_align(x, LV_ALIGN_RIGHT_MID, -TV_PAD, 0);
-  lv_obj_set_style_bg_color(x, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(x, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_border_width(x, 1, 0);
-  lv_obj_set_style_border_color(x, lv_color_hex(UI_COL_BAD_BG_PRESSED), 0);
   lv_obj_set_style_radius(x, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(x, 0, 0);
   lv_obj_add_event_cb(x, closeCb, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* xl = lv_label_create(x);
   if (xl) {
     lv_label_set_text(xl, LV_SYMBOL_CLOSE);
-    lv_obj_set_style_text_color(xl, lv_color_hex(UI_COL_BAD_TEXT), 0);
     lv_obj_set_style_text_font(xl, UI_FONT_TITLE, 0);
     lv_obj_center(xl);
   }
+  uiBtnRole(x, BTN_CLOSE);
 }
 
 // Swatch, material and vendor, the main screen's order - what the tag says the
@@ -301,6 +307,117 @@ static void buildIdentity(lv_obj_t* box, const Shown& s) {
 // value too long for a column - Bambu's tray UUID - takes a row of its own.
 // A Bambu tag says more than the three rows between the dividers hold, so the
 // rows scroll; the ones a user looks for come first.
+// Lays the fields out as they come: two to a row, a wide one on a row of its
+// own, nothing for an empty value. Placed at once rather than collected first:
+// an OpenPrintTag fills twenty of them.
+struct Grid {
+  lv_obj_t* area;
+  int row, col;
+};
+
+static void place(Grid& g, const char* cap, const char* v, bool wide = false) {
+  if (!v || !v[0]) return;
+  // As long as the longest value, the catalog's colour name. Cut, if ever,
+  // on a character boundary: an accent split in half draws a box.
+  char val[sizeof(TagInfo::color_name)];
+  utf8Cut(v, sizeof(val) - 1, val, sizeof(val));
+  if (wide) {
+    if (g.col) { g.row++; g.col = 0; }
+    cell(g.area, TV_CA, g.row * TV_ROW_STEP, TV_FULL_W, cap, val);
+    g.row++;
+    return;
+  }
+  cell(g.area, g.col ? TV_CB : TV_CA, g.row * TV_ROW_STEP, TV_CW, cap, val);
+  if (g.col) { g.row++; g.col = 0; } else g.col = 1;
+}
+
+static void placeGrams(Grid& g, const char* cap, uint16_t grams) {
+  if (!grams) return;
+  char buf[16];
+  snprintf(buf, sizeof(buf), "%u g", (unsigned)grams);
+  place(g, cap, buf);
+}
+
+// The weights: on the tag when full, and for an OpenPrintTag what printers
+// recorded as used and so what is left, the nominal weight beside the actual
+// one, and the empty spool.
+static void placeWeights(Grid& g, const TagInfo& i) {
+  placeGrams(g, T(STR_W_TAG_WEIGHT), i.weight_g);
+  if (i.has_consumed) {
+    // Shown at 0 g as well: the printer area is there, nothing used yet.
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%u g", (unsigned)i.consumed_g);
+    place(g, T(STR_TV_CONSUMED), buf);
+    const unsigned left = i.weight_g > i.consumed_g ? i.weight_g - i.consumed_g : 0;
+    snprintf(buf, sizeof(buf), "%u g", left);
+    if (i.weight_g) place(g, T(STR_TV_LEFT), buf);
+  }
+  placeGrams(g, T(STR_NEWTAG_LABEL_W), i.nominal_g);
+  placeGrams(g, T(STR_OPT_SPOOL), i.empty_g);
+}
+
+// Every field a format can carry, in the order the view always had, the
+// ones only some formats have beside their kin.
+static void placeCommon(Grid& g, const TagInfo& i) {
+  char buf[24];
+  if (i.spool_id > 0) {
+    snprintf(buf, sizeof(buf), "#%d", i.spool_id);
+    place(g, T(STR_W_TAG_SPOOLID), buf);
+  }
+  // What Bambu calls the colour, from the catalog, and the number it is sold
+  // under - the two things a person compares against the box.
+  place(g, T(STR_LBL_L_COLOR), i.color_name);
+  // The colour as its value, beside the swatch: what a maker's colour table
+  // and a support question compare against, on tags that name no colour.
+  buf[0] = '\0';
+  if (i.has_color) snprintf(buf, sizeof(buf), "#%02X%02X%02X", i.r, i.g, i.b);
+  place(g, T(STR_W_TAG_COLOR_HEX), buf);
+  place(g, T(STR_LBL_ARTICLE_NO_SHORT), i.article);
+  rangeText(buf, sizeof(buf), i.et_lo, i.et_hi);       place(g, T(STR_W_TAG_NOZZLE), buf);
+  rangeText(buf, sizeof(buf), i.preheat_c, 0);         place(g, T(STR_TV_PREHEAT), buf);
+  buf[0] = '\0';
+  if (i.dry_c) snprintf(buf, sizeof(buf), "%u °C, %u h", (unsigned)i.dry_c, (unsigned)i.dry_h);
+  place(g, T(STR_W_TAG_DRY), buf);
+  rangeText(buf, sizeof(buf), i.bed_lo, i.bed_hi);     place(g, T(STR_W_TAG_BED), buf);
+  placeWeights(g, i);
+  buf[0] = '\0';
+  if (i.length_m) snprintf(buf, sizeof(buf), "%u m", (unsigned)i.length_m);
+  place(g, T(STR_W_TAG_LENGTH), buf);
+  buf[0] = '\0';
+  if (i.dia_x100) snprintf(buf, sizeof(buf), "%u.%02u mm",
+                           (unsigned)(i.dia_x100 / 100), (unsigned)(i.dia_x100 % 100));
+  place(g, T(STR_W_TAG_DIA), buf);
+  buf[0] = '\0';
+  if (i.density_x100) snprintf(buf, sizeof(buf), "%u.%02u g/cm3",
+                               (unsigned)(i.density_x100 / 100), (unsigned)(i.density_x100 % 100));
+  place(g, T(STR_OPT_DENSITY), buf);
+}
+
+// The identifiers, the second colour, and the tag's own words.
+static void placeTagWords(Grid& g, const TagInfo& i) {
+  char buf[24];
+  // Bambu's product code by its name; Creality's filament number and an
+  // OpenPrintTag's instance id are a code of their own.
+  place(g, T(strcmp(i.fmt, "Bambu") == 0 ? STR_W_TAG_CODE : STR_TV_CODE), i.code);
+  buf[0] = '\0';
+  if (i.has_color2) snprintf(buf, sizeof(buf), "#%02X%02X%02X", i.r2, i.g2, i.b2);
+  place(g, T(STR_W_TAG_COLOR2), buf);
+  buf[0] = '\0';
+  if (i.has_color3) snprintf(buf, sizeof(buf), "#%02X%02X%02X", i.r3, i.g3, i.b3);
+  place(g, T(STR_W_TAG_COLOR3), buf);
+  place(g, T(STR_LBL_PRODUCTION_DATE), i.prod_date);
+  place(g, T(STR_W_TAG_SKU), i.sku);
+  place(g, T(STR_TV_SERIAL), i.serial);
+  place(g, T(STR_TV_BATCH), i.batch);
+  place(g, T(STR_TV_WORKGROUP), i.workgroup);
+  place(g, T(STR_TV_PROPS), i.props, true);
+  // The display's fonts draw ASCII and the Latin-1 letters; an emoji on the
+  // tag would be a box.
+  char msg[sizeof(i.message)];
+  tigerMessageForDisplay(i.message, msg, sizeof(msg));
+  place(g, T(STR_TV_MESSAGE), msg, true);
+}
+
 static void buildGrid(lv_obj_t* box, const Shown& s) {
   const TagInfo& i = s.info;
 
@@ -328,61 +445,11 @@ static void buildGrid(lv_obj_t* box, const Shown& s) {
   else if (!strcmp(i.fmt, "unsupported")) why = T(STR_W_TAG_NOREC);
   if (why) { note(area, TV_ROW_STEP, why); return; }
 
-  // As long as the longest value, the catalog's colour name. Cut, if ever,
-  // on a character boundary: an accent split in half draws a box.
-  struct Item { const char* cap; char val[sizeof(TagInfo::color_name)]; bool wide; };
-  Item items[TV_ITEMS_MAX];
-  int n = 0;
-  auto add = [&](const char* cap, const char* v, bool wide) {
-    if (!v || !v[0] || n >= TV_ITEMS_MAX) return;
-    items[n].cap = cap;
-    items[n].wide = wide;
-    utf8Cut(v, sizeof(items[n].val) - 1, items[n].val, sizeof(items[n].val));
-    n++;
-  };
-  char buf[24];
-  if (i.spool_id > 0) {
-    snprintf(buf, sizeof(buf), "#%d", i.spool_id);
-    add(T(STR_W_TAG_SPOOLID), buf, false);
-  }
-  // What Bambu calls the colour, from the catalog, and the number it is sold
-  // under - the two things a person compares against the box.
-  add(T(STR_LBL_L_COLOR), i.color_name, false);
-  add(T(STR_LBL_ARTICLE_NO_SHORT), i.article, false);
-  rangeText(buf, sizeof(buf), i.et_lo, i.et_hi);   add(T(STR_W_TAG_NOZZLE), buf, false);
-  buf[0] = '\0';
-  if (i.dry_c) snprintf(buf, sizeof(buf), "%u °C, %u h", (unsigned)i.dry_c, (unsigned)i.dry_h);
-  add(T(STR_W_TAG_DRY), buf, false);
-  rangeText(buf, sizeof(buf), i.bed_lo, i.bed_hi); add(T(STR_W_TAG_BED), buf, false);
-  buf[0] = '\0';
-  if (i.weight_g) snprintf(buf, sizeof(buf), "%u g", (unsigned)i.weight_g);
-  add(T(STR_W_TAG_WEIGHT), buf, false);
-  buf[0] = '\0';
-  if (i.length_m) snprintf(buf, sizeof(buf), "%u m", (unsigned)i.length_m);
-  add(T(STR_W_TAG_LENGTH), buf, false);
-  buf[0] = '\0';
-  if (i.dia_x100) snprintf(buf, sizeof(buf), "%u.%02u mm",
-                           (unsigned)(i.dia_x100 / 100), (unsigned)(i.dia_x100 % 100));
-  add(T(STR_W_TAG_DIA), buf, false);
-  add(T(STR_W_TAG_CODE), i.code, false);
-  buf[0] = '\0';
-  if (i.has_color2) snprintf(buf, sizeof(buf), "#%02X%02X%02X", i.r2, i.g2, i.b2);
-  add(T(STR_W_TAG_COLOR2), buf, false);
-  add(T(STR_LBL_PRODUCTION_DATE), i.prod_date, false);
-  add(T(STR_W_TAG_SKU), i.sku, false);
-  add(T(STR_W_TAG_TRAY), i.tray_uuid, true);
-
-  int row = 1, col = 0;
-  for (int k = 0; k < n; k++) {
-    if (items[k].wide) {
-      if (col) { row++; col = 0; }
-      cell(area, TV_CA, row * TV_ROW_STEP, TV_FULL_W, items[k].cap, items[k].val);
-      row++;
-      continue;
-    }
-    cell(area, col ? TV_CB : TV_CA, row * TV_ROW_STEP, TV_CW, items[k].cap, items[k].val);
-    if (col) { row++; col = 0; } else col = 1;
-  }
+  Grid g = { area, 1, 0 };
+  placeCommon(g, i);
+  placeTagWords(g, i);
+  // Bambu's tray uuid, on a row of its own.
+  place(g, T(STR_W_TAG_TRAY), i.tray_uuid, true);
 }
 
 static lv_obj_t* button(lv_obj_t* box, int x, const char* text, bool danger,
@@ -398,14 +465,6 @@ static lv_obj_t* button(lv_obj_t* box, int x, const char* text, bool danger,
   // one. Not LV_STATE_DISABLED, whose theme filter paints it light grey - the
   // brightest thing on the card for the one thing that does nothing.
   if (enabled) {
-    lv_obj_set_style_bg_color(b, lv_color_hex(danger ? UI_COL_BAD_BG : UI_COL_OK_BG), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(danger ? UI_COL_BAD_BG_PRESSED : UI_COL_OK_BG_PRESSED),
-                              LV_STATE_PRESSED);
-    // The close button's frame: without it the dark red of Erase read as
-    // switched off (Nikolai, 25.09.2026); the red one in the signal red.
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_border_color(b, lv_color_hex(danger ? UI_COL_BAD : UI_COL_OK_BG_PRESSED), 0);
-    if (danger) lv_obj_set_style_border_opa(b, LV_OPA_60, 0);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
   } else {
     lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_SURFACE), 0);
@@ -417,22 +476,36 @@ static lv_obj_t* button(lv_obj_t* box, int x, const char* text, bool danger,
   lv_obj_t* l = lv_label_create(b);
   if (!l) return b;
   lv_label_set_text(l, text);
-  lv_obj_set_style_text_color(l, lv_color_hex(!enabled ? UI_COL_CAPTION
-                                              : danger ? UI_COL_BAD_TEXT : UI_COL_OK_TEXT), 0);
+  if (!enabled) lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_CAPTION), 0);
   lv_obj_set_style_text_font(l, UI_FONT_BODY, 0);
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   oneLine(l, TV_BTN_W - 2 * TV_PAD, UI_FONT_BODY);
   lv_obj_center(l);
+  // Red with its edge says "destroys" (Erase), which the dark fill alone did
+  // not: it read as switched off (Nikolai, 25.09.2026).
+  if (enabled) uiBtnRole(b, danger ? BTN_DANGER : BTN_CONFIRM);
   return b;
 }
 
-// Erase and write for an NTAG. A MIFARE tag can only be read, and the row
-// says so instead; with no tag there is nothing to act on.
+// A MIFARE tag the CFS write can take, with Creality tags switched on: one
+// that already carries a CFS record (written again), a blank one, or one on
+// the factory key with data in it (the question says what and asks). Bambu,
+// Snapmaker and anything unread are left to be read only; mifareWrite()
+// refuses a Bambu tag on its own as well.
+static bool cfsWritableShown(const Shown& s) {
+  return cfsWritable(g_creality_tags, s.kind == TAG_KIND_MIFARE, s.info.fmt, cfsHeldData(s.uid));
+}
+
+// Erase and write for an NTAG and for a MIFARE tag the CFS write can take.
+// Erasing a MIFARE tag empties its data blocks and keeps its keys
+// (mifareErase()). Any other MIFARE tag can only be read, and the row says so
+// instead; with no tag there is nothing to act on.
 static void buildButtons(lv_obj_t* box, const Shown& s) {
   if (!s.reader_ok || !s.uid[0]) return;
   divider(box, TV_DIV2_Y);
 
-  if (s.kind != TAG_KIND_NTAG) {
+  const bool cfs = cfsWritableShown(s);
+  if (s.kind != TAG_KIND_NTAG && !cfs) {
     lv_obj_t* l = lv_label_create(box);
     if (!l) return;
     lv_label_set_text(l, T(STR_TW_ERR_NOT_NTAG));
@@ -451,13 +524,22 @@ static void buildButtons(lv_obj_t* box, const Shown& s) {
 
   // The same floor the question after a link keeps: an NDEF record does not
   // fit an NTAG213, and offering it there only ends in "needs 176 bytes".
-  const bool fits = !(TAG_FMT_IS_NDEF(g_tagwrite_fmt) && s.bytes &&
-                      s.bytes < TAGWRITE_NDEF_MIN_BYTES);
+  // A CFS record fits every MIFARE Classic 1K.
+  const bool fits = cfs || tagFormatFitsBytes(g_tagwrite_fmt, s.bytes);
   char write[40];
   if (!s.found)  copyT(write, sizeof(write), STR_TV_NOSPOOL);
   else if (!fits) copyT(write, sizeof(write), STR_TV_TOOSMALL);
   else            snprintf(write, sizeof(write), T(STR_TV_WRITE), s.spool_id);
   button(box, TV_PAD + TV_BTN_W + TV_PAD, write, false, s.found && fits, writeCb);
+}
+
+// The CFS question for the tag on the card, in the words that fit what is on
+// it: a tag of this scale whose spool changed, an original whose serial is not
+// the spool id, any other record, or data under the factory key - all four
+// overwrite. Decided where the tag page decides it (services/cfs_offer).
+// Loop only: the check asks the backend.
+static void askCfsWrite(int spool_id, const Shown& s) {
+  showTagWriteAskPopupFmt(spool_id, TAG_FMT_CREALITY, cfsAskFor(spool_id, s.uid, s.info.fmt));
 }
 
 static void build() {
@@ -543,7 +625,8 @@ void handleTagViewDeferredActions() {
     const int id = s_shown.spool_id;
     dropView();
     logSDf("TAGVIEW: write asked, spool %d", id);
-    if (id > 0) showTagWriteAskPopup(id);
+    if (id > 0 && s_shown.kind == TAG_KIND_MIFARE) askCfsWrite(id, s_shown);
+    else if (id > 0)                               showTagWriteAskPopup(id);
     return;
   }
 

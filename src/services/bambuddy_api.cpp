@@ -1,5 +1,7 @@
 #include "bambuddy_api.h"
 #include "services/backend_http.h"
+#include "services/ams_hotend.h"
+#include "services/bambu_status.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -369,7 +371,9 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
   if (remaining < 0.0f) remaining = 0.0f;
   dst["remaining_weight"] = remaining;
   dst["used_weight"]      = used;
-  dst["spool_weight"]     = (float)core;
+  // A core of 0 stays out: spoolTare() would read it as a tare of nothing on
+  // record, where BamBuddy only has no core weight for the spool.
+  if (core > 0) dst["spool_weight"] = (float)core;
   dst["initial_weight"]   = (float)label;
 
   dst["archived"] = !src["archived_at"].isNull();
@@ -421,7 +425,7 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
   f["id"]           = 0;
   f["material"]     = src["material"] | "";
   f["weight"]       = (float)label;
-  f["spool_weight"] = (float)core;
+  if (core > 0) f["spool_weight"] = (float)core;
   // The maker's article number, Spoolman's article_number.
   const char* article = src["material_number"] | "";
   if (article[0]) f["article_number"] = article;
@@ -471,6 +475,9 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
     name[sizeof(name) - 1] = '\0';
   }
   f["name"] = name;
+  // The colour name on its own as well, for a label that prints it in place
+  // of the hex code: a field of the scale's own, Spoolman has no such thing.
+  if (colname[0]) f["x_color_name"] = colname;
 
   // rgba is RRGGBBAA, Spoolman wants RRGGBB.
   const char* rgba = src["rgba"] | "";
@@ -861,6 +868,18 @@ int bbPatchSpoolFields(const char* base_url, const char* api_key, int spool_id,
   return sendJson("PATCH", url, api_key, out, timeout_ms, nullptr);
 }
 
+int bbPatchSpoolCost(const char* base_url, const char* api_key, int spool_id,
+                     float cost_per_kg, uint32_t timeout_ms) {
+  if (!hasBaseUrl(base_url) || spool_id <= 0 || cost_per_kg <= 0.0f) return -1;
+  char url[192];
+  snprintf(url, sizeof(url), "%s%s/spools/%d", base_url, bbInventoryBase(), spool_id);
+  JsonDocument body;
+  body["cost_per_kg"] = roundf(cost_per_kg * 100.0f) / 100.0f;
+  String out;
+  serializeJson(body, out);
+  return sendJson("PATCH", url, api_key, out, timeout_ms, nullptr);
+}
+
 int bbPatchLastDried(const char* base_url, const char* api_key, int spool_id,
                      const char* iso, uint32_t timeout_ms) {
   if (!hasBaseUrl(base_url) || spool_id <= 0 || !iso || !iso[0]) return -1;
@@ -1231,28 +1250,28 @@ static void fillTray(JsonObjectConst t, AmsSlotTray& out, uint8_t tray_id) {
 
   parseTrayColor(t["tray_color"] | "", out.type, &out.color);
 
-  // Bambu itself sends -1 for "no idea", and anything outside 0..100 is a
-  // value we would only misdraw.
-  int remain = t["remain"] | AMS_REMAIN_NA;
-  if (remain < 0 || remain > 100) remain = AMS_REMAIN_NA;
-  out.remain = (int8_t)remain;
+  // The printer's own reading, which is one only for a spool with a chip:
+  // a spool entered in Bambu Studio by hand reports 0 and is not empty.
+  const bool chip = amsChipIdReal(t["tray_uuid"] | "") || amsChipIdReal(t["tag_uid"] | "");
+  out.remain = amsPrinterRemain(t["remain"] | AMS_REMAIN_NA, chip);
 
   // exists is the authority when the field is there. When it is missing,
   // a bay that names a material is holding one - that is how BamBuddy's own
   // interface reads it too.
   JsonVariantConst ex = t["exists"];
   out.exists = ex.isNull() ? (out.name[0] != '\0') : (ex.as<bool>());
+
+  // Only an AMS source names the spool and its grams per bay; BamBuddy sends
+  // neither key and finds its spools through the assignment list instead.
+  out.spool_id = t["spool_id"] | 0;
+  JsonVariantConst grams = t["remain_g"];
+  if (!grams.isNull()) {
+    const int g = grams.as<int>();
+    out.remain_g = (g < 0 || g > INT16_MAX) ? (int16_t)AMS_REMAIN_NA : (int16_t)g;
+  }
 }
 
-int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
-                  AmsSlotState& out, uint32_t timeout_ms) {
-  out = AmsSlotState{};
-  if (!hasBaseUrl(base_url) || printer_id <= 0) return -1;
-
-  char url[192];
-  snprintf(url, sizeof(url), "%s/api/v1/printers/%d/status", base_url, printer_id);
-
-  JsonDocument filter;
+void bambuStatusFilter(JsonDocument& filter) {
   filter["name"]       = true;
   filter["connected"]  = true;
   filter["ams_exists"] = true;
@@ -1265,6 +1284,13 @@ int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
   // "n3f", "ams", "n3s": which hardware the unit is. Only an AMS 2 Pro gets
   // the card's "all spools in this unit" drying answer.
   fu["module_type"] = true;
+  // Bambu's AMS type number, what tells an AMS 3H when module_type is absent.
+  fu["ams_type"]    = true;
+  // The AMS 3H's heated chamber: which bays sit in it and its own readings.
+  // The unit's humidity and temp are the rest of the unit, not the chamber.
+  fu["dryer_slots"]    = true;
+  fu["dryer_humidity"] = true;
+  fu["dryer_temp"]     = true;
   // The running cycle. Without these the view never showed a drying unit on
   // this backend at all, although BamBuddy reports all three.
   fu["dry_status"]      = true;
@@ -1276,11 +1302,29 @@ int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
   ft["tray_type"]       = true;
   ft["tray_sub_brands"] = true;
   ft["remain"]          = true;
+  // Whether the spool carries a chip, which decides if remain is a reading.
+  ft["tray_uuid"]       = true;
+  ft["tag_uid"]         = true;
   ft["exists"]          = true;
+  ft["spool_id"]        = true;
+  ft["remain_g"]        = true;
 
-  // Which bay the printer feeds from. Bambu numbers it globally as
-  // ams_id * 4 + slot, so it is resolved back to a pair below.
+  // Which bay the printer feeds from. Bambu numbers it globally
+  // (amsGlobalTrayId), so it is resolved back to a pair below.
   filter["tray_now"] = true;
+
+  // Dual-nozzle printers: the bay each hotend is fed from, keyed "0" (right)
+  // and "1" (left), and the hotend in use. tray_now alone names one hotend.
+  JsonObject fx = filter["extruder_slots"].to<JsonObject>();
+  fx["0"] = true;
+  fx["1"] = true;
+  filter["active_extruder"] = true;
+
+  // The printer's own state word and job percentage. BamBuddy names these
+  // state and progress and is not asked for them here; an AMS source passes
+  // the printer's keys through.
+  filter["gcode_state"] = true;
+  filter["mc_percent"]  = true;
 
   // vt_tray is an AMSTray array of its own at the top level, not a child of
   // ams, so the same field set has to be named a second time.
@@ -1290,14 +1334,59 @@ int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
   fv["tray_type"]       = true;
   fv["tray_sub_brands"] = true;
   fv["remain"]          = true;
+  fv["tray_uuid"]       = true;
+  fv["tag_uid"]         = true;
   fv["exists"]          = true;
+  fv["spool_id"]        = true;
+  fv["remain_g"]        = true;
+}
 
-  // No PSRAM allocator: what survives the filter is a couple of kilobytes
-  // and is copied into the fixed struct right away.
-  JsonDocument doc;
-  int code = getJson(url, api_key, doc, timeout_ms, nullptr, &filter);
-  if (code != 200) return code;
+// The heated chamber of an AMS 3H, apart from the unit's own readings. A unit
+// without one leaves the mask at 0 and the view draws no frame.
+static void readDryerChamber(JsonObjectConst u, AmsSlotUnit& dst) {
+  dst.dryer_mask     = 0;
+  dst.dryer_humidity = AMS_HUMIDITY_NA;
+  dst.dryer_temp_c10 = AMS_TEMP_NA;
+  for (JsonVariantConst v : u["dryer_slots"].as<JsonArrayConst>()) {
+    const int bay = v | -1;
+    if (bay >= 0 && bay < AMS_MAX_TRAYS) dst.dryer_mask |= (uint16_t)(1u << bay);
+  }
+  if (!dst.dryer_mask) return;
+  JsonVariantConst hum = u["dryer_humidity"];
+  if (!hum.isNull()) {
+    const int h = hum.as<int>();
+    if (h >= 0 && h <= 100) dst.dryer_humidity = (int8_t)h;
+  }
+  JsonVariantConst tmp = u["dryer_temp"];
+  if (!tmp.isNull()) dst.dryer_temp_c10 = (int16_t)lroundf(tmp.as<float>() * 10.0f);
+}
 
+// BamBuddy's extruder_slots: one entry per hotend, the bay it is fed from or
+// nulls, and has_filament. A single-nozzle printer sends one entry or none,
+// which amsApplyHotends() leaves alone.
+static void readHotends(JsonObjectConst doc, AmsSlotState& out) {
+  JsonObjectConst slots = doc["extruder_slots"].as<JsonObjectConst>();
+  if (slots.isNull()) return;
+  AmsHotendFeed feed[AMS_HOTENDS] = {{-1, -1}, {-1, -1}};
+  int count = 0;
+  for (int h = 0; h < AMS_HOTENDS; h++) {
+    char key[4];
+    snprintf(key, sizeof(key), "%d", h);
+    JsonObjectConst e = slots[key].as<JsonObjectConst>();
+    if (e.isNull()) continue;
+    count++;
+    const bool loaded = (e["has_filament"] | false) && !e["ams_id"].isNull() &&
+                        !e["slot_id"].isNull();
+    feed[h].ams_id  = loaded ? (e["ams_id"].as<int>()) : -1;
+    feed[h].tray_id = loaded ? (e["slot_id"].as<int>()) : -1;
+  }
+  const int active = doc["active_extruder"] | -1;
+  amsApplyHotends(out, feed, count, active);
+}
+
+void bambuStatusToAmsState(JsonObjectConst doc, int printer_id, AmsSlotState& out,
+                           const char* who) {
+  out = AmsSlotState{};
   out.printer_id = printer_id;
   strncpy(out.printer, doc["name"] | "", sizeof(out.printer) - 1);
   // Same distinction as on the FilaMan side, so both branches mean the same
@@ -1306,25 +1395,32 @@ int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
   out.conn_known = !conn.isNull();
   out.connected  = conn | false;
   out.ams_exists = doc["ams_exists"] | false;
-  // The status payload carries no job progress. Left at the zero the struct
-  // starts with, the view reads it as "printing 0 %" on every idle printer.
+  // BamBuddy's status payload carries no job progress; an AMS source sends the
+  // printer's mc_percent. Left at the zero the struct starts with, the view
+  // reads it as "printing 0 %" on every idle printer.
   out.job_percent = AMS_JOB_NA;
+  strncpy(out.state, doc["gcode_state"] | "", sizeof(out.state) - 1);
+  JsonVariantConst pct = doc["mc_percent"];
+  if (!pct.isNull()) {
+    const int p = pct.as<int>();
+    if (p >= 0 && p <= 100) out.job_percent = (int8_t)p;
+  }
 
   // 255 is Bambu's "nothing loaded", and so is a missing field.
   const int tray_now = doc["tray_now"] | 255;
 
+  int left_out = 0;
   for (JsonVariantConst uv : doc["ams"].as<JsonArrayConst>()) {
     JsonObjectConst u = uv.as<JsonObjectConst>();
-    if (out.unit_count >= AMS_MAX_UNITS) {
-      logSDf("BamBuddy: printer %d reports more than %d AMS units, rest ignored",
-             printer_id, AMS_MAX_UNITS);
-      break;
+    if (!amsUnitHasRoom(out, false)) {
+      left_out++;
+      continue;
     }
     AmsSlotUnit& dst = out.unit[out.unit_count];
     dst = AmsSlotUnit{};
     dst.ams_id = (uint8_t)(u["id"] | 0);
     const char* module_type = u["module_type"] | "";
-    dst.model  = amsModelFromModuleType(module_type);
+    dst.model  = amsModelFromBambu(module_type, u["ams_type"] | -1, dst.ams_id);
     dst.is_ht  = (u["is_ams_ht"] | false) || dst.ams_id >= 128 ||
                  dst.model == AMS_MODEL_AMS_HT;
     // A cycle counts as running on either signal, the same rule FilaMan
@@ -1341,8 +1437,8 @@ int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
                                          : (int8_t)lroundf(dry_temp.as<float>());
 
     if (sd_verbose) {
-      logSDf("[verbose] BamBuddy: unit %d module_type=%s model=%d drying=%d %d min %d C",
-             (int)dst.ams_id, module_type[0] ? module_type : "-", (int)dst.model,
+      logSDf("[verbose] %s: unit %d module_type=%s model=%d drying=%d %d min %d C",
+             who, (int)dst.ams_id, module_type[0] ? module_type : "-", (int)dst.model,
              (int)dst.drying, (int)dst.dry_minutes, (int)dst.dry_target_c);
     }
 
@@ -1361,28 +1457,28 @@ int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
 
     JsonVariantConst tmp = u["temp"];
     dst.temp_c10 = tmp.isNull() ? AMS_TEMP_NA : (int16_t)lroundf(tmp.as<float>() * 10.0f);
+    readDryerChamber(u, dst);
 
     for (JsonVariantConst tv : u["tray"].as<JsonArrayConst>()) {
       if (dst.tray_count >= AMS_MAX_TRAYS) break;
       JsonObjectConst t = tv.as<JsonObjectConst>();
       const uint8_t tid = (uint8_t)(t["id"] | dst.tray_count);
       fillTray(t, dst.tray[dst.tray_count], tid);
-      // A regular AMS is addressed as ams_id * 4 + slot. An AMS HT numbers
-      // itself from 128 and has one bay, so that product cannot fit the
-      // field; the id itself is what the printer reports for it.
-      const int global = dst.ams_id * 4 + tid;
-      dst.tray[dst.tray_count].active =
-        (tray_now == global) || (dst.is_ht && tray_now == dst.ams_id);
+      dst.tray[dst.tray_count].active = (tray_now == amsGlobalTrayId(dst, tid));
       dst.tray_count++;
     }
     out.unit_count++;
+  }
+  if (left_out > 0) {
+    logSDf("%s: printer %d has %d AMS unit(s) beyond the %d shown, left out",
+           who, printer_id, left_out, AMS_MAX_UNITS);
   }
 
   // The external holder is one unit carrying its bays, not one unit per bay:
   // a dual nozzle H2D has two of them side by side, and they belong together
   // on the screen the way the bays of an AMS do.
   JsonArrayConst vt = doc["vt_tray"].as<JsonArrayConst>();
-  if (!vt.isNull() && vt.size() > 0 && out.unit_count < AMS_UNITS_TOTAL) {
+  if (!vt.isNull() && vt.size() > 0 && amsUnitHasRoom(out, true)) {
     AmsSlotUnit& dst = out.unit[out.unit_count];
     dst = AmsSlotUnit{};
     dst.ams_id   = AMS_EXT_AMS_ID;
@@ -1401,7 +1497,28 @@ int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
     out.unit_count++;
   }
 
+  readHotends(doc, out);
   out.valid = true;
+}
+
+int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
+                  AmsSlotState& out, uint32_t timeout_ms) {
+  out = AmsSlotState{};
+  if (!hasBaseUrl(base_url) || printer_id <= 0) return -1;
+
+  char url[192];
+  snprintf(url, sizeof(url), "%s/api/v1/printers/%d/status", base_url, printer_id);
+
+  JsonDocument filter;
+  bambuStatusFilter(filter);
+
+  // No PSRAM allocator: what survives the filter is a couple of kilobytes
+  // and is copied into the fixed struct right away.
+  JsonDocument doc;
+  int code = getJson(url, api_key, doc, timeout_ms, nullptr, &filter);
+  if (code != 200) return code;
+
+  bambuStatusToAmsState(doc.as<JsonObjectConst>(), printer_id, out, "BamBuddy");
   logSDf("BamBuddy: AMS of printer %d, %d unit(s), connected=%d ams_exists=%d",
          printer_id, (int)out.unit_count, (int)out.connected, (int)out.ams_exists);
   return 200;
@@ -1482,7 +1599,7 @@ int bbAssignSlot(const char* base_url, const char* api_key, int spool_id,
   // Checked here rather than left to the server: a 422 arrives as a wall of
   // validation JSON, and the one thing worth knowing is that this bay cannot
   // be addressed at all.
-  if (ams_id < 0 || ams_id > 255 || tray_id < 0 || tray_id > 3) {
+  if (!amsBayAssignable(ams_id, tray_id)) {
     logSDf("BamBuddy: bay %d/%d is outside what an assignment accepts",
            ams_id, tray_id);
     return -1;
@@ -1668,9 +1785,13 @@ int bbFindUnitSpools(const char* base_url, const char* api_key, int printer_id,
     if (tray_id < 0 || tray_id >= n || id <= 0) continue;
     out_by_tray[tray_id] = id;
   }
-  logSDf("BamBuddy: unit %d of printer %d holds spools %d/%d/%d/%d", ams_id,
-         printer_id, n > 0 ? out_by_tray[0] : 0, n > 1 ? out_by_tray[1] : 0,
-         n > 2 ? out_by_tray[2] : 0, n > 3 ? out_by_tray[3] : 0);
+  // Every bay the caller asked for: nine on an AMS 3H, not just the first four.
+  char list[AMS_MAX_TRAYS * 8] = "";
+  for (uint8_t i = 0; i < n; i++) {
+    const size_t used = strlen(list);
+    snprintf(list + used, sizeof(list) - used, "%s%d", i ? "/" : "", out_by_tray[i]);
+  }
+  logSDf("BamBuddy: unit %d of printer %d holds spools %s", ams_id, printer_id, list);
   return 200;
 }
 

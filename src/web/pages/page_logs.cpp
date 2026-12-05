@@ -11,7 +11,9 @@
 #include "hardware/sd_logger.h"
 #include "hardware/flash_log.h"
 #include "web/web_access.h"
+#include "web/pages/page_logs_session.h"
 #include "web/web_net_probe.h"
+#include "web/web_nfc_test.h"
 #include "web/web_screenshot.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
@@ -37,87 +39,91 @@ static void ringOutLine(const char *line, void *ctx) {
   }
 }
 
+// One choice as a settings row: the caption on the left, the select on the
+// right, as on the settings page. A phone gives the select a line of its own
+// (.orow.w). The options follow; selectRowEnd() closes the row. With sub_id
+// the row gets a line under its caption that the script fills.
+static void selectRowStart(String &h, const char *id, int caption, const char *sub_id = nullptr) {
+  h += F("<div class='orow w'><div class='ol'><label class='on' for='");
+  h += id;
+  h += F("'>");
+  h += T(caption);
+  h += F("</label>");
+  if (sub_id) {
+    h += F("<span class='os' id='");
+    h += sub_id;
+    h += F("'></span>");
+  }
+  // One width for all three, so they line up down the card whatever the
+  // longest option of each.
+  h += F("</div><div class='ov'><select style='min-width:170px' id='");
+  h += id;
+  h += F("'>");
+}
+
+static void selectOption(String &h, const char *value, int label) {
+  h += F("<option value='");
+  h += value;
+  h += F("'>");
+  h += T(label);
+  h += F("</option>");
+}
+
+static void selectRowEnd(String &h) { h += F("</select></div></div>"); }
+
 static String body() {
   String h;
   h.reserve(7000);
   h += F("<div class='grid'><div class='card wide'><h2>");
   h += T(STR_W_C_LOGS);
   h += F("</h2>");
-  // The two settings first, then what came out of them. Both are a strip of
-  // buttons rather than a switch: the destination has three states now, and
-  // two controls that look the same read better than one switch beside one
-  // strip.
-  h += F("<div class='k' style='margin-bottom:6px'>");
-  h += T(STR_W_R_LOGDEST);
-  h += F("</div><div class='btabs' id='dst' style='margin-bottom:16px'>"
-         "<button class='btab' data-d='0'>");
-  h += T(STR_W_S_DEST_OFF);
-  h += F("</button><button class='btab' data-d='1'>");
-  h += T(STR_W_S_DEST_SD);
-  h += F("</button><button class='btab' data-d='2'>");
-  h += T(STR_W_S_DEST_INT);
-  h += F("</button></div><div class='k' style='margin-bottom:6px'>");
-  h += T(STR_W_R_LOGLVL);
-  h += F("</div><div class='btabs' id='lvl' style='margin-bottom:6px'>"
-         "<button class='btab' data-l='0'>");
-  h += T(STR_W_S_LVL_MIN);
-  h += F("</button><button class='btab' data-l='1'>");
-  h += T(STR_W_S_LVL_NORM);
-  h += F("</button><button class='btab' data-l='2'>");
-  h += T(STR_W_S_LVL_VERB);
-  h += F("</button></div><p class='note'>");
+  // The two settings first, then what came out of them. Selects rather than
+  // strips of buttons: this is a page for a mouse, and three strips of three
+  // made a touch panel of it (Nikolai, 03.12.2026).
+  selectRowStart(h, "dst", STR_W_R_LOGDEST);
+  selectOption(h, "0", STR_W_S_DEST_OFF);
+  selectOption(h, "1", STR_W_S_DEST_SD);
+  selectOption(h, "2", STR_W_S_DEST_INT);
+  selectRowEnd(h);
+  // The chosen scope says what it holds, since the three names alone do not
+  // tell what "verbose" adds or what "minimal" leaves out.
+  selectRowStart(h, "lvl", STR_W_R_LOGLVL, "lvl-d");
+  selectOption(h, "0", STR_W_S_LVL_MIN);
+  selectOption(h, "1", STR_W_S_LVL_NORM);
+  selectOption(h, "2", STR_W_S_LVL_VERB);
+  selectRowEnd(h);
+  h += F("<p class='note' style='margin:0 0 4px'>");
   h += T(STR_W_LOG_INT_NOTE);
-  h += F("</p><div class='btabs' id='flt' style='margin:16px 0 12px'>"
-         "<button class='btab on' data-f='all'>");
-  h += T(STR_W_LOG_SRC_ALL);
-  h += F("</button><button class='btab' data-f='int'>");
-  h += T(STR_W_S_DEST_INT);
-  h += F("</button><button class='btab' data-f='sd'>");
-  h += T(STR_W_S_DEST_SD);
-  h += F("</button></div><div id='lg'></div>"
+  h += F("</p>");
+  selectRowStart(h, "flt", STR_W_LOG_SHOW);
+  selectOption(h, "all", STR_W_LOG_SRC_ALL);
+  selectOption(h, "int", STR_W_S_DEST_INT);
+  selectOption(h, "sd", STR_W_S_DEST_SD);
+  selectRowEnd(h);
+  h += F("<div id='lg' style='margin-top:12px'></div>"
          "<div class='rows' style='margin-top:16px'><div class='row' id='darow'>"
          "<span class='k' id='dsum'></span>"
          "<span class='v'>"
-         "<button id='da' class='danger' disabled></button>"
+         "<button id='da' class='danger' data-ic='rm' disabled></button>"
          "</span></div></div><p class='note'>");
   h += T(STR_W_LOG_NOTE);
   h += F("</p></div>");
 
   // Kept separate from the card browser above: this one is always there,
   // with or without a card, and it is the only log most devices have.
-  h += F("<div class='card wide'><h2>");
-  h += T(STR_W_C_SESSION);
-  h += F("</h2><p class='note'>");
-  h += T(STR_W_SESSION_NOTE);
-  h += F("</p><pre id='sl' style='max-height:340px;overflow:auto;"
-         "background:var(--ground);border:1px solid var(--line);border-radius:8px;"
-         "padding:10px;font-size:12px;line-height:1.5;white-space:pre-wrap;"
-         "word-break:break-word;margin:12px 0'></pre>"
-         "<div style='display:flex;gap:12px;align-items:center'>"
-         "<button id='slb' class='quiet' onclick='loadSession(true)'>");
-  h += T(STR_W_SESSION_REFRESH);
-  h += F("</button><button id='slc' class='quiet'>");
-  h += T(STR_W_SESSION_COPY);
-  h += F("</button><span id='sls' class='note' style='margin:0'></span>"
-         "</div></div>");
+  h += sessionLogCard();
   h += screenshotCard();
   h += F("</div>");
 
-  h += F("<script>const SESSION_EMPTY=");
-  h += jsStr(T(STR_W_SESSION_EMPTY));
-  h += F(",SESSION_BUSY=");    h += jsStr(T(STR_W_SESSION_BUSY));
-  h += F(",SESSION_REFRESH="); h += jsStr(T(STR_W_SESSION_REFRESH));
-  h += F(",SESSION_AT=");      h += jsStr(T(STR_W_SESSION_UPDATED));
-  h += F(",SESSION_LINES=");   h += jsStr(T(STR_W_SESSION_LINES));
-  h += F(",SESSION_PAUSED=");  h += jsStr(T(STR_W_SESSION_PAUSED));
-  h += F(",SESSION_NEW=");     h += jsStr(T(STR_W_SESSION_NEW));
-  h += F(",SESSION_COPY=");    h += jsStr(T(STR_W_SESSION_COPY));
-  h += F(",SESSION_COPIED=");  h += jsStr(T(STR_W_SESSION_COPIED));
-  h += F(",SESSION_COPYFAIL="); h += jsStr(T(STR_W_SESSION_COPYFAIL));
-  h += F(";</script>");
+  h += sessionLogScript();
 
   h += F("<script>const M={view:");
   h += jsStr(T(STR_W_LOG_VIEW));
+  // By scope, in the order of LogLevel (hardware/sd_logger.h).
+  h += F(",lv:[");     h += jsStr(T(STR_W_LOG_LVL_MIN_SUB));
+  h += F(",");         h += jsStr(T(STR_W_LOG_LVL_NORM_SUB));
+  h += F(",");         h += jsStr(T(STR_W_LOG_LVL_VERB_SUB));
+  h += F("],lvoff:");  h += jsStr(T(STR_W_LOG_LVL_OFF_NOTE));
   h += F(",dl:");      h += jsStr(T(STR_W_LOG_DOWNLOAD));
   h += F(",del:");     h += jsStr(T(STR_W_LOG_DELETE));
   h += F(",ask:");     h += jsStr(T(STR_W_LOG_DELETE_ASK));
@@ -138,98 +144,58 @@ static String body() {
          ":(n/1024).toFixed(0)+' KB';}"
          "function say(t){document.getElementById('lg').innerHTML="
          "'<div class=\"note\">'+t+'</div>';}"
-         "var slSeq=0,slFollow=true,slPend=0,slAuto=false,flt='all',last=null;"
-         "function slNote(s,n){if(!s)return;"
-         "s.textContent=slFollow?(SESSION_AT+' '+new Date().toLocaleTimeString()"
-         "+' - '+n+' '+SESSION_LINES)"
-         ":(SESSION_PAUSED+(slPend?' - '+slPend+' '+SESSION_NEW:''));}"
-         "function loadSession(manual){"
-         "var b=document.getElementById('slb'),s=document.getElementById('sls'),"
-         "e=document.getElementById('sl');if(!e)return;"
-         "if(manual){slFollow=true;slPend=0;}"
-         "if(b&&manual){b.disabled=true;b.textContent=SESSION_BUSY;}"
-         "var u='/api/log/session?since='+(manual?0:slSeq);"
-         "fetch(u).then(r=>{slSeq=parseInt(r.headers.get('X-Log-Seq')||slSeq);"
-         "var rst=r.headers.get('X-Log-Reset')==='1';"
-         "return r.text().then(t=>({t:t,rst:rst}));}).then(d=>{"
-         "var stick=slFollow;"
-         "if(d.rst){e.textContent=d.t.trim()?d.t:SESSION_EMPTY;}"
-         "else if(d.t){if(e.textContent===SESSION_EMPTY)e.textContent='';"
-         "e.textContent+=d.t;if(!slFollow)slPend+=d.t.trim().split('\\n').length;}"
-         "if(stick){slAuto=true;e.scrollTop=e.scrollHeight;}"
-         "var all=e.textContent.trim();"
-         "slNote(s,all&&all!==SESSION_EMPTY?all.split('\\n').length:0);"
-         "}).catch(()=>{if(s)s.textContent='-';})"
-         ".finally(()=>{if(b&&manual){b.disabled=false;b.textContent=SESSION_REFRESH;}});}"
-         "function slCopy(){"
-         "var e=document.getElementById('sl'),b=document.getElementById('slc');"
-         "if(!e||!b)return;"
-         "var txt=e.textContent||'';"
-         "var done=function(ok){b.textContent=ok?SESSION_COPIED:SESSION_COPYFAIL;"
-         "setTimeout(function(){b.textContent=SESSION_COPY;},1500);};"
-         "if(navigator.clipboard&&window.isSecureContext){"
-         "navigator.clipboard.writeText(txt).then(function(){done(true);},"
-         "function(){done(false);});return;}"
-         "var t=document.createElement('textarea');t.value=txt;"
-         "t.setAttribute('readonly','');"
-         "t.style.position='fixed';t.style.top='-1000px';"
-         "document.body.appendChild(t);t.select();"
-         "var ok=false;try{ok=document.execCommand('copy');}catch(err){ok=false;}"
-         "document.body.removeChild(t);done(ok);}"
-         "function slWatch(){var e=document.getElementById('sl');if(!e)return;"
-         "var c=document.getElementById('slc');"
-         "if(c)c.addEventListener('click',slCopy);"
-         "e.addEventListener('scroll',function(){"
-         "if(slAuto){slAuto=false;return;}"
-         "if(slFollow){slFollow=false;"
-         "slNote(document.getElementById('sls'),0);}});"
-         "setInterval(function(){if(!document.hidden)loadSession(false);},3000);}"
-         // The active choice is the one that is disabled, the way the backend
-         // page marks its tabs. A destination the device cannot reach - no
-         // card in, or no data partition - is dimmed and refuses the press
-         // rather than being hidden: it says the option exists.
+         "var flt='all',last=null;"
+         // The selects show what is chosen and stored. A destination the
+         // device cannot reach - no card in, or no data partition - stays in
+         // the list but cannot be picked: it says the option exists.
+         // With the log off the scope still decides one thing: verbose lines
+         // are only produced when asked for, and the session log below takes
+         // every line whatever the destination (hardware/sd_logger.cpp).
+         "function lvlSay(l){var off=last&&last.dest===0;"
+         "document.getElementById('lvl-d').textContent=(M.lv[l]||'')+(off?' '+M.lvoff:'');}"
          "function paint(d){"
-         "document.querySelectorAll('#dst .btab').forEach(function(b){"
-         "var v=+b.dataset.d,na=(v===1&&!d.sd)||(v===2&&!d.int_ready);"
-         "b.classList.toggle('on',v===d.dest);"
-         "b.disabled=na||v===d.dest;b.style.opacity=na?'0.45':'';});"
-         "document.querySelectorAll('#lvl .btab').forEach(function(b){"
-         "var v=+b.dataset.l;b.classList.toggle('on',v===d.lvl);"
-         "b.disabled=v===d.lvl;});"
-         "document.querySelectorAll('#flt .btab').forEach(function(b){"
-         "b.classList.toggle('on',b.dataset.f===flt);"
-         "b.disabled=b.dataset.f===flt;});}"
+         "var dst=document.getElementById('dst');"
+         "Array.prototype.forEach.call(dst.options,function(o){var v=+o.value;"
+         "o.disabled=v!==d.dest&&((v===1&&!d.sd)||(v===2&&!d.int_ready));});"
+         "dst.value=String(d.dest);"
+         "document.getElementById('lvl').value=String(d.lvl);lvlSay(d.lvl);"
+         "document.getElementById('flt').value=flt;}"
          // One row for the ring in flash, then the files on the card. The
          // ring has no name and no date, so it carries its fill instead.
+         // The three actions of a row as icons with their word in title and
+         // aria-label: as words they took 290 px of a 700 px row and pushed
+         // the name onto a line of its own on a phone.
+         "function ib(c,ic,t,x){return '<button class=\"'+c+' ico\" data-ic=\"'+ic"
+         "+'\" title=\"'+t+'\" aria-label=\"'+t+'\"'+(x||'')+'></button>';}"
          "function intRow(d){"
          "return '<div class=\"listrow\"><span class=\"nm\">'+M.intname+'</span>'"
          "+'<span style=\"display:flex;align-items:center;gap:10px\">'"
          "+'<span class=\"sz\">'+M.linesof.replace('{a}',d.int_lines)"
          ".replace('{b}',d.int_max)+'</span>'"
          "+'<a href=\"/api/log?src=int\" target=\"_blank\">'"
-         "+'<button class=\"quiet\">'+M.view+'</button></a>'"
+         "+ib('quiet','eye',M.view)+'</a>'"
          "+'<a href=\"/api/log?src=int&dl=1\" download=\"spoolmanscale-internal.txt\">'"
-         "+'<button class=\"quiet\">'+M.dl+'</button></a>'"
-         "+'<button class=\"danger\" data-cint=\"1\">'+M.del+'</button>'"
+         "+ib('quiet','dl',M.dl)+'</a>'"
+         "+ib('danger','rm',M.del,' data-cint=\"1\"')"
          "+'</span></div>';}"
          "function fileRow(f){"
          "return '<div class=\"listrow\"><span class=\"nm\">'+f.name+'</span>'"
          "+'<span style=\"display:flex;align-items:center;gap:10px\">'"
          "+'<span class=\"sz\">'+kb(f.size)+'</span>'"
          "+'<a href=\"/api/log?file='+encodeURIComponent(f.name)+'\" target=\"_blank\">'"
-         "+'<button class=\"quiet\">'+M.view+'</button></a>'"
+         "+ib('quiet','eye',M.view)+'</a>'"
          // No target=_blank on this one: a new tab suppresses the download
          // hint in some browsers. The download attribute and the header the
          // route sends say the same thing twice, on purpose.
          "+'<a href=\"/api/log?dl=1&file='+encodeURIComponent(f.name)"
          "+'\" download=\"'+f.name+'\">'"
-         "+'<button class=\"quiet\">'+M.dl+'</button></a>'"
+         "+ib('quiet','dl',M.dl)+'</a>'"
          // The name rides in a data attribute and the handler is bound after
          // the rows exist. Threading it through an inline onclick quotes it
          // for C++, for a JS string, for an HTML attribute and for a JS call
          // in that order, and one backslash lost on the way took the entire
          // script block down without a word on the page.
-         "+'<button class=\"danger\" data-del=\"'+f.name+'\">'+M.del+'</button>'"
+         "+ib('danger','rm',M.del,' data-del=\"'+f.name+'\"')"
          "+'</span></div>';}"
          "function render(){var d=last;if(!d)return;"
          "const c=document.getElementById('lg');"
@@ -273,13 +239,13 @@ static String body() {
          // closed gate answering 403 as text/plain is handled here.
          "function loadLogs(){return getJson('/api/logs').then(d=>{"
          "if(!d){say(M.err);return;}last=d;render();});}"
-         "function delLog(n){ask(M.ask,M.del,true).then(ok=>{if(ok)"
+         "function delLog(n){ask(M.ask,M.del,true,'rm').then(ok=>{if(ok)"
          "post('/api/deletelog?file='+encodeURIComponent(n),'').then(loadLogs);});}"
-         "function clearInt(){ask(M.ask,M.del,true).then(ok=>{if(ok)"
+         "function clearInt(){ask(M.ask,M.del,true,'rm').then(ok=>{if(ok)"
          "post('/api/deletelogs?src=int','').then(loadLogs);});}"
          "function delAll(){"
          "var n=document.querySelectorAll('[data-del]').length;if(!n)return;"
-         "ask(n===1?M.allask1:M.allask.replace('{n}',n),M.del,true).then(ok=>{if(ok)"
+         "ask(n===1?M.allask1:M.allask.replace('{n}',n),M.del,true,'rm').then(ok=>{if(ok)"
          "post('/api/deletelogs?src=sd','').then(loadLogs);});}"
          // Reloads rather than trusting its own answer: a destination can
          // fall back on the device, and the strip has to show where the lines
@@ -287,15 +253,13 @@ static String body() {
          "function setDest(v){post('/api/logdest?d='+v,'').then(loadLogs);}"
          "function setLvl(v){post('/api/loglevel?l='+v,'').then(loadLogs);}"
          "function bind(){"
-         "document.querySelectorAll('#dst .btab').forEach(function(b){"
-         "b.addEventListener('click',function(){setDest(+b.dataset.d);});});"
-         "document.querySelectorAll('#lvl .btab').forEach(function(b){"
-         "b.addEventListener('click',function(){setLvl(+b.dataset.l);});});"
-         "document.querySelectorAll('#flt .btab').forEach(function(b){"
-         "b.addEventListener('click',function(){flt=b.dataset.f;render();});});"
+         "document.getElementById('dst').addEventListener('change',function(e){setDest(+e.target.value);});"
+         "document.getElementById('lvl').addEventListener('change',function(e){"
+         "lvlSay(+e.target.value);setLvl(+e.target.value);});"
+         "document.getElementById('flt').addEventListener('change',function(e){flt=e.target.value;render();});"
          "var da=document.getElementById('da');"
          "if(da)da.addEventListener('click',delAll);}"
-         "bind();loadLogs();loadSession(true);slWatch();"
+         "bind();loadLogs();"
          // Was in the page until beta.33 and fell out of the 720px rebuild
          // without anyone noticing. Back, but idle while the tab sits in the
          // background - a forgotten tab should not poll the scale all day.
@@ -308,6 +272,7 @@ static String body() {
 
 static void routes(WebServer &srv) {
   netProbeRoutes(srv);
+  nfcTestRoutes(srv);
   screenshotRoutes(srv);
   // ── SD-Card Log endpoints ─────────────────────────────────
   // GET /logs -> JSON list of available log files

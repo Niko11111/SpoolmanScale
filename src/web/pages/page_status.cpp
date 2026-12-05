@@ -6,8 +6,11 @@
 #include <Arduino.h>
 
 #include "app/app_state.h"
+#include "app/deferred_actions.h"
 #include "app_config.h"
+#include "hardware/climate_sensor.h"
 #include "hardware/i2c_scan.h"
+#include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
 #include "services/device_name.h"
@@ -19,6 +22,7 @@
 #include "services/user_options.h"
 #include "ui/weight_format.h"
 #include "web/web_access.h"
+#include "web/web_climate.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
@@ -44,6 +48,25 @@ static const char* rssiWord(int r) {
   if (r >= SIGNAL_BARS_3_DBM) return "good";
   if (r >= SIGNAL_BARS_2_DBM) return "fair";
   return "weak";
+}
+
+// The climate sensor as it stands: null without one, otherwise its address,
+// serial number and the latest reading with its age in seconds. Raw values
+// with two decimals, for comparing against a reference hygrometer.
+static String climateJson() {
+  if (!climateSensorPresent()) return F("null");
+  char b[160];
+  ClimateReading r;
+  if (climateSensorReading(&r)) {
+    snprintf(b, sizeof(b),
+             "{\"addr\":\"0x%02X\",\"serial\":\"%08lX\",\"t\":%.2f,\"rh\":%.2f,\"age\":%lu}",
+             climateSensorAddress(), (unsigned long)climateSensorSerial(),
+             r.temp_c, r.rh_pct, (unsigned long)((millis() - r.at_ms) / 1000UL));
+  } else {
+    snprintf(b, sizeof(b), "{\"addr\":\"0x%02X\",\"serial\":\"%08lX\"}",
+             climateSensorAddress(), (unsigned long)climateSensorSerial());
+  }
+  return String(b);
 }
 
 static String statusJson() {
@@ -78,7 +101,9 @@ static String statusJson() {
     j += ",\"weight\":\"" + jsonEsc(w) + "\"";
   }
   j += ",\"nfc\":" + String(nfc_ok ? "true" : "false");
+  j += ",\"nfc_chip\":\"" + String(nfcChipName()) + "\"";
   j += ",\"i2c\":\"" + jsonEsc(i2cScanLast()) + "\"";
+  j += ",\"climate\":" + climateJson();
   {
     // Two forms on purpose. "diag" is the code, always English, for whoever is
     // reading a paste of this JSON in a support thread; "diagText" is what the
@@ -116,6 +141,21 @@ static String row(const String &k, const String &v, bool mono = false) {
   s += mono ? F("</span><span class='v mono'>") : F("</span><span class='v'>");
   s += v;
   s += F("</span></div>");
+  return s;
+}
+
+// The backend's name and a link to its own web interface, in a new tab. The
+// page shows the address in the next row already, so the link adds nothing a
+// visitor could not read here.
+static String backendNameWithLink() {
+  String s = htmlEsc(backendName());
+  char url[160];
+  if (!backendWebUiUrl(url, sizeof(url))) return s;
+  s += F(" &middot; <a class='go' href='");
+  s += htmlEsc(url);
+  s += F("' target='_blank' rel='noopener'>");
+  s += T(STR_W_OPEN);
+  s += F(" &#8599;</a>");
   return s;
 }
 
@@ -204,6 +244,8 @@ static String body() {
     h += w;
     h += F("</span></div>");
   }
+  // The room climate in one line; its curves live on the drying page.
+  h += webClimateStatusRow();
   h += row(T(STR_W_R_NFC),   pill(nfc_ok, STR_W_S_READY, STR_W_S_MISSING));
   // What answers on the external bus, in the words the boot log uses. Both
   // rows above say "missing" for a chip that is broken, unpowered or wired to
@@ -268,7 +310,7 @@ static String body() {
   // The rescan holds the I2C bus for a moment, so it sits behind the config
   // gate now; the button is only offered where the request would get through.
   if (webGateOpen(GATE_CONFIG)) {
-    h += F("<button class='quiet' id='i2cbtn'>");
+    h += F("<button class='quiet' id='i2cbtn' data-ic='re'>");
     h += T(STR_W_RESCAN);
     h += F("</button>");
   }
@@ -278,7 +320,7 @@ static String body() {
   h += F("<div class='card w2'><h2>");
   h += T(STR_W_C_INVENTORY);
   h += F("</h2><div class='rows'>");
-  h += row(T(STR_W_R_BACKEND), backendName());
+  h += row(T(STR_W_R_BACKEND), backendNameWithLink());
   h += row(T(STR_W_R_ADDRESS), htmlEsc(backendBaseUrl()), true);
   h += row(T(STR_W_R_REACHABLE), pill(sm_reachable, STR_W_S_YES, STR_W_S_NO));
   h += row(T(STR_W_R_SCANS), String(scan_count));
@@ -314,7 +356,7 @@ static String body() {
   // ---- device -----------------------------------------------------------
   h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_DEVICE);
-  h += F("</h2><button class='quiet' onclick='doRestart()'>");
+  h += F("</h2><button class='quiet' onclick='doRestart()' data-ic='pw'>");
   h += T(STR_W_RESTART);
   h += F("</button><p class='note'>");
   h += T(STR_W_RESTART_NOTE);
@@ -371,6 +413,8 @@ static void routes(WebServer &srv) {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_STATUS))) return;
     i2cScanRefresh(I2C_EXT);
     logSDf("I2C_EXT rescan: %s", i2cScanLast());
+    // The chip in the header follows a sensor that came or went.
+    if (climateSensorPoll(true)) header_redraw_pending = true;
     srv.send(200, "application/json",
              String("{\"i2c\":\"") + jsonEsc(i2cScanLast()) + "\"}");
   });
@@ -381,6 +425,7 @@ static void routes(WebServer &srv) {
     if (!webRequire(srv, GATE_OPEN, T(STR_W_NAV_STATUS))) return;
     srv.send(200, "application/json", statusJson());
   });
+
 }
 
 extern const WebPage PAGE_STATUS;

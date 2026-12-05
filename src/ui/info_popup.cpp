@@ -6,6 +6,7 @@
 
 #include "hardware/sd_logger.h"
 #include "lang.h"
+#include "services/backend.h"
 #include "ui/theme.h"
 #include "ui_common.h"
 
@@ -23,6 +24,8 @@
 // quietly drops the end defeats it. Static storage, so the extra bytes cost
 // nothing that matters.
 #define INFO_TEXT_BUF   1024
+// Results only, which are a sentence or two; the help texts take no %s.
+#define INFO_ARG_TEXT_BUF 256
 #define INFO_TITLE_BUF   48
 
 // How long a success stands before it closes itself. Long enough to read a
@@ -43,16 +46,28 @@ bool isInfoPopupOpen() { return s_info_pop != nullptr; }
 // lv_timer_handler(), and the buffer only has to survive until
 // lv_label_set_text() has copied it into the label's own storage.
 static char s_text_buf[INFO_TEXT_BUF];
+// The %s of the text, set by showInfoPopupArg() for the one popup it builds.
+static const char *s_text_arg = nullptr;
+static char s_arg_buf[INFO_ARG_TEXT_BUF];
 
 // The text by id into s_text_buf. Says so rather than drop the end in silence:
 // a truncated explanation still looks like a finished one on screen, so
 // nothing would ever point at it.
 static const char *infoText(int text_id) {
-  const size_t len = strlen(T(text_id));
+  const char *text = T(text_id);
+  if (s_text_arg) {
+    snprintf(s_arg_buf, sizeof(s_arg_buf), text, s_text_arg);
+    text = s_arg_buf;
+  }
+  const size_t len = strlen(text);
   if (len >= sizeof(s_text_buf))
     logSDf("InfoPopup: text %d is %u bytes, buffer holds %u - truncated",
            text_id, (unsigned)len, (unsigned)(sizeof(s_text_buf) - 1));
-  copyT(s_text_buf, sizeof(s_text_buf), text_id);
+  // Under an online service, its name where the table says Spoolman.
+  backendTextOnline(text, s_text_buf, sizeof(s_text_buf));
+  if (strlen(s_text_buf) + 1 == sizeof(s_text_buf)) {
+    logSDf("InfoPopup: text %d with the service's name fills the buffer, may be cut", text_id);
+  }
   return s_text_buf;
 }
 
@@ -133,13 +148,7 @@ static void buildResultCard(lv_obj_t *pop, int title_id, int text_id, uint8_t to
   lv_obj_t *btn = lv_btn_create(box);
   lv_obj_set_size(btn, btn_w, UI_POPUP_BTN_H);
   lv_obj_set_pos(btn, UI_CARD_ROW_X, UI_CARD_ROW_Y);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(done ? UI_COL_OK_BG : UI_COL_LINE), 0);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(done ? UI_COL_OK_BG_PRESSED : UI_COL_POPUP_BORDER),
-                            LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(btn, 0, 0);
-  lv_obj_set_style_border_width(btn, 0, 0);
-  if (!done) uiSecondaryFill(btn);
   lv_obj_set_style_pad_all(btn, 0, 0);
   lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(btn, [](lv_event_t *e) {
@@ -147,9 +156,11 @@ static void buildResultCard(lv_obj_t *pop, int title_id, int text_id, uint8_t to
   }, LV_EVENT_CLICKED, NULL);
 
   if (done) {
-    // The countdown: a lighter fill that drains from the right. Behind the
-    // label, and not clickable, so a tap anywhere on the button still lands
-    // on the button. When it is empty the card closes as if OK was pressed.
+    // The countdown: a lighter fill that hangs from the right edge, so its
+    // left edge travels with the reading direction (uiCountdownFillSet).
+    // Behind the label, and not clickable, so a tap anywhere on the button
+    // still lands on the button. When it is empty the card closes as if OK
+    // was pressed.
     lv_obj_t *fill = lv_obj_create(btn);
     lv_obj_remove_style_all(fill);
     lv_obj_set_size(fill, btn_w, UI_POPUP_BTN_H);
@@ -164,7 +175,9 @@ static void buildResultCard(lv_obj_t *pop, int title_id, int text_id, uint8_t to
     lv_anim_set_values(&a, btn_w, 0);
     lv_anim_set_time(&a, INFO_DONE_CLOSE_MS);
     lv_anim_set_exec_cb(&a, [](void *obj, int32_t v) {
-      lv_obj_set_width((lv_obj_t *)obj, (lv_coord_t)v);
+      lv_obj_t *fill = (lv_obj_t *)obj;
+      lv_obj_set_width(fill, (lv_coord_t)v);
+      lv_obj_set_x(fill, lv_obj_get_content_width(lv_obj_get_parent(fill)) - (lv_coord_t)v);
     });
     lv_anim_set_ready_cb(&a, [](lv_anim_t *anim) {
       closeInfoPopupOf((lv_obj_t *)anim->var);
@@ -174,9 +187,15 @@ static void buildResultCard(lv_obj_t *pop, int title_id, int text_id, uint8_t to
 
   lv_obj_t *l = lv_label_create(btn);
   lv_label_set_text(l, T(STR_BTN_OK));
-  lv_obj_set_style_text_color(l, lv_color_hex(done ? UI_COL_OK_TEXT : UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(l, UI_FONT_TITLE, 0);
   lv_obj_center(l);
+  uiBtnRole(btn, done ? BTN_CONFIRM : BTN_NEUTRAL);
+}
+
+void showInfoPopupArg(int title_id, int text_id, const char *arg, uint8_t tone) {
+  s_text_arg = arg ? arg : "";
+  showInfoPopup(title_id, text_id, tone);
+  s_text_arg = nullptr;
 }
 
 void showInfoPopup(int title_id, int text_id, uint8_t tone) {
@@ -257,11 +276,8 @@ void showInfoPopup(int title_id, int text_id, uint8_t tone) {
   lv_obj_t *btn = lv_btn_create(box);
   lv_obj_set_size(btn, 200, 48);
   lv_obj_set_pos(btn, 120, 188);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_POPUP_BORDER), LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn, 8, 0);
   lv_obj_set_style_shadow_width(btn, 0, 0);
-  lv_obj_set_style_border_width(btn, 0, 0);
-  uiSecondaryFill(btn);
   lv_obj_add_event_cb(btn, [](lv_event_t *e) {
     // Two levels up from the button: box, then the scrim that owns everything.
     // Deleted asynchronously because this runs inside the dispatch of an event
@@ -279,10 +295,10 @@ void showInfoPopup(int title_id, int text_id, uint8_t tone) {
   char bbuf[24];
   copyT(bbuf, sizeof(bbuf), STR_BACK);
   lv_label_set_text(l, bbuf);
-  lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_16, 0);
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(l, LV_ALIGN_CENTER, 0, 0);
+  styleLeaveButton(btn, LV_SYMBOL_LEFT);
 }
 
 void infoPopupEventCb(lv_event_t *e) {

@@ -37,6 +37,7 @@
 
 #include "app_config.h"
 #include "hardware/sd_logger.h"
+#include "hardware/sound.h"
 #include "lang.h"
 
 // From ui/spool_flow.cpp, see the same line in spoolman_lookup.cpp.
@@ -323,6 +324,18 @@ static void collect() {
   finishLookup();
 }
 
+// Asked and not answered: the archive can still hold the spool, so "not in the
+// inventory" would be a guess. Named like a failed active list, and no verdict,
+// so the recheck that finds the spool later is not taken for a foreign link.
+static void archiveNoVerdict(int code, int text_id) {
+  s_shadow = SHADOW_NOT_ASKED;
+  paintLookupFailure(code, text_id);
+  sm_found = false;
+  s_verdict_unknown = false;
+  s_verdict_certain = false;
+  updateLinkButton();
+}
+
 void lookupScanTick() {
   if (s_pending) {
     static unsigned long last = 0;
@@ -344,9 +357,8 @@ void lookupScanTick() {
     const WantStage stage = s_want;
     s_want = WANT_NONE;
     if (stage == WANT_ARCHIVE) {
-      lookupResolveArchive(s_lk, nullptr, nullptr);
       // The archive was never read: "not found" without it is no verdict.
-      s_verdict_unknown = false;
+      archiveNoVerdict(0, STR_API_ERROR);
     } else {
       paintLookupFailure(0, STR_API_ERROR);
     }
@@ -489,6 +501,7 @@ LookupStep lookupResolveActive(const LookupCtx& c, JsonDocument& doc,
     // FOUND
     sm_found    = true;
     sm_id       = spool["id"] | 0;
+    snprintf(sm_page_url, sizeof(sm_page_url), "%s", backendSpoolLink(spool));
 
     // One-off migration to the plain hex notation. Older firmware wrote an
     // NTAG uid into extra.tag with colons, which is the one notation the
@@ -607,8 +620,7 @@ LookupStep lookupResolveActive(const LookupCtx& c, JsonDocument& doc,
     sm_article_nr[sizeof(sm_article_nr)-1] = '\0';
     String fil_name = spool["filament"]["name"] | String("");
     fil_name.trim();
-    strncpy(sm_filament_name, fil_name.c_str(), sizeof(sm_filament_name)-1);
-    sm_filament_name[sizeof(sm_filament_name)-1] = '\0';
+    smFilamentNameSet(fil_name.c_str());
 
     // Location - einfacher String in Spoolman
     sm_location_name[0] = '\0';
@@ -684,6 +696,9 @@ LookupStep lookupResolveActive(const LookupCtx& c, JsonDocument& doc,
     }
     applyServerColor(sm_color, is_bambu_tag);
     if (tagSpoolLookupShowsSpool()) applyTagSpoolView();
+    mainShowBackendTemp({spool["filament"]["x_extruder_temp_min"] | 0,
+                         spool["filament"]["settings_extruder_temp"] | 0,
+                         is_bambu_tag, sm_material_global});
 
     // Update display - Fix 5: color based on remaining %
     char weight_str[32];
@@ -876,6 +891,13 @@ void lookupResolveArchive(const LookupCtx& c, JsonDocument* doc2p,
   const int   code2 = r2 ? r2->code : 0;
   const DeserializationError err2 = r2 ? r2->err : DeserializationError::Ok;
 
+  // Without r2 the archive was left out on purpose (lookupArchiveBegin()).
+  if (r2 && (code2 != 200 || err2)) {
+    logSDf("Backend: the archive list failed (HTTP %d, %s), no verdict", code2, err2.c_str());
+    archiveNoVerdict(code2, code2 == -2 ? STR_LINK_JSON_ERR : STR_API_ERROR);
+    return;
+  }
+
   bool archive_whole = false;       // the second half of the scan came in, all of it
   if (code2 == 200) {
     JsonDocument& doc2 = *doc2p;
@@ -909,6 +931,7 @@ void lookupResolveArchive(const LookupCtx& c, JsonDocument* doc2p,
   // Truly not found
   Serial.println("Backend: spool not found");
   logSD("Backend: spool not found");
+  soundPlay(SND_TAG_UNKNOWN);
   // Only a scan that ran to its end is an answer to hold the index against.
   if (scanned_inventory && archive_whole) {
     uidShadowReport(0, TAG_RANK_NONE, false);

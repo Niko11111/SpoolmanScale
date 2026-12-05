@@ -10,6 +10,10 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/user_options.h"
+#include "services/zero_check.h"
+
+static_assert(ZERO_BOOT_SPREAD_G == DIAG_NOISE_G,
+              "a window too restless for the zero check must count as noisy");
 
 // ---- observed state ---------------------------------------------------
 // Written by diagnosticsNoteSample() every 200 ms, read by the tick.
@@ -26,6 +30,13 @@ static unsigned long inverted_since = 0;
 // expire when the pad goes quiet.
 static bool seen_positive = false;
 
+// The stored zero, judged once per boot on the first settled window. A zero
+// saved with a spool on the pad survives every restart, and right after one
+// it looks exactly like a swapped cell: far below zero, nothing positive seen
+// yet (Issue #102). Suspect until someone saves a new zero.
+static ZeroBootVerdict boot_zero = ZERO_BOOT_WAIT;
+static bool zero_suspect = false;
+
 static bool     pn532_on_bus = false;
 static DiagCode current      = DIAG_NONE;
 static unsigned long last_tick_ms = 0;
@@ -36,9 +47,35 @@ static unsigned long log_window_start = 0;
 static uint8_t  log_burst_used = 0;
 static unsigned log_suppressed = 0;
 
+// One line per boot either way: the reading it was judged on is what answers
+// the next "my scale came up wrong" without asking for more logs.
+static void judgeBootZero(float weight_g, float spread_g) {
+  if (boot_zero != ZERO_BOOT_WAIT) return;
+  boot_zero = zeroBootVerdict(weight_g, spread_g, scale_filter_full,
+                              cal_factor != CAL_FACTOR_DEFAULT);
+  if (boot_zero == ZERO_BOOT_OK) {
+    // "Not below the bar", not "right": a spool on the pad at boot hides a
+    // zero that holds one just as heavy.
+    logSDf("Zero check at boot: pad reads %.0f g, not below %.0f g (zero %d)", weight_g,
+           ZERO_BOOT_NEGATIVE_G, (int)zero_offset);
+    return;
+  }
+  if (boot_zero != ZERO_BOOT_SUSPECT) return;
+  zero_suspect = true;
+  const long raw = lroundf((float)zero_offset + weight_g * cal_factor);
+  logSDf("Zero check at boot: pad reads %.0f g (raw %ld, stored zero %d, cal %.4f) - "
+         "the stored zero holds a load, tare with the pad empty",
+         weight_g, raw, (int)zero_offset, cal_factor);
+}
+
+void diagnosticsNoteZeroSaved() {
+  zero_suspect = false;
+}
+
 void diagnosticsNoteSample(float weight_g, float spread_g) {
   const unsigned long now = millis();
 
+  judgeBootZero(weight_g, spread_g);
   if (weight_g > DIAG_POSITIVE_SEEN_G) seen_positive = true;
 
   // Both of these are "how long has this been true without interruption", and
@@ -77,7 +114,9 @@ void diagnosticsTick() {
   // Probed live rather than read from the boot scan, so a connector that is
   // pushed back in takes effect without a restart. 0x2A is already answered by
   // the scale watchdog every 5 s, so only the reader costs a transaction here.
-  pn532_on_bus = i2cPresent(I2C_EXT, I2C_ADDR_PN532);
+  // The reader's own address: a PN7160 test board answers at 0x28, and its
+  // findings still read "PN532" in the banner for now (Notes, PN7160).
+  pn532_on_bus = nfcChipOnBus(I2C_EXT);
   // A device built without a load cell has no NAU7802 to miss, so its silence
   // is the configuration rather than a finding. Asked as "is one missing" and
   // not as "is one there": the reader's own verdicts below have to go on
@@ -103,10 +142,16 @@ void diagnosticsTick() {
   } else if (scale_ready && cal_factor == CAL_FACTOR_DEFAULT) {
     // The exact comparison is sound: the value is assigned literally from this
     // constant in app_state.cpp and app_settings.cpp, and a real calibration
-    // lands between 100 and 2000 counts per gram (see app_config.h). This is
-    // also why there is no "calibrated" flag in NVS - one would read false for
-    // every device that was calibrated before this code existed.
+    // never ends on it (services/cal_factor_rules.h). This is also why there is
+    // no "calibrated" flag in NVS - one would read false for every device that
+    // was calibrated before this code existed.
     next = DIAG_SCALE_UNCALIBRATED;
+  } else if (scale_ready && zero_suspect) {
+    // Ahead of the swapped cell: right after a boot the two read the same,
+    // and the zero is both far more common and fixed with one press. A cell
+    // that is really swapped still shows up once the new zero is saved and
+    // the first load drives the number down.
+    next = DIAG_SCALE_ZERO_OFF;
   } else if (scale_ready && !seen_positive &&
              held(inverted_since, DIAG_INVERTED_SUSTAIN_MS)) {
     next = DIAG_SCALE_INVERTED;
@@ -164,6 +209,7 @@ int diagBannerString(DiagCode c) {
     case DIAG_SCALE_UNCALIBRATED: return STR_DIAG_UNCAL_BANNER;
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_BANNER;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_BANNER;
+    case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_BANNER;
     default:                      return STR_DIAG_UNCAL_BANNER;
   }
 }
@@ -177,6 +223,7 @@ int diagTitleString(DiagCode c) {
     case DIAG_SCALE_UNCALIBRATED: return STR_DIAG_UNCAL_TITLE;
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TITLE;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TITLE;
+    case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TITLE;
     default:                      return STR_DIAG_UNCAL_TITLE;
   }
 }
@@ -190,6 +237,7 @@ int diagTextString(DiagCode c) {
     case DIAG_SCALE_UNCALIBRATED: return STR_DIAG_UNCAL_TEXT;
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TEXT;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TEXT;
+    case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TEXT;
     default:                      return STR_DIAG_UNCAL_TEXT;
   }
 }
@@ -204,6 +252,10 @@ DiagAction diagAction(DiagCode c) {
     case DIAG_NAU_MISSING:
     case DIAG_PN532_MISSING:
     case DIAG_PN532_MUTE:         return DIAG_ACT_RECHECK;
+    // The zero is fixed with the TARE button on the main screen, and only
+    // once the pad is empty: a tare offered here would be pressed with the
+    // spool still on it, which is how the zero went wrong in the first place.
+    case DIAG_SCALE_ZERO_OFF:     return DIAG_ACT_NONE;
     // A swapped pair and a loose wire both mean opening the enclosure. There
     // is nothing to press here, and a button that only closes the popup would
     // pretend otherwise.
@@ -221,6 +273,7 @@ const char *diagName(DiagCode c) {
     case DIAG_SCALE_UNCALIBRATED: return "scale uncalibrated";
     case DIAG_SCALE_INVERTED:     return "load cell reversed";
     case DIAG_SCALE_NOISY:        return "load cell noisy";
+    case DIAG_SCALE_ZERO_OFF:     return "zero point off";
   }
   return "?";
 }

@@ -19,11 +19,14 @@
 #include "app/deferred_actions.h"
 #include "hardware/sd_logger.h"
 #include "services/ble_service.h"
+#include "services/fair_card.h"
+#include "services/label_capacity.h"
 #include "services/label_printer.h"
 #include "ui/ble_devices_screen.h"
 #include "ui/printer_screen.h"
 #include "web/web_access.h"
 #include "web/web_printer_cards.h"
+#include "web/web_printer_select.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
@@ -53,8 +56,8 @@ struct RecText { int text, button; const char* anchor; };
 static const RecText REC_TEXTS[] = {
   { STR_W_P_REC_NONE_TEXT,  STR_W_P_REC_NONE_BTN,   "" },
   { STR_W_P_REC_OTHER_TEXT, STR_W_P_REC_OTHER_BTN,  "" },
-  { STR_W_P_REC_M220_TEXT,  STR_W_P_REC_LABELS_BTN, "#phomemo-m220" },
-  { STR_W_P_REC_M2_TEXT,    STR_W_P_REC_RIBBON_BTN, "#niimbot-m2" },
+  { STR_W_P_REC_M220_TEXT,  STR_W_P_REC_LABELS_BTN, DOCS_ANCHOR_M220 },
+  { STR_W_P_REC_M2_TEXT,    STR_W_P_REC_RIBBON_BTN, DOCS_ANCHOR_M2 },
 };
 
 // The two pictures of the page, in the stroke of the shared look.
@@ -72,6 +75,24 @@ static RecVariant recVariant(const LabelPrinterConfig& c) {
   if (!labelPrinterConfigured(c)) return REC_NONE;
   if (!labelPrinterRecommended(c.model)) return REC_OTHER;
   return labelPrinterProfile(c.model).direct_thermal ? REC_LABELS : REC_RIBBON;
+}
+
+// Whether the loaded stock is a checked size, and what the model takes for
+// a size typed into the page: as a sentence and as the inputs' limits.
+static void mediaJson(String& j, const LabelPrinterConfig& c) {
+  const LabelPrinterProfile& prof = labelPrinterProfile(c.model);
+  j += F(",\"checked\":");
+  j += labelMediaChecked(c.media_width_mm, c.media_length_mm) ? F("true") : F("false");
+  char range[160];
+  snprintf(range, sizeof(range), T(STR_W_P_MEDIA_RANGE), (unsigned)prof.min_width_mm,
+           (unsigned)prof.max_width_mm, (unsigned)prof.min_length_mm, (unsigned)prof.max_length_mm);
+  j += F(",\"range\":\"");
+  j += jsonText(range);
+  j += F("\",\"lim\":[");
+  j += String((unsigned)prof.min_width_mm); j += ',';
+  j += String((unsigned)prof.max_width_mm); j += ',';
+  j += String((unsigned)prof.min_length_mm); j += ',';
+  j += String((unsigned)prof.max_length_mm); j += ']';
 }
 
 static String stateJson() {
@@ -121,6 +142,7 @@ static String stateJson() {
   j += String((unsigned)c.media_width_mm);
   j += F(",\"h\":");
   j += String((unsigned)c.media_length_mm);
+  mediaJson(j, c);
   // Where the label runs in the print row, for the strip on the page.
   int16_t lo, hi;
   labelPrinterOffsetRange(c, &lo, &hi);
@@ -146,12 +168,6 @@ static String stateJson() {
   return j;
 }
 
-// The manual's printers page. The manual has German and English; French
-// readers get the English page.
-static const __FlashStringHelper* docsPrintersUrl() {
-  return g_lang == LANG_DE ? F(DOCS_URL "de/use/printers/") : F(DOCS_URL "use/printers/");
-}
-
 // The way to the manual's page of recommended printers and their labels,
 // where the shop links live: never in the firmware (Nikolai, 21.10.2026).
 static void recommendRow(String& h) {
@@ -164,7 +180,7 @@ static void recommendRow(String& h) {
     h += F("<span>");
     h += T(r.text);
     h += F("</span><a href='");
-    h += docsPrintersUrl();
+    h += webPrinterDocsUrl();
     h += r.anchor;
     h += F("' target='_blank' rel='noopener'>");
     h += T(r.button);
@@ -172,7 +188,8 @@ static void recommendRow(String& h) {
   }
 }
 
-// Under the models: more to come, and the one limit no driver can lift. The
+// Under the models: more to come, the one limit no driver can lift, and the
+// wish list for a printer or size that is missing. The
 // scale's ESP32-S3 has no Classic Bluetooth radio, so a printer that only
 // speaks Classic (every Brother P-touch) can never be among the cards.
 static void supportedHint(String& h) {
@@ -181,10 +198,12 @@ static void supportedHint(String& h) {
   h += ' ';
   h += T(STR_W_P_BLE_ONLY);
   h += F(" <a href='");
-  h += docsPrintersUrl();
+  h += webPrinterDocsUrl();
   h += F("#printer-needs' target='_blank' rel='noopener'>");
   h += T(STR_W_P_NEEDS_LINK);
-  h += F(" &rarr;</a></span>");
+  h += F(" &rarr;</a> &middot; ");
+  webPrinterWishLink(h);
+  h += F("</span>");
 }
 
 // The master switch as a bar across the page. While the switch is on and the
@@ -213,7 +232,7 @@ static void bluetoothBar(String& h) {
   if (!need) h += F(" style='display:none'");
   h += '>';
   h += T(STR_W_P_RESTART_NEEDED);
-  h += F("</span><button id='rb' class='quiet'");
+  h += F("</span><button id='rb' class='quiet' data-ic='pw'");
   if (!need) h += F(" style='display:none'");
   h += '>';
   h += T(STR_W_RESTART);
@@ -234,11 +253,11 @@ static void deviceTile(String& h, const LabelPrinterConfig& c) {
   h += F("' id='dt'><div class='ic'>");
   h += FPSTR(ICON_PRINTER);
   h += F("</div><div class='tx'><span class='nm' id='pd'></span><span class='sub' id='pds'></span>"
-         "</div><div class='end'><button id='sc'");
+         "</div><div class='end'><button id='sc' data-ic='re'");
   if (have) h += F(" class='quiet'");
   h += '>';
   h += T(have ? STR_W_P_CHANGE : STR_BT_SCAN_WEB);
-  h += F("</button><button id='fb' class='ghost'");
+  h += F("</button><button id='fb' class='ghost' data-ic='rm'");
   if (!have) h += F(" style='display:none'");
   h += '>';
   h += T(STR_PRN_FORGET);
@@ -248,15 +267,15 @@ static void deviceTile(String& h, const LabelPrinterConfig& c) {
          "<span class='msg' id='dv-s'></span>");
 }
 
-// Model and label stock as cards, what the model prints with, the limits of
-// the list, and the way to rolls that fit.
+// The model picker, what the model prints with, the limits of the list,
+// the label stock as cards, and the way to rolls that fit.
 static void pickers(String& h, const LabelPrinterConfig& c) {
   const bool thermal = labelPrinterProfile(c.model).direct_thermal;
   h += F("<div class='sect'><h3>");
   h += T(STR_PRN_MODEL);
-  h += F("</h3></div><div class='pick models' id='pm'>");
-  webPrinterModelCards(h, c);
-  h += F("</div><span class='msg' id='pm-s'></span><div class='method");
+  h += F("</h3></div>");
+  webPrinterModelPicker(h, c);
+  h += F("<span class='msg' id='pm-s'></span><div class='method");
   // Heat-sensitive paper says what a dryer does to it; the script follows
   // the model picked.
   if (thermal) h += F(" warm");
@@ -279,11 +298,12 @@ static void pickers(String& h, const LabelPrinterConfig& c) {
   h += F("</span></div><div class='pick stock' id='ps'>");
   webPrinterStockCards(h, c);
   h += F("</div><span class='msg' id='ps-s'></span>");
+  webPrinterStockForm(h);
   recommendRow(h);
 }
 
 static void testRow(String& h) {
-  h += F("<div class='testrow'><button id='tb'>");
+  h += F("<div class='testrow'><button id='tb' data-ic='pr'>");
   h += T(STR_PRN_TEST);
   h += F("</button><span class='hint'>");
   h += T(STR_W_P_TEST_HINT);
@@ -326,7 +346,7 @@ static void calibrationCard(String& h, const LabelPrinterConfig& c) {
          "<button class='quiet pp-step' id='xp' aria-label='+1 mm'>+</button>"
          "<span class='suffix'>mm</span></div>"
          "<span class='msg' id='xo-s'></span></div></div>"
-         "<div class='field'><div class='inrow'><button id='cb'>");
+         "<div class='field'><div class='inrow'><button id='cb' data-ic='pr'>");
   h += T(STR_W_P_CAL_PRINT);
   h += F("</button></div><span class='msg' id='cb-s'></span>"
          "<div class='pp-ex'><div class='pp-paper' aria-hidden='true'>"
@@ -379,6 +399,10 @@ static void scriptStrings(String& h) {
   h += jsStr(T(STR_W_P_CHANGE));
   h += F(",pick:");
   h += jsStr(T(STR_W_P_PICK_HINT));
+  h += F(",changeModel:");
+  h += jsStr(T(STR_W_P_CHANGE_MODEL));
+  h += F(",done:");
+  h += jsStr(T(STR_W_P_MODEL_DONE));
   // Without a printer the tile says what to do and what the scan costs.
   String empty = T(STR_W_P_EMPTY_HINT);
   empty += ' ';
@@ -407,12 +431,11 @@ static void scriptDevice(String& h) {
          "$('bl').checked=d.ble;$('bbt').style.display=need?'none':'';"
          "['bbr','bbp','rb'].forEach(function(i){$(i).style.display=need?'':'none';});}"
          // The model's brand and name come from its card, so the tile and
-         // the cards never disagree.
+         // the picker never disagree.
          "function tile(d){const on=d.printer.configured,m=document.querySelector('#pm .pc.on'),s=$('pds');"
          "$('dt').className='dev'+(on?'':' empty');"
          "$('pd').textContent=on?(d.printer.name||P.unnamed):P.none;"
-         "if(on){s.textContent=d.printer.address+(m?'  \\u00b7  '+m.querySelector('.br').textContent+' '"
-         "+m.querySelector('.mn').textContent:'');"
+         "if(on){s.textContent=d.printer.address+(m?'  \\u00b7  '+m.dataset.b+' '+m.dataset.n:'');"
          "const seen=d.devices.filter(function(x){return x.printer;})[0];if(seen)s.appendChild(sig(seen.rssi));}"
          "else s.textContent=!d.ble?P.off:d.stuck?P.stuck:(d.scanned&&d.devices.length)?P.pick:P.empty;"
          "$('sc').textContent=on?P.change:P.scan;$('sc').className=on?'quiet':'';"
@@ -460,16 +483,40 @@ static void scriptRows(String& h) {
          "return r;}");
 }
 
+// The model picker: with a printer only the row naming its model, the cards
+// behind "Change model"; without one the cards alone. The state says which,
+// so a scan or "Remove printer" switches it without a reload.
+static void scriptPicker(String& h) {
+  h += F("let editing=false,has=$('pm').classList.contains('has');"
+         // The row copies the marked card's name, tag and spec.
+         "function curRow(){const m=document.querySelector('#pm .pc.on'),l=$('pcn');if(!m)return;"
+         "$('pcb').textContent=m.dataset.b;$('pcs').textContent=m.querySelector('.sp').textContent;"
+         "l.textContent='';l.appendChild(m.querySelector('.mn').cloneNode(true));"
+         "const t=m.querySelector('.tg');if(t)l.appendChild(t.cloneNode(true));}"
+         "function view(){if(!has)editing=false;"
+         "$('pm').classList.toggle('has',has);$('pmc').style.display=has?'':'none';"
+         "$('pmp').style.display=!has||editing?'':'none';"
+         "const b=$('pmb');b.textContent=editing?P.done:P.changeModel;"
+         "b.setAttribute('aria-expanded',editing);curRow();}"
+         // A pick closes the picker and hands the focus back to its button.
+         "function closePicker(){if(!editing)return;editing=false;view();$('pmb').focus();}");
+}
+
 // The cards and the rest of the state onto the page.
 static void scriptPaint(String& h) {
   h += F(// Only the sizes the picked model takes; the save puts a size it
          // cannot take back to the model's default, and the next state shows it.
          "function cards(d){const v=d.printer.w+'x'+d.printer.h,m=String(d.printer.model);"
-         "document.querySelectorAll('#pm .pc').forEach(function(b){"
-         "b.classList.toggle('on',b.dataset.m===m);});"
+         "document.querySelectorAll('#pm .pc').forEach(function(b){const on=b.dataset.m===m;"
+         "b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});"
+         "has=d.printer.configured;view();"
          "document.querySelectorAll('#ps .pc').forEach(function(b){"
          "b.style.display=b.dataset.fit.split(' ').indexOf(m)>=0?'':'none';"
          "b.classList.toggle('on',b.dataset.v===v);});"
+         "$('psh').style.display=d.printer.checked?'none':'';"
+         "$('psr').textContent=d.printer.range;"
+         "$('psw').min=d.printer.lim[0];$('psw').max=d.printer.lim[1];"
+         "$('psl').min=d.printer.lim[2];$('psl').max=d.printer.lim[3];"
          "$('pmx').classList.toggle('warm',d.printer.thermal);"
          "$('pmd').style.display=d.printer.thermal?'':'none';"
          "$('pmr').style.display=d.printer.thermal?'none':'';}"
@@ -523,6 +570,28 @@ static void scriptPosition(String& h) {
          "function setOff(v){postFlash('/api/printer/offset',String(v),'xo-s',3000).then(load);}");
 }
 
+// The size cards; the plus card opens the fields for a size of one's own,
+// which the scale judges while it is typed and the page shows among the
+// cards once it is saved.
+static void scriptStockHandlers(String& h) {
+  h += F("document.querySelectorAll('#ps .pc').forEach(function(b){"
+         "b.addEventListener('click',function(){if(b.classList.contains('on'))return;"
+         "if(b.id==='pso'){const f=$('psf'),open=f.style.display==='none';"
+         "f.style.display=open?'':'none';if(open)$('psw').focus();return;}"
+         "postFlash('/api/printer/media',b.dataset.v,'ps-s',4000).then(load);});});"
+         // A size of one's own: what the scale makes of it while it is typed,
+         // then saved; the page comes back with its card among the others.
+         "let pst=0;"
+         "function psCheck(){clearTimeout(pst);pst=setTimeout(function(){"
+         "const w=+$('psw').value,l=+$('psl').value;if(!w||!l){$('psc').textContent='';return;}"
+         "getJson('/api/printer/media/check?w='+w+'&l='+l).then(function(r){if(!r)return;"
+         "flash('psc',r.text,r.status>1);});},300);}"
+         "$('psw').addEventListener('input',psCheck);$('psl').addEventListener('input',psCheck);"
+         "$('psu').addEventListener('click',function(){"
+         "postFlash('/api/printer/media',(+$('psw').value)+'x'+(+$('psl').value),'psc',4000)"
+         ".then(function(r){if(r.ok)location.reload();});});");
+}
+
 // Every handler is bound here rather than written into an onclick
 // attribute: a page body is JavaScript inside a C++ string literal, and an
 // attribute is the one place where the two levels of quoting collide.
@@ -538,13 +607,15 @@ static void scriptHandlers(String& h) {
          "flash('bl-s',r.ok?WS.ok:WS.err,!r.ok,4000);load();});});"
          "$('sc').addEventListener('click',function(){"
          "postFlash('/api/printer/scan','','dv-s',4000).then(function(){setTimeout(load,500);});});"
-         // A card posts what it stands for; the one already picked does nothing.
+         // Opening shows the fold too when the current model is in it.
+         "$('pmb').addEventListener('click',function(){editing=!editing;"
+         "const m=document.querySelector('#pm .pc.on');"
+         "if(editing&&m&&$('pmf').contains(m))$('pmf').open=true;view();});"
+         // A card posts what it stands for; the one already picked only
+         // closes the picker.
          "document.querySelectorAll('#pm .pc').forEach(function(b){"
-         "b.addEventListener('click',function(){if(b.classList.contains('on'))return;"
+         "b.addEventListener('click',function(){closePicker();if(b.classList.contains('on'))return;"
          "postFlash('/api/printer/model',b.dataset.m,'pm-s',4000).then(load);});});"
-         "document.querySelectorAll('#ps .pc').forEach(function(b){"
-         "b.addEventListener('click',function(){if(b.classList.contains('on'))return;"
-         "postFlash('/api/printer/media',b.dataset.v,'ps-s',4000).then(load);});});"
          // The print takes about ten seconds on the scale; the verdict is
          // fetched after that and shown on the last line.
          "$('tb').addEventListener('click',function(){"
@@ -565,7 +636,7 @@ static void scriptHandlers(String& h) {
          "if(!r.ok){flash('rb-s',r.text||WS.err,true,5000);return;}"
          "flash('rb-s',P.restarting,false);"
          "setTimeout(function(){location.reload();},9000);});});"
-         "load();");
+         "curRow();load();");
 }
 
 static void pageScript(String& h) {
@@ -574,7 +645,9 @@ static void pageScript(String& h) {
   scriptDevice(h);
   scriptRows(h);
   scriptPosition(h);
+  scriptPicker(h);
   scriptPaint(h);
+  scriptStockHandlers(h);
   scriptHandlers(h);
   h += F("</script>");
 }
@@ -598,6 +671,22 @@ static String body() {
   h += F("</div>");
   pageScript(h);
   return h;
+}
+
+// A size as the page sends it: anything, so out of range before it is cast.
+static LabelMediaStatus mediaStatus(LabelPrinterModel model, long w, long l) {
+  if (w <= 0 || l <= 0 || w > UINT8_MAX || l > UINT8_MAX) return LABEL_MEDIA_OUT_OF_RANGE;
+  return labelMediaStatusFor(model, (uint16_t)w, (uint16_t)l);
+}
+
+static int mediaStatusText(LabelMediaStatus st) {
+  switch (st) {
+    case LABEL_MEDIA_CHECKED:   return STR_W_P_MEDIA_ST_CHECKED;
+    case LABEL_MEDIA_UNCHECKED: return STR_W_P_MEDIA_ST_UNCHECKED_SHORT;
+    case LABEL_MEDIA_TOO_LARGE: return STR_W_P_MEDIA_ST_LARGE;
+    case LABEL_MEDIA_TOO_SMALL: return STR_W_P_MEDIA_ST_SMALL;
+    default:                    return STR_W_P_MEDIA_ST_RANGE;
+  }
 }
 
 static void routes(WebServer &srv) {
@@ -663,7 +752,8 @@ static void routes(WebServer &srv) {
     srv.send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
   });
 
-  // "WxH" in millimetres, checked against what the model takes.
+  // "WxH" in millimetres, checked against what the model takes, what the
+  // memory holds and whether a label fits on it at all.
   srv.on("/api/printer/media", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_PRINTER))) return;
     const String v = srv.arg("plain");
@@ -671,9 +761,10 @@ static void routes(WebServer &srv) {
     const long w = x > 0 ? strtol(v.c_str(), nullptr, 10) : 0;
     const long l = x > 0 ? strtol(v.c_str() + x + 1, nullptr, 10) : 0;
     LabelPrinterConfig c = labelPrinterLoadConfig();
-    const LabelPrinterProfile& p = labelPrinterProfile(c.model);
-    if (w < p.min_width_mm || w > p.max_width_mm || l < p.min_length_mm || l > p.max_length_mm) {
-      srv.send(400, "text/plain", T(STR_PRN_ERR_MEDIA));
+    const LabelMediaStatus st = mediaStatus(c.model, w, l);
+    if (st != LABEL_MEDIA_CHECKED && st != LABEL_MEDIA_UNCHECKED) {
+      logSDf("Web: label stock %ldx%ld mm refused, status %d", w, l, (int)st);
+      srv.send(400, "text/plain", T(mediaStatusText(st)));
       return;
     }
     c.media_width_mm = (uint16_t)w;
@@ -681,6 +772,19 @@ static void routes(WebServer &srv) {
     const bool ok = labelPrinterSaveConfig(c);
     logSDf("Web: label stock -> %ldx%ld mm", w, l);
     srv.send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
+  });
+
+  // What a size typed into the page would be, before it is saved.
+  srv.on("/api/printer/media/check", HTTP_GET, [&srv]() {
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_PRINTER))) return;
+    const LabelMediaStatus st = mediaStatus(labelPrinterLoadConfig().model,
+                                            srv.arg("w").toInt(), srv.arg("l").toInt());
+    String j = F("{\"status\":");
+    j += String((int)st);
+    j += F(",\"text\":\"");
+    j += jsonText(T(mediaStatusText(st)));
+    j += F("\"}");
+    srv.send(200, "application/json", j);
   });
 
   // Parks the test print; the loop renders and prints it under the overlay
@@ -727,6 +831,19 @@ static void routes(WebServer &srv) {
     printer_calib_pending = true;
     logSD("Web: calibration page requested");
     srv.send(200, "text/plain", T(STR_W_P_QUEUED));
+  });
+
+  // Formnext 2026 only, removed with 0.8.5: the hidden switch for the
+  // business card on a long press of Tare. No page links it; "1" or "0".
+  srv.on("/api/fair-card", HTTP_GET, [&srv]() {
+    if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_PRINTER))) return;
+    srv.send(200, "application/json", fairCardEnabled() ? "{\"on\":true}" : "{\"on\":false}");
+  });
+  srv.on("/api/fair-card", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_PRINTER))) return;
+    const bool ok = fairCardSetEnabled(srv.arg("plain").toInt() != 0);
+    srv.send(ok ? 200 : 500, "application/json",
+             !ok ? "{\"ok\":false}" : fairCardEnabled() ? "{\"on\":true}" : "{\"on\":false}");
   });
 
   srv.on("/api/printer/forget", HTTP_POST, [&srv]() {

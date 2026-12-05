@@ -1,4 +1,5 @@
 #include "filaman_api.h"
+#include "services/ams_hotend.h"
 #include "services/backend_http.h"
 
 #include <Arduino.h>
@@ -8,9 +9,12 @@
 #include <math.h>
 #include <string.h>
 
+#include "app_config.h"
 #include "hardware/sd_logger.h"
 #include "services/user_options.h"
 #include "services/backend.h"
+#include "services/filament_field_rules.h"
+#include "services/filaman_dried.h"
 #include "services/http_progress.h"
 #include "services/json_util.h"
 #include "services/loop_task.h"
@@ -168,8 +172,10 @@ static bool fetchLocations(const char* base_url, const char* api_key, bool force
   for (JsonObjectConst l : items) {
     if (s_loc_count >= FILAMAN_LOC_MAX) break;
     s_loc_id[s_loc_count] = l["id"] | 0;
-    strncpy(s_loc_name[s_loc_count], l["name"] | "", FILAMAN_LOC_NAME_LEN - 1);
-    s_loc_name[s_loc_count][FILAMAN_LOC_NAME_LEN - 1] = '\0';
+    // Cut on a character boundary: strncpy could split an umlaut and leave a
+    // box at the end of a long name.
+    utf8Cut(l["name"] | "", FILAMAN_LOC_NAME_LEN - 1,
+            s_loc_name[s_loc_count], FILAMAN_LOC_NAME_LEN);
     if (s_loc_id[s_loc_count] > 0 && s_loc_name[s_loc_count][0]) s_loc_count++;
   }
   s_loc_fetched_ms = millis();
@@ -219,6 +225,70 @@ static const char* articleNumber(JsonObjectConst fil) {
   return "";
 }
 
+#define FM_DRYING_TEXT_MAX     24
+
+// The drying on a filament. FilaMan 2.0 has two fields of its own, and those
+// are what its pages edit, so they win over the text an earlier scan left in
+// custom_fields; every reader here keeps getting the one text. Their keys come
+// even when null, and only from 2.0 on: that tells the writer where to write.
+static void mapDrying(JsonObjectConst fil, JsonObject f) {
+  char text[FM_DRYING_TEXT_MAX] = "";
+  if (jsonHasKey(fil, FM_DRYING_TEMP_FIELD)) {
+    JsonVariantConst temp = fil[FM_DRYING_TEMP_FIELD], hours = fil[FM_DRYING_HOURS_FIELD];
+    JsonObject native = f[DRYING_NATIVE_KEY].to<JsonObject>();
+    if (!temp.isNull())  native[DRYING_NATIVE_TEMP]  = temp.as<float>();
+    if (!hours.isNull()) native[DRYING_NATIVE_HOURS] = hours.as<float>();
+    dryingTextFromNumbers(temp | 0.0f, hours | 0.0f, text, sizeof(text));
+  }
+  const char* legacy = fil["custom_fields"]["drying"] | "";
+  const char* drying = text[0] ? text : legacy;
+  if (drying[0]) f["extra"]["drying"] = drying;
+}
+
+// One end of a temperature range, or the custom field that held it before 2.0.
+static int filamentTemp(JsonVariantConst range, const char* end, JsonVariantConst legacy) {
+  const float native = range[end] | 0.0f;
+  return (int)lroundf(native > 0.0f ? native : (legacy | 0.0f));
+}
+
+// The temperatures on a filament, under the names the label reads: Spoolman's
+// for the nozzle's upper end and the bed, one of the scale's own for the lower.
+static void mapTemps(JsonObjectConst fil, JsonObject f) {
+  JsonVariantConst nozzle = fil[FM_FIL_NATIVE_FIELD], bed = fil[FM_FIL_BED_FIELD];
+  JsonVariantConst cf = fil["custom_fields"];
+  const int t_max = filamentTemp(nozzle, "max", cf["temp_nozzle_max"]);
+  const int t_min = filamentTemp(nozzle, "min", cf["temp_nozzle_min"]);
+  const int t_bed = filamentTemp(bed, "max", cf["temp_bed"]);
+  if (t_max > 0) f["settings_extruder_temp"] = t_max;
+  if (t_min > 0 && t_min < t_max) f["x_extruder_temp_min"] = t_min;
+  if (t_bed > 0) f["settings_bed_temp"] = t_bed;
+}
+
+// A colour name as the label keeps it (LABEL_LINE_LEN in label_render.h).
+#define FM_COLOR_NAME_BYTES 48
+
+// The colour's name, under a name of the scale's own: the label prints it in
+// place of the hex code. FilaMan keeps it in three places, each of them
+// sometimes only a hex code ("#000000", "009BD8") or with the article number
+// glued on ("Charcoal (11101)"): the first one that is a name once cleaned.
+// A multi colour filament has no one name.
+static void mapColorName(JsonObjectConst fil, JsonObject f) {
+  JsonArrayConst colors = fil["colors"];
+  if (colors.size() > 1) return;
+  const char* const candidates[] = {
+    colors[0]["display_name_override"] | "",
+    colors[0]["color"]["name"] | "",
+    fil["manufacturer_color_name"] | "",
+  };
+  char name[FM_COLOR_NAME_BYTES];
+  for (const char* c : candidates) {
+    colorNameClean(c, name, sizeof(name));
+    if (!name[0]) continue;
+    f["x_color_name"] = name;
+    return;
+  }
+}
+
 // ============================================================
 //  TRANSLATION: FilaMan spool  ->  Spoolman spool
 //
@@ -226,6 +296,12 @@ static const char* articleNumber(JsonObjectConst fil) {
 //  Anything the UI does not read is left out on purpose, a smaller
 //  document means less PSRAM and less parsing.
 // ============================================================
+// spoolTare() reads a stored 0 as a tare of nothing, and FilaMan's null and 0
+// both mean none on file, so that level stays empty and the next one answers.
+static void putTare(JsonObject dst, const char* key, float grams) {
+  if (grams > 0.0f) dst[key] = grams;
+}
+
 static void mapSpool(JsonObjectConst src, JsonObject dst) {
   dst["id"]             = src["id"] | 0;
   // Left out when the server has null, rather than written as 0 g. Every
@@ -236,7 +312,7 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
   // and the card showed "0 g" where it exists to say "no weight stored".
   JsonVariantConst rem = src["remaining_weight_g"];
   if (!rem.isNull()) dst["remaining_weight"] = rem.as<float>();
-  dst["spool_weight"]     = src["empty_spool_weight_g"]    | 0.0f;
+  putTare(dst, "spool_weight", src["empty_spool_weight_g"] | 0.0f);
 
   // Spoolman's initial_weight is the filament alone - its own schema says
   // "(net weight)" - while FilaMan's initial_total_weight_g includes the empty
@@ -340,16 +416,9 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
   if (b1 && b1[0]) extra["bambu_tag1"] = b1;
   if (b2 && b2[0]) extra["bambu_tag2"] = b2;
 
-  // Same two places as the tag above, and for the same reason: a spool the
-  // importer brought over from Spoolman keeps its whole extra block nested
-  // under spoolman_extra, so the date sits one level deeper than the one this
-  // scale writes. Reading only the top level meant every imported spool
-  // looked as if it had never been dried - on this card and on the main
-  // screen alike. Top level first, because that is where a drying recorded
-  // here lands and it is then the newer of the two.
-  const char* dried = cf["last_dried"] | (const char*)nullptr;
-  if (!dried) dried = cf["spoolman_extra"]["last_dried"] | (const char*)nullptr;
-  if (dried && dried[0]) extra["last_dried"] = dried;
+  // FilaMan's own drying date (2.4+) and the one this scale kept in
+  // custom_fields before, the later of the two (filaman_dried.h).
+  filamanDriedMap(src, extra);
 
   JsonObjectConst fil = src["filament"];
   if (!fil.isNull()) {
@@ -364,22 +433,25 @@ static void mapSpool(JsonObjectConst src, JsonObject dst) {
     // "Cyan (12601)" is only recognisable as Tough+ through this.
     f["material_subgroup"] = fil["material_subgroup"]   | "";
     f["weight"]       = fil["raw_material_weight_g"]    | 0.0f;
-    f["spool_weight"] = fil["default_spool_weight_g"]   | 0.0f;
+    // Spoolman's name for it, read by the TigerTag write.
+    const float dia = fil["diameter_mm"] | 0.0f;
+    if (dia > 0) f["diameter"] = dia;
+    putTare(f, "spool_weight", fil["default_spool_weight_g"] | 0.0f);
     f["article_number"] = articleNumber(fil);
-    // The drying the scale took off a Bambu tag, kept on the filament.
-    const char* drying = fil["custom_fields"]["drying"] | (const char*)nullptr;
-    if (drying && drying[0]) f["extra"]["drying"] = drying;
+    mapDrying(fil, f);
+    mapTemps(fil, f);
 
     // FilaMan supports multi colour filaments, so colours are an array and
     // the hex code arrives with a leading '#'. Spoolman has neither.
     const char* hex = fil["colors"][0]["color"]["hex_code"] | "";
     if (hex[0] == '#') hex++;
     f["color_hex"] = hex;
+    mapColorName(fil, f);
 
     JsonObject vendor = f["vendor"].to<JsonObject>();
     vendor["id"]   = fil["manufacturer_id"] | 0;
     vendor["name"] = fil["manufacturer"]["name"] | "";
-    vendor["empty_spool_weight"] = fil["manufacturer"]["empty_spool_weight_g"] | 0.0f;
+    putTare(vendor, "empty_spool_weight", fil["manufacturer"]["empty_spool_weight_g"] | 0.0f);
   }
 }
 
@@ -463,6 +535,9 @@ int filamanHeartbeat(const char* base_url, const char* device_token,
 
   JsonDocument body;
   body["ip_address"] = ip_address ? ip_address : "";
+  // Shown in FilaMan's device list (2.6+, at most 32 characters). Not
+  // firmware_project: that asks FilaMan to offer its own firmware images.
+  body["firmware_version"] = FW_VERSION;
   String payload;
   serializeJson(body, payload);
 
@@ -1162,6 +1237,30 @@ int filamanPatchCustomField(const char* base_url, const char* api_key, int spool
                     payload, timeout_ms);
 }
 
+int filamanPatchSpoolJson(const char* base_url, const char* api_key, int spool_id,
+                          const String& payload, uint32_t timeout_ms) {
+  if (spool_id <= 0) return -1;
+  return patchSpool(base_url, api_key, (String("/api/v1/spools/") + spool_id).c_str(),
+                    payload, timeout_ms);
+}
+
+int filamanPatchFilament(const char* base_url, const char* api_key, int filament_id,
+                         const String& payload, uint32_t timeout_ms) {
+  if (filament_id <= 0) return -1;
+  return patchSpool(base_url, api_key, (String("/api/v1/filaments/") + filament_id).c_str(),
+                    payload, timeout_ms);
+}
+
+int filamanPatchFilamentDrying(const char* base_url, const char* api_key, int filament_id,
+                               const DryingFill& fill, uint32_t timeout_ms) {
+  JsonDocument body;
+  if (fill.temp_c > 0) body[FM_DRYING_TEMP_FIELD]  = fill.temp_c;
+  if (fill.hours > 0)  body[FM_DRYING_HOURS_FIELD] = fill.hours;
+  String payload;
+  serializeJson(body, payload);
+  return filamanPatchFilament(base_url, api_key, filament_id, payload, timeout_ms);
+}
+
 // The filament's custom_fields, read, merged and written back whole - the
 // same read-modify-write as filamanPatchCustomField() above, one level up,
 // for what belongs to the product rather than to one spool.
@@ -1515,6 +1614,41 @@ int filamanGetSpoolJson(const char* base_url, const char* api_key, int spool_id,
   return 200;
 }
 
+// What mapSpool() reads of a spool in a list. The rest of a page, a quarter more
+// since FilaMan 2.0 and growing with its filament fields, stays off the heap.
+// test_filaman_list_filter.py fails when mapSpool() reads a field not named here.
+static void spoolListFilter(JsonDocument& filter) {
+  filter["total"] = true;
+  JsonObject s = filter["items"].to<JsonArray>().add<JsonObject>();
+  for (const char* key : { "id", "remaining_weight_g", "empty_spool_weight_g", "initial_total_weight_g",
+                           "status_id", "last_used_at", "created_at", "location_id", "rfid_uid",
+                           "rfid_uid_2", "external_id", "last_dried_at" })
+    s[key] = true;
+  JsonObject cf = s["custom_fields"].to<JsonObject>();
+  for (const char* key : { "spoolmanscale_tag", "bambu_rfid_tag_1", "bambu_rfid_tag_2", "last_dried" })
+    cf[key] = true;
+  cf["spoolman_extra"]["tag"]        = true;
+  cf["spoolman_extra"]["last_dried"] = true;
+
+  JsonObject f = s["filament"].to<JsonObject>();
+  for (const char* key : { "id", "designation", "material_type", "material_subgroup",
+                           "raw_material_weight_g", "default_spool_weight_g", "manufacturer_id", "shop_url",
+                           "diameter_mm", FM_DRYING_TEMP_FIELD, FM_DRYING_HOURS_FIELD, FM_FIL_NATIVE_FIELD,
+                           FM_FIL_BED_FIELD })
+    f[key] = true;
+  f["manufacturer"]["name"] = true;
+  f["manufacturer"]["empty_spool_weight_g"] = true;
+  JsonObject color = f["colors"].to<JsonArray>().add<JsonObject>();
+  color["color"]["hex_code"] = true;
+  color["color"]["name"] = true;
+  color["display_name_override"] = true;
+  f["manufacturer_color_name"] = true;
+  JsonObject fcf = f["custom_fields"].to<JsonObject>();
+  for (const char* key : { "article_number", "bambu_product_code", "drying", "temp_nozzle_min",
+                           "temp_nozzle_max", "temp_bed" })
+    fcf[key] = true;
+}
+
 int filamanGetSpoolListJson(const char* base_url, const char* api_key,
                             bool include_archived, JsonDocument& out_doc,
                             const char* search_term, int page_size,
@@ -1540,6 +1674,12 @@ int filamanGetSpoolListJson(const char* base_url, const char* api_key,
   int fetched = 0;
   int total = -1;
   size_t progress_bytes = 0;
+
+  SpiRamAllocator filter_alloc;
+  JsonDocument filter(&filter_alloc);
+  spoolListFilter(filter);
+  if (filter.overflowed()) logSD("FilaMan: spool list filter overflowed, fields will be missing");
+  const auto only_read = DeserializationOption::Filter(filter);
 
   // timeout_ms applies to the whole call, not to each page. Without this a
   // 20 second timeout over 20 pages could block the loop for minutes with
@@ -1578,10 +1718,10 @@ int filamanGetSpoolListJson(const char* base_url, const char* api_key,
     DeserializationError err = DeserializationError::Ok;
     if (httpProgressActive()) {
       HttpProgressStream ps(http.getStream(), progress_bytes);
-      err = deserializeJson(raw, ps);
+      err = deserializeJson(raw, ps, only_read);
       progress_bytes = ps.total();
     } else {
-      err = deserializeJson(raw, http.getStream());
+      err = deserializeJson(raw, http.getStream(), only_read);
     }
     http.end();
     if (err) {
@@ -1752,11 +1892,16 @@ static void buildDisplayFilter(JsonDocument& filter, bool with_slots) {
   sl["slot"]              = true;
   sl["empty"]             = true;
   sl["active"]            = true;
+  // "left" or "right" on a dual-nozzle printer: the hotend this bay is
+  // loaded in. Absent on servers before the field, null on one nozzle.
+  sl["extruder"]          = true;
   sl["color"]             = true;
   sl["color_name"]        = true;
   sl["material"]          = true;
   sl["spool_id"]          = true;
   sl["remaining_percent"] = true;
+  // "printer" or "filaman": a 0 the printer guessed is not an empty spool.
+  sl["remaining_source"]  = true;
   sl["remaining_grams"]   = true;
   sl["backup_of"]         = true;
   // The nozzle range of whatever sits in the bay. Two more numbers in an
@@ -1881,19 +2026,22 @@ int filamanGetAmsState(const char* base_url, const char* api_key, int printer_id
   out.conn_known = !conn.isNull();
   out.connected  = conn | false;
 
+  int left_out = 0;
   for (JsonVariantConst uv : pr["ams"].as<JsonArrayConst>()) {
     JsonObjectConst u = uv.as<JsonObjectConst>();
-    if (out.unit_count >= AMS_UNITS_TOTAL) {
-      logSDf("FilaMan: printer %d has more units than %d, rest ignored",
-             printer_id, AMS_UNITS_TOTAL);
-      break;
+    const char* kind = u["kind"] | "ams";
+    const bool  is_ext = (strcmp(kind, "external") == 0);
+    // Not a break: the external holder comes after the units that did not
+    // fit, and it has a place of its own.
+    if (!amsUnitHasRoom(out, is_ext)) {
+      left_out++;
+      continue;
     }
     AmsSlotUnit& dst = out.unit[out.unit_count];
     dst = AmsSlotUnit{};
 
-    const char* kind = u["kind"] | "ams";
     dst.ams_id = (uint8_t)(u["ams_id"] | 0);
-    dst.is_ext = (strcmp(kind, "external") == 0);
+    dst.is_ext = is_ext;
     dst.is_ht  = (strcmp(kind, "ams_ht") == 0);
     // The model where the display API names it. Up to FilaMan 1.3.7 it does
     // not, and then the kind is all there is: it tells an AMS HT apart, while
@@ -1977,6 +2125,7 @@ int filamanGetAmsState(const char* base_url, const char* api_key, int printer_id
       t.tray_id = (uint8_t)(sl["slot"] | dst.tray_count);
       t.exists  = !(sl["empty"] | true);
       t.active  = sl["active"] | false;
+      t.hotend  = amsHotendFromWord(sl["extruder"] | "");
       t.spool_id = sl["spool_id"] | 0;
       strncpy(t.name, sl["material"] | "", sizeof(t.name) - 1);
       // Cleaned here rather than where it is drawn. "Charcoal (11101)" is
@@ -1994,9 +2143,12 @@ int filamanGetAmsState(const char* base_url, const char* api_key, int printer_id
       // the alpha is gone before it leaves the server.
       if (t.exists) spoolColorParse(sl["color"] | "", &t.color);
 
-      int pct = sl["remaining_percent"] | AMS_REMAIN_NA;
-      if (pct < 0 || pct > 100) pct = AMS_REMAIN_NA;
-      t.remain = (int8_t)pct;
+      // A percentage FilaMan took from the printer is a reading only for a
+      // spool with a chip, and FilaMan's own rfid flag cannot tell: it counts
+      // the 32 zeros Bambu sends for a spool without one as a chip. So a 0
+      // from the printer is "unknown" here; a 0 FilaMan weighed itself stays.
+      const bool from_printer = strcmp(sl["remaining_source"] | "", "printer") == 0;
+      t.remain = amsPrinterRemain(sl["remaining_percent"] | AMS_REMAIN_NA, !from_printer);
 
       int grams = sl["remaining_grams"] | AMS_REMAIN_NA;
       if (grams < 0 || grams > INT16_MAX) grams = AMS_REMAIN_NA;
@@ -2016,6 +2168,10 @@ int filamanGetAmsState(const char* base_url, const char* api_key, int printer_id
     out.unit_count++;
   }
 
+  if (left_out > 0) {
+    logSDf("FilaMan: printer %d has %d AMS unit(s) beyond the %d shown, left out",
+           printer_id, left_out, AMS_MAX_UNITS);
+  }
   out.ams_exists = (out.unit_count > 0);
   out.valid = true;
   logSDf("FilaMan: AMS of printer %d, %d unit(s), connected=%d",

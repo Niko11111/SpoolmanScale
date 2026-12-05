@@ -32,7 +32,7 @@
 // ============================================================
 
 // ---- colours -------------------------------------------------
-#define UI_COLOUR(name, dark, light, sm_dark, sm_light, fm_dark, fm_light, bb_dark, bb_light) extern uint32_t UI_COL_##name;
+#define UI_COLOUR(name, dark, light, sm_dark, sm_light, fm_dark, fm_light, bb_dark, bb_light, sy_dark, sy_light) extern uint32_t UI_COL_##name;
 #include "theme_palette.h"
 #undef UI_COLOUR
 
@@ -56,6 +56,8 @@ enum UiThemeId : uint8_t {
   UI_THEME_FILAMAN_LIGHT  = 5,
   UI_THEME_BAMBUDDY_DARK  = 6,
   UI_THEME_BAMBUDDY_LIGHT = 7,
+  UI_THEME_SPOOLY_DARK    = 8,
+  UI_THEME_SPOOLY_LIGHT   = 9,
   UI_THEME_COUNT
 };
 
@@ -77,6 +79,9 @@ bool uiThemeFromKey(const char* key, UiThemeId* out);
 
 // The same family in the other lightness: palettes come in pairs, dark first.
 UiThemeId uiThemeInFamily(UiThemeId id, bool dark);
+// The backend a palette takes its colours from, "Spoolman" or "FilaMan";
+// nullptr for the house palette.
+const char* uiThemeFamilyName(UiThemeId id);
 
 // Whether the web pages take light or dark from the browser instead of from
 // the scale. Theirs only: the panel keeps its palette, so this needs no
@@ -116,11 +121,17 @@ bool uiThemeCustomStore(const UiThemeCustom& c);
 UiThemeId uiThemeResolve(UiThemeId chosen, bool follow);
 // Whether switching to `to` moves the palette the next boot runs into another
 // family. Only with follow on: without it a backend has no say in the colours.
-bool uiThemeFollowMoves(BackendMode to);
+bool uiThemeFollowMoves(BackendMode to, uint8_t to_profile);
 // Whether the stored choice, resolved for the backend now active, differs
 // from the palette running: a restart would change the colours. Only with
 // follow on, for the note after a backend switch.
 bool uiThemeFollowWaits();
+// Whether "follow the backend" was ever stored, on or off: by the user, or by
+// the end of a first setup. A getter cannot tell that from the default.
+bool uiThemeFollowChosen();
+// Stores "follow the backend" alone, leaving accent, tone and strength as they
+// are. For the next boot, like every other choice here.
+bool uiThemeFollowStore(bool on);
 // Own colours set beyond the palette: an accent, a tone or a strength.
 bool uiThemeCustomIsSet(const UiThemeCustom& c);
 // Over the palette that was just applied. Nothing to do for a default.
@@ -145,17 +156,30 @@ UiThemeCustom uiThemeCustomActive();
 #define UI_FONT_TITLE          (&lv_font_montserrat_ext_18)
 #define UI_FONT_HEADLINE       (&lv_font_montserrat_ext_20)
 #define UI_FONT_ICON           (&lv_font_montserrat_ext_24)
+#define UI_FONT_BIG_NUMBER     (&lv_font_montserrat_ext_28)   // a number to copy down, digits only
 
 // ---- shapes --------------------------------------------------
 #define UI_RADIUS_BOX          12   // a popup's box, a settings tile
 #define UI_RADIUS_ROW          10   // a settings row
 #define UI_RADIUS_BTN          8
+#define UI_LEAVE_BORDER_W      1    // the fine edge of Cancel, Close and Back
+#define UI_ARCHIVE_BORDER_W    2    // the quiet Archive button in the weight popup
 #define UI_RADIUS_INPUT        6
 #define UI_RADIUS_OUTLINE      4    // a label outline drawn to scale
+#define UI_RADIUS_SWATCH       3    // the small colour square in a list row
+#define UI_RADIUS_GAUGE        3    // the battery outline in the header
+#define UI_RADIUS_GAUGE_INNER  1    // its fill and its pole
 #define UI_TOUCH_MIN           44   // the smallest thing a finger is asked to hit
+#define UI_CLOSE_X_INSET       4    // the close X from the right edge, and a popup's from the top
+#define UI_CLOSE_X_SCREEN_TOP  2    // a screen's close X from the top, in its header bar
 #define UI_POPUP_W             400  // a two button question
 #define UI_POPUP_BTN_W         170
 #define UI_POPUP_BTN_H         56
+// The largest popup that still reads as one: 8 px of screen left and right,
+// 10 above and below. Every step under a card's Options has this size, so
+// nothing jumps from one to the next (the AMS detail has it too).
+#define UI_POPUP_LARGE_W       464
+#define UI_POPUP_LARGE_H       300
 
 // ---- the card: question, waiting, result ---------------------
 // One footprint for the three stages of something the user set off: the
@@ -171,3 +195,12 @@ UiThemeCustom uiThemeCustomActive();
 #define UI_CARD_TEXT_PAD        40   // what the text stays clear of, left and right together
 #define UI_CARD_ROW_X           12   // the answer row's inset, left and right
 #define UI_CARD_ROW_Y          186   // its top, UI_POPUP_BTN_H high
+
+// ---- the first setup's frame ---------------------------------
+// Every setup step ends in the same bar, so the way on is always in the same
+// place: a quiet answer on the left, the main one filling the rest.
+#define UI_SETUP_BAR_X          12   // the bar's inset, left and right
+#define UI_SETUP_BAR_Y         260
+#define UI_SETUP_BAR_H          48
+#define UI_SETUP_BAR_GAP        12
+#define UI_SETUP_QUIET_W       150   // the quiet button on the left

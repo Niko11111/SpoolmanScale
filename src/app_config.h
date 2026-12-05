@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION  "v0.8.3"
+#define FW_VERSION "v0.9.0"
 #define DONATION_URL "ko-fi.com/formfollowsfunction"
 
 // Backlight PWM duty on GPIO45, 8 bit, straight through to LovyanGFX. Not a
@@ -48,7 +48,16 @@
 #define HDR_AMS_PAD_X        7
 #define HDR_AMS_TOUCH_PAD    8
 
-#define CAL_FACTOR_DEFAULT  1.0f
+// The factor of a scale nobody has calibrated, in counts per gram. A round
+// guess for the 2 kg cell most builds use (about 1075 by calculation): a 1 kg
+// reads roughly double, a 5 kg less than half, and even a 2 kg can be a quarter
+// off. Good enough for the thresholds in grams and to see the cell respond, and
+// never a measurement, which is why the banner says so until it is replaced.
+#define CAL_FACTOR_DEFAULT         1000.0f
+// The factory value of earlier firmware, still in the NVS of a reset device.
+#define CAL_FACTOR_LEGACY_DEFAULT  1.0f
+// How far a calibration that hits the factory value exactly is moved off it.
+#define CAL_FACTOR_MEASURED_STEP   0.01f
 #define SCALE_FILTER_SIZE   8
 
 // The app slot size of the partition table this firmware ships with. A device
@@ -65,11 +74,25 @@
 #define FLASHER_URL "https://niko11111.github.io/SpoolmanScale/"
 // The manual. A German page lives under de/, the English one at the root.
 #define DOCS_URL "https://niko11111.github.io/SpoolmanScale-Docs/"
+// The project's website. Its label printer wish list takes ?fw= with the
+// firmware version and keeps it with the wish.
+#define WEBSITE_URL "https://spoolmanscale.com/"
+#define WEBSITE_WISH_PATH_DE "de/etikettendrucker/"
+#define WEBSITE_WISH_PATH_EN "label-printer/"
 
-// The two chips on I2C_EXT. Named because a bare 0x2A stood in three files and
-// meant nothing to anyone reading a bus scan.
+// The chips on I2C_EXT. Named because a bare 0x2A stood in three files and
+// meant nothing to anyone reading a bus scan. The fuel gauge is optional:
+// a scale without one simply has no answer at 0x36.
 #define I2C_ADDR_PN532      0x24
 #define I2C_ADDR_NAU7802    0x2A
+// The PN7160's factory address. Its solder pads also offer 0x29-0x2B, and 0x2A
+// would collide with the NAU7802: never move it there.
+#define I2C_ADDR_PN7160     0x28
+#define I2C_ADDR_MAX17048   0x36
+// An SHT4x climate sensor. Sensirion ships the same chip at three addresses
+// (AD1B, BD1B, CD1B); Adafruit uses 0x44, other boards need not.
+#define I2C_ADDR_SHT4X_FIRST 0x44
+#define I2C_ADDR_SHT4X_LAST  0x46
 
 // What a calibration is allowed to produce. A failed I2C read comes back as
 // all ones through Adafruit_BusIO, so an absent ADC delivers a sample of -1
@@ -114,11 +137,14 @@
 // A spool shown by its typed id (app/id_spool.h). It counts as put on the pad
 // from this load, the threshold the location question uses for a real spool,
 // and is dropped again when nothing was put on within the idle time. Once
-// lifted it stays shown for the grace a lifted tag gets (NO_TAG_CLEAR_MS in
-// app_loop.cpp), so a location or weight it is carried away during finds it.
+// lifted it stays shown for a quarter of the minute a lifted tag gets
+// (NO_TAG_CLEAR_MS in app_loop.cpp): long enough to tap the location or AMS
+// button on the way, short enough that nobody has to reach for the x. Nothing
+// is asked on its own after a lift - the location, AMS and bay questions hang
+// off a tag leaving the reader - so no question loses its spool to the end.
 #define ID_SPOOL_LOAD_MIN_G     50.0f
 #define ID_SPOOL_IDLE_MS        120000UL
-#define ID_SPOOL_LIFTED_MS      60000UL
+#define ID_SPOOL_LIFTED_MS      15000UL
 
 // A spool that reads a few grams over its label weight is simply full, not
 // mislabelled. Only a real difference is worth interrupting the weighing for.
@@ -163,11 +189,14 @@
 // empty brand the server would turn into a filament with no vendor at all.
 #define BAMBU_VENDOR_NAME     "Bambu Lab"
 #define BAMBU_CORE_WEIGHT_G      250
-// The nominal filament weights Bambu sells, for a tag that names no net
-// weight of its own (Bambu tags carry theirs): the scale takes whichever is
-// closest to what it reads, which beats guessing 1000 g for a 250 g refill.
-#define NEWTAG_LABEL_COUNT         4
-#define NEWTAG_LABEL_CHOICES  { 250, 500, 750, 1000 }
+// The nominal filament weights spools are sold with, for a spool nothing
+// names a full weight for - no tag weight, no filament on file, no database
+// entry (spoolAssumedLabelG()). A reading within the full band of one size is
+// a full spool of it, so a 250 g refill stays one; anything else is a used
+// spool of NEWTAG_LABEL_ASSUMED_G, most are 1 kg (Nikolai, 26.11.2026).
+#define NEWTAG_LABEL_COUNT         6
+#define NEWTAG_LABEL_CHOICES  { 250, 500, 750, 1000, 2000, 3000 }
+#define NEWTAG_LABEL_ASSUMED_G  1000
 
 // The verbose heartbeat is checked every 5 s but only written when something
 // moved by at least this much, plus one line per keepalive interval so the

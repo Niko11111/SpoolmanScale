@@ -27,22 +27,156 @@ jobs:
           node-version: '22'
       - name: Run scripts/check.sh
         run: scripts/check.sh
+      - name: Test access stamp
+        run: python3 test/test_access_stamp.py
+      - name: Test native tag probe
+        run: python3 test/test_native_tag_probe.py
+      - name: Test tag format rules
+        run: python3 test/test_tag_format_rules.py
+      - name: Test second tag rules
+        run: python3 test/test_second_tag_rules.py
+      - name: Test recheck pace
+        run: python3 test/test_recheck_pace.py
+      - name: Test SHT4x rules
+        run: python3 test/test_sht4x_rules.py
+      - name: Test climate rules
+        run: python3 test/test_climate_rules.py
+      - name: Test climate day rules
+        run: python3 test/test_climate_day_rules.py
+      - name: Test climate day ring
+        run: python3 test/test_climate_ring.py
+      - name: Test climate day checkpoint
+        run: python3 test/test_climate_checkpoint.py
+      - name: Test drying climate rules
+        run: python3 test/test_drying_climate_rules.py
+      - name: Test host lookup rules
+        run: python3 test/test_host_lookup_rules.py
+      - name: Test wifi known rules
+        run: python3 test/test_wifi_known_rules.py
+      - name: Test server name
+        run: python3 test/test_server_name.py
+      - name: Test spool link
+        run: python3 test/test_spool_link.py
+      - name: Test link by number judges the article number
+        run: python3 test/test_link_number_article.py
+      - name: Test copy list keeps tagged spools
+        run: python3 test/test_copy_list_tagged.py
+      - name: Test user agent
+        run: python3 test/test_user_agent.py
+      - name: Test last dried
+        run: python3 test/test_last_dried.py
+      - name: Test location display
+        run: python3 test/test_location_display.py
+      - name: Test Spooly check rules
+        run: python3 test/test_spooly_check_rules.py
+      - name: Test spool temperature
+        run: python3 test/test_spool_temp.py
+      - name: Test server refusal
+        run: python3 test/test_server_refusal.py
+      - name: Test the unfinished tag write marker
+        run: python3 test/test_tag_pending.py
+      - name: Test the text found in a MIFARE card's data
+        run: python3 test/test_mifare_data.py
+      - name: Test the AMS presence check's pacing
+        run: python3 test/test_ams_presence_pace.py
+      - name: Test weight write rules
+        run: python3 test/test_weight_write_rules.py
+      - name: Test auto weighing on an empty pad
+        run: python3 test/test_auto_weight_pad.py
+      - name: Test zero point watch
+        run: python3 test/test_zero_check.py
+      - name: Test material and name joined once
+        run: python3 test/test_join_material_name.py
+      - name: Test Creality silk PLA
+        run: python3 test/test_creality_silk.py
+      - name: Test new spool from another maker's tag
+        run: python3 test/test_tag_create_record.py
+      - name: Test the TigerTag record and its tables
+        run: python3 test/test_tigertag.py
+      - name: Test a tag's colour against a maker's colour table
+        run: python3 test/test_tag_color_match.py
       - name: Test Bluetooth discovery
         run: python3 test/test_ble_discovery.py
       - name: Test FilaMan label orientation
         run: python3 test/test_label_fit.py
+      - name: Test AMS grid redraw
+        run: python3 test/test_ams_grid_redraw.py
       - name: Test label raster crop
         run: python3 test/test_label_raster_crop.py
+      - name: Test AMS weights after a quick printer switch
+        run: python3 test/test_ams_weights_owed.py
+      - name: Test NIIMBOT task selection
+        run: python3 test/test_niimbot_task.py
       - name: Test label empty fields
         run: python3 test/test_label_gaps.py
+      - name: Test label sizes checked and unchecked
+        run: python3 test/test_label_media.py
+      - name: Test label colour name against the title
+        run: python3 test/test_label_color_name.py
       - name: Test local date parser
         run: python3 test/test_local_date.py
+      - name: Test release asset digest
+        run: python3 test/test_asset_digest.py
       - name: Test accent fold
         run: python3 test/test_accent_fold.py
+      - name: Test label digits
+        run: python3 test/test_label_digits.py
+      - name: Test release notes cut
+        run: python3 test/test_notes_cut.py
       - name: Test card uids merge
         run: python3 test/test_card_uids_merge.py
+      - name: Test Spool by ID pad names a refusal
+        run: python3 test/test_id_pad_refusal.py
       - name: Test spool start rules
         run: python3 test/test_spool_start.py
+      - name: Test tare chain rules
+        run: python3 test/test_tare_chain.py
+      - name: Test empty spool choice rules
+        run: python3 test/test_spool_choice.py
+      - name: Test calibration factor rules
+        run: python3 test/test_cal_factor_rules.py
+      - name: Test tag colour name
+        run: python3 test/test_tag_color_name.py
+      - name: Test backend job rules
+        run: python3 test/test_backend_job_rules.py
+      - name: Test self-deleting tasks free what they declare
+        run: python3 test/test_task_self_delete.py
+      - name: Test density rules
+        run: python3 test/test_density_rules.py
+      - name: Test filament field rules
+        run: python3 test/test_filament_field_rules.py
+      - name: Test the FilaMan spool list filter
+        run: python3 test/test_filaman_list_filter.py
+      - name: Test the TSPL job for Phomemo shipping label printers
+        run: python3 test/test_tspl_job.py
+      - name: Test the printer names a picker shows
+        run: python3 test/test_printer_names.py
+      - name: Test the AMS bay numbers and the bays an assignment accepts
+        run: python3 test/test_ams_bay_numbers.py
+      - name: Test when the live weight goes to BamBuddy, also when a load only settles
+        run: python3 test/test_bb_weight_report.py
+      - name: Test which material row of the drying reminder a spool counts under
+        run: python3 test/test_drying_material.py
+      - name: Test which hotend of a dual-nozzle printer each AMS bay feeds
+        run: python3 test/test_ams_hotends.py
+      - name: Test that the external holder keeps its place when a printer has more AMS units than shown
+        run: python3 test/test_ams_unit_room.py
+      - name: Test that a 0 % the printer guesses for a spool without a chip reads as unknown
+        run: python3 test/test_ams_printer_remain.py
+      - name: Test NFC measure stats
+        run: python3 test/test_nfc_measure_stats.py
+      - name: Test NFC RF error counts
+        run: python3 test/test_nfc_rf_counts.py
+      - name: Test the Creality and Snapmaker tag modes
+        run: python3 test/test_tag_read_rules.py
+      - name: Test the Creality CFS offer rules
+        run: python3 test/test_cfs_offer.py
+      - name: Test OpenPrintTag decoding
+        run: python3 test/test_openprinttag.py
+      - name: Test OpenPrintTag read resume
+        run: python3 test/test_opt_resume.py
+      - name: Test backend marks
+        run: python3 test/test_backend_marks.py
 
   build:
     name: Build ${{ matrix.env }}
@@ -64,8 +198,19 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # Pinned like the platform and the libraries: 6.2.0.post1 reports itself
+      # as 6.2.0-post.1, which the pinned platform reads as older than the
+      # 6.2.0 it requires, and every build stopped there (27.10.2026).
       - name: Install PlatformIO
-        run: pip install --upgrade platformio
+        run: pip install platformio==6.2.0
+      # The platform builds part of the firmware in its own Python environment
+      # (~/.platformio/penv) and installs "pioarduino>=6.2.0" there, which
+      # now resolves to 6.2.0.post1 with the same version string problem.
+      # Created here with 6.2.0, the platform finds it satisfied and keeps it.
+      - name: Pin PlatformIO inside the platform's environment
+        run: |
+          python -m venv ~/.platformio/penv
+          ~/.platformio/penv/bin/pip install --quiet pioarduino==6.2.0
       - name: Build
         run: pio run -e ${{ matrix.env }}
       - name: Refuse a binary an installed device could not take

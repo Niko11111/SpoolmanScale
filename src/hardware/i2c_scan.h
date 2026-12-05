@@ -40,3 +40,20 @@ uint8_t i2cScanFormat(TwoWire &wire, char *out, size_t out_len);
 // reader and the ADC would have to wait for.
 void i2cScanRefresh(TwoWire &wire);
 const char *i2cScanLast();
+// Whether that address answered in the last i2cScanRefresh(). No bus traffic:
+// lets the reader choice at boot rest on the scan that already ran.
+bool i2cScanSaw(uint8_t addr);
+
+// Enough for "SDA high, SCL high".
+#define I2C_LINE_LEVELS_LEN  24
+
+// The level both lines sit at right now, as "SDA high, SCL low", for a log
+// line after a chip stopped answering: SDA held low with SCL free is a chip
+// stuck mid-byte, both high with no answer a chip that is mute or gone. Reads
+// the pads only, no bus traffic.
+void i2cLineLevels(int8_t sda_pin, int8_t scl_pin, char *out, size_t out_len);
+
+// Whether either line sits low right now. Between transfers both idle high,
+// so a low line outside a transfer is a bus some chip is holding. Always false
+// in the simulator, which has no pads.
+bool i2cLineHeldLow(int8_t sda_pin, int8_t scl_pin);

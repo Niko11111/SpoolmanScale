@@ -11,8 +11,12 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/backend.h"
+#include "services/accent_fold.h"
+#include "services/label_big_id.h"
+#include "services/label_capacity.h"
 #include "services/label_draw.h"
 #include "services/label_facts.h"
+#include "services/label_tape.h"
 #include "services/text_util.h"
 
 using namespace labeldraw;
@@ -90,6 +94,9 @@ struct LabelArea {
   bool columns;                  // the facts may stand in two columns
   // A name one line would cut goes on two in this font; null: it is cut.
   const lv_font_t* wrap_font;
+  // A name too long for two lines in the wrap font keeps two all the same,
+  // the second cut, rather than one line cut sooner.
+  bool wrap_cuts;
 };
 
 // One of two columns side by side.
@@ -99,10 +106,16 @@ static lv_coord_t columnWidth(const LabelArea& a) { return (a.w - dots(LR_COLUMN
 struct LabelBody { lv_coord_t qr; bool beside; const char* facts; };
 
 // The name as the area sets it on two lines: one line would cut it even in
-// the wrap font, and it breaks into two that fit. False: one line.
+// the wrap font, and it breaks into two that fit, or the area takes a cut
+// second line. False: one line.
 static bool nameOnTwoLines(const LabelArea& a, const char* name, char* first, char* second) {
-  return a.wrap_font && !fitsLine(name, a.wrap_font, a.w) &&
-         splitTwoLines(name, a.wrap_font, a.w, first, second);
+  if (!a.wrap_font || fitsLine(name, a.wrap_font, a.w)) return false;
+  if (splitTwoLines(name, a.wrap_font, a.w, first, second)) return true;
+  if (!a.wrap_cuts) return false;
+  const char* rest = takeLine(name, a.wrap_font, a.w, first);
+  if (!rest) return false;
+  snprintf(second, LABEL_NAME_BYTES, "%s", rest);
+  return true;
 }
 
 // The filament's name: one line in `f`, as large as it fit; where the area
@@ -112,7 +125,7 @@ static lv_coord_t drawName(lv_obj_t* canvas, const LabelArea& a, lv_coord_t y,
                            const lv_font_t* f, const char* name) {
   const lv_color_t black = lv_color_black();
   const lv_coord_t gap = dots(LR_GAP_PX);
-  char first[LABEL_LINE_LEN], second[LABEL_LINE_LEN];
+  char first[LABEL_NAME_BYTES], second[LABEL_NAME_BYTES];
   const lv_font_t* w = a.wrap_font;
   if (!fitsLine(name, f, a.w) && nameOnTwoLines(a, name, first, second)) {
     drawLine(canvas, a.x, y, a.w, w, black, LV_TEXT_ALIGN_CENTER, first);
@@ -137,7 +150,7 @@ static lv_coord_t drawHeader(lv_obj_t* canvas, const LabelArea& a, bool tall,
     static const lv_font_t* const base[] = { &lv_font_montserrat_ext_36, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_24 };
     // No 44 px on the larger sizes: that one line cost 85 KB of flash. A
     // name on two lines takes the room of the largest size.
-    char l1[LABEL_LINE_LEN], l2[LABEL_LINE_LEN];
+    char l1[LABEL_NAME_BYTES], l2[LABEL_NAME_BYTES];
     const lv_font_t* f = nameOnTwoLines(a, d.name, l1, l2) ? fitFont(d.vendor, a.w, base + 1, 2)
                                                            : fitFont(d.vendor, a.w, base, 3);
     drawLine(canvas, a.x, y, a.w, f, black, LV_TEXT_ALIGN_CENTER, d.vendor);
@@ -491,9 +504,10 @@ static lv_coord_t bodyCode(const LabelArea& a, bool tall, const LabelContent& c,
 
 // The font a name one line would cut is set in instead, on one line or two;
 // null to cut it as before. The largest of three that leaves every fact
-// whole and the code as large as the cut line did. Measured, nothing drawn.
+// whole and the code as large as the cut line did; with none, the smallest
+// with `cuts` set, if its two lines leave the same. Measured, nothing drawn.
 static const lv_font_t* nameWrapFont(const LabelArea& a, bool tall, const LabelContent& c,
-                                     const LabelLayout& layout) {
+                                     const LabelLayout& layout, bool* cuts) {
   const SpoolLabelData& d = *c.d;
   if (!d.name[0] || !labelLayoutHas(layout, LF_NAME)) return nullptr;
   // The smallest size the header sets the name in on one line.
@@ -505,36 +519,102 @@ static const lv_font_t* nameWrapFont(const LabelArea& a, bool tall, const LabelC
   plain.y = drawHead(nullptr, plain, tall, d, layout);
   bool fits = false;
   const lv_coord_t code = bodyCode(plain, tall, c, &fits);
+  auto holds = [&](const lv_font_t* f, bool cut) {
+    LabelArea trial = a;
+    trial.wrap_font = f;
+    trial.wrap_cuts = cut;
+    trial.y = drawHead(nullptr, trial, tall, d, layout);
+    if (trial.y == plain.y) return false;   // no break that fits two lines
+    const lv_coord_t trial_code = bodyCode(trial, tall, c, &fits);
+    return fits && trial_code >= code;
+  };
   static const lv_font_t* const WRAP_FONTS[] = {
     &lv_font_montserrat_ext_20, &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_14,
   };
-  for (const lv_font_t* f : WRAP_FONTS) {
-    LabelArea trial = a;
-    trial.wrap_font = f;
-    trial.y = drawHead(nullptr, trial, tall, d, layout);
-    if (trial.y == plain.y) continue;   // no break that fits two lines
-    const lv_coord_t trial_code = bodyCode(trial, tall, c, &fits);
-    if (fits && trial_code >= code) return f;
-  }
-  return nullptr;
+  for (const lv_font_t* f : WRAP_FONTS)
+    if (holds(f, false)) return f;
+  const lv_font_t* smallest_wrap = &lv_font_montserrat_ext_14;
+  *cuts = holds(smallest_wrap, true);
+  return *cuts ? smallest_wrap : nullptr;
 }
 
 // Every label the scale prints, laid out as `layout` says.
+// What the big number arrangements fill on a canvas of this size.
+static BigIdBox bigIdBox(lv_coord_t canvas_w, lv_coord_t canvas_h) {
+  const lv_coord_t M = dots(LR_MARGIN_PX);
+  return BigIdBox{ M, M, (lv_coord_t)(canvas_w - 2 * M), (lv_coord_t)(canvas_h - 2 * M) };
+}
+
+// The label's size in dots as the printer takes it: across the head, along
+// the feed, the print row. All 0 when the printer has no usable stock.
+struct LabelDots { uint16_t content_w, h, row_w; };
+
+static LabelDots labelDots(const LabelPrinterConfig& printer) {
+  const LabelDots d{ labelPrinterContentWidth(printer.model, printer.media_width_mm),
+                     labelPrinterDotsForMm(printer.model, printer.media_length_mm),
+                     labelPrinterRasterWidth(printer.model, printer.media_width_mm) };
+  if (!d.row_w || !d.h || d.content_w > d.row_w) return LabelDots{ 0, 0, 0 };
+  return d;
+}
+
+// Where the blocks went, and, measured only, whether the label holds what it
+// carries: every fact line whole (whole) and, where it should have one, its
+// code as well (fits).
+struct LabelPlaced { LabelBody body; lv_coord_t side_qr; bool whole; bool fits; };
+
+// Every label the scale prints, laid out as `layout` says on a canvas of
+// cw x ch dots: drawn onto `canvas`, or with none only measured.
+static LabelPlaced layoutLabel(lv_obj_t* canvas, const LabelPrinterConfig& printer,
+                               const LabelLayout& layout, const LabelContent& c,
+                               const lv_area_t& size) {
+  const lv_coord_t cw = lv_area_get_width(&size), ch = lv_area_get_height(&size);
+  const lv_coord_t M = dots(LR_MARGIN_PX);
+  const uint8_t preset = layout.preset;
+  const bool standard = preset == LABEL_PRESET_STANDARD;
+  const lv_coord_t qr_max = labelPrinterDotsForMm(printer.model,
+      preset == LABEL_PRESET_MATERIAL_BIG ? LR_QR_SMALL_MM : LR_QR_MAX_MM);
+  LabelArea area{ M, M, (lv_coord_t)(cw - 2 * M), (lv_coord_t)(ch - M), qr_max, !standard,
+                  nullptr, !c.qr || !c.qr[0], nullptr };
+  LabelContent body = c;
+  LabelPlaced p{ LabelBody{ 0, true, "lines under the number" }, 0, true, true };
+  if (labelPresetIsBigId(preset)) {
+    const BigIdContent big{ c.d, &layout, c.lines, c.facts, c.n };
+    labelDrawBigId(canvas, bigIdBox(cw, ch), big);
+    if (!canvas) p.whole = p.fits = labelBigIdFits(bigIdBox(cw, ch), big);
+    return p;
+  }
+  if (preset == LABEL_PRESET_BIG_QR) {
+    p.side_qr = labelLayoutOption(layout, LO_PORTRAIT) ? drawTopQr(canvas, &area, c)
+                                                      : drawSideQr(canvas, &area, c);
+    if (p.side_qr) body.qr = nullptr;
+  }
+  // The larger sizes need room both ways: a 30 x 40 is tall but narrow, and
+  // there the header blocks would eat what the code needs.
+  const bool tall = ch >= dots(LR_TALL_PX) && area.w + 2 * M >= dots(LR_TALL_PX);
+  area.wrap_font = nameWrapFont(area, tall, body, layout, &area.wrap_cuts);
+  area.y = drawHead(canvas, area, tall, *c.d, layout);
+  p.body = drawBody(canvas, area, tall, body);
+  // Only a measurement reads it, and it costs the code another encoding.
+  if (canvas) return p;
+  bodyCode(area, tall, body, &p.whole);
+  const bool coded = !c.qr || !c.qr[0] || p.side_qr || p.body.qr;
+  p.fits = p.whole && coded;
+  return p;
+}
+
 static bool renderLabel(const LabelPrinterConfig& printer, const LabelLayout& layout,
                         const LabelContent& c, LabelRaster* out) {
   if (!out || !c.d) return false;
   *out = LabelRaster{};
-  const uint16_t content_w = labelPrinterContentWidth(printer.model, printer.media_width_mm);
-  const uint16_t h = labelPrinterDotsForMm(printer.model, printer.media_length_mm);
-  const uint16_t row_w = labelPrinterRasterWidth(printer.model, printer.media_width_mm);
-  if (!row_w || !h || content_w > row_w) return false;
+  const LabelDots d = labelDots(printer);
+  if (!d.row_w) return false;
   setDpi(labelPrinterProfile(printer.model).dpi);
 
   const bool turned = labelLayoutOption(layout, LO_PORTRAIT);
   setTurned(turned);
   // The canvas is the label as it reads: upright, the roll's length across.
-  const uint16_t cw = turned ? h : content_w;
-  const uint16_t ch = turned ? content_w : h;
+  const uint16_t cw = turned ? d.h : d.content_w;
+  const uint16_t ch = turned ? d.content_w : d.h;
   const size_t buf_bytes = LV_CANVAS_BUF_SIZE_TRUE_COLOR(cw, ch);
   void* buf = heap_caps_malloc(buf_bytes, MALLOC_CAP_SPIRAM);
   if (!buf) { logSD("Label: no PSRAM for the canvas"); return false; }
@@ -546,36 +626,24 @@ static bool renderLabel(const LabelPrinterConfig& printer, const LabelLayout& la
   lv_obj_t* canvas = lv_canvas_create(parent);
   lv_canvas_set_buffer(canvas, buf, cw, ch, LV_IMG_CF_TRUE_COLOR);
   lv_canvas_fill_bg(canvas, lv_color_white(), LV_OPA_COVER);
-
-  const lv_coord_t M = dots(LR_MARGIN_PX);
-  const uint8_t preset = layout.preset;
-  const bool standard = preset == LABEL_PRESET_STANDARD;
-  const lv_coord_t qr_max = labelPrinterDotsForMm(printer.model,
-      preset == LABEL_PRESET_MATERIAL_BIG ? LR_QR_SMALL_MM : LR_QR_MAX_MM);
-  LabelArea area{ M, M, (lv_coord_t)(cw - 2 * M), (lv_coord_t)(ch - M), qr_max, !standard,
-                  nullptr, !c.qr || !c.qr[0], nullptr };
-  LabelContent body = c;
-  lv_coord_t side_qr = 0;
-  if (preset == LABEL_PRESET_BIG_QR) {
-    side_qr = turned ? drawTopQr(canvas, &area, c) : drawSideQr(canvas, &area, c);
-    if (side_qr) body.qr = nullptr;
-  }
-  // The larger sizes need room both ways: a 30 x 40 is tall but narrow, and
-  // there the header blocks would eat what the code needs.
-  const bool tall = ch >= dots(LR_TALL_PX) && area.w + 2 * M >= dots(LR_TALL_PX);
-  area.wrap_font = nameWrapFont(area, tall, body, layout);
-  area.y = drawHead(canvas, area, tall, *c.d, layout);
-  const LabelBody placed = drawBody(canvas, area, tall, body);
+  const lv_area_t size{ 0, 0, (lv_coord_t)(cw - 1), (lv_coord_t)(ch - 1) };
+  const LabelPlaced placed = layoutLabel(canvas, printer, layout, c, size);
 
   const uint16_t x0 = labelPrinterContentX(printer);
-  const bool ok = packCanvas(canvas, content_w, h, row_w, x0, out);
+  const bool ok = packCanvas(canvas, d.content_w, d.h, d.row_w, x0, out);
   lv_obj_del(parent);
   heap_caps_free(buf);
+  const lv_coord_t side_qr = placed.side_qr;
   logSDf("Label: %s %ux%u at dot %u of a %u dot row, qr=%d %s, facts in %s, %s", c.what,
-         (unsigned)content_w, (unsigned)h, (unsigned)x0, (unsigned)row_w,
-         side_qr ? (int)side_qr : (int)placed.qr,
-         side_qr ? (turned ? "top" : "side") : placed.beside ? "beside" : "below",
-         placed.facts, ok ? "ok" : "failed");
+         (unsigned)d.content_w, (unsigned)d.h, (unsigned)x0, (unsigned)d.row_w,
+         side_qr ? (int)side_qr : (int)placed.body.qr,
+         side_qr ? (turned ? "top" : "side") : placed.body.beside ? "beside" : "below",
+         placed.body.facts, ok ? "ok" : "failed");
+  // The measuring calls are silent, so a code that fits nowhere on the label
+  // would otherwise leave only the qr=0 above (11.11.2026).
+  if (c.qr && c.qr[0] && !labelPresetIsBigId(layout.preset) && !side_qr && !placed.body.qr)
+    logSDf("Label: QR code left off, %u characters do not fit the room beside the text",
+           (unsigned)strlen(c.qr));
   return ok;
 }
 
@@ -592,6 +660,13 @@ bool labelRenderTest(const LabelPrinterConfig& printer, LabelRaster* out) {
   snprintf(d.name, sizeof(d.name), "%s  %ux%u  %s", labelPrinterProfile(printer.model).name,
            (unsigned)printer.media_width_mm, (unsigned)printer.media_length_mm,
            dash ? dash + 1 : FW_VERSION);
+  // The tape has no room for the sentence and the code: the three lines say
+  // what it is, the size and the build in the name, the printer left out.
+  if (labelPrinterIsTape(printer.model)) {
+    snprintf(d.name, sizeof(d.name), "%ux%u  %s", (unsigned)printer.media_width_mm,
+             (unsigned)printer.media_length_mm, dash ? dash + 1 : FW_VERSION);
+    return labelRenderTape(printer, d, false, "test", out);
+  }
   const char* lines[] = { T(STR_LBL_TEST_DONATE) };
   // Always the standard arrangement: the test print checks the printer, not
   // the template.
@@ -608,6 +683,9 @@ static lv_coord_t rulerDot(LabelPrinterModel model, lv_coord_t centre, int v) {
 
 bool labelRenderCalibration(const LabelPrinterConfig& printer, LabelRaster* out) {
   if (!out) return false;
+  // A tape printer's head is as wide as the tape: there is no offset to
+  // read off, and the test label shows where the print sits.
+  if (labelPrinterIsTape(printer.model)) return labelRenderTest(printer, out);
   *out = LabelRaster{};
   const uint16_t content_w = labelPrinterContentWidth(printer.model, printer.media_width_mm);
   const uint16_t h = labelPrinterDotsForMm(printer.model, printer.media_length_mm);
@@ -740,9 +818,13 @@ void labelQrForSpool(int spool_id, char* out, size_t n) {
   else                          snprintf(out, n, "WEB+SPOOLMAN:S-%d", spool_id);
 }
 
-void labelQrForFilament(int filament_id, char* out, size_t n) {
+void labelQrForFilament(const SpoolLabelData& spool, char* out, size_t n) {
   if (!out || !n) return;
   out[0] = '\0';
+  // A server that names its spools' pages itself may have no filament page at
+  // all: Spooly has none, and a code that opens nothing is worse than no code.
+  if (spool.page_url[0]) return;
+  const int filament_id = spool.filament_id;
   const char* base = labelLinkBase();
   // BamBuddy keeps no filament, and a Spoolman with no address has no page.
   if (filament_id <= 0 || backendIsBamBuddy() || !base[0] || strcmp(base, "http://") == 0) return;
@@ -750,29 +832,100 @@ void labelQrForFilament(int filament_id, char* out, size_t n) {
   else                    snprintf(out, n, "%s/filament/show/%d", base, filament_id);
 }
 
+// The spool's texts as a label prints them: see labelDropMarks().
+static SpoolLabelData withoutMarks(const SpoolLabelData& in) {
+  SpoolLabelData d = in;
+  labelDropMarks(d.vendor);
+  labelDropMarks(d.material);
+  labelDropMarks(d.name);
+  labelDropMarks(d.location);
+  return d;
+}
+
+// Where the colour line prints the colour's name, the title loses it off its
+// end, so "PLA Basic Jade White" reads "PLA Basic" over "Colour: Jade White"
+// (issue #94). Only once the line is on the label: a budget too small for it
+// keeps the title whole. A title that does not end with the name keeps it
+// too: twice, never lost. The tape has no colour line and never gets here.
+static void colorNameOffTitle(SpoolLabelData* d, const LabelLayout& layout, const LabelFactList& facts) {
+  if (!labelLayoutOption(layout, LO_COLOR_NAME) || !d->color_name[0] || !labelFactsHaveColor(facts)) return;
+  d->name[nameColorNameCut(d->name, d->color_name)] = '\0';
+}
+
 bool labelRenderFilament(const LabelPrinterConfig& printer, const LabelLayout& layout,
-                         const SpoolLabelData& spool, LabelRaster* out) {
+                         const SpoolLabelData& in, LabelRaster* out) {
+  SpoolLabelData spool = withoutMarks(in);
+  // The tape's own arrangement, without the spool's number: see label_tape.h.
+  if (labelPrinterIsTape(printer.model)) return labelRenderTape(printer, spool, false, "filament", out);
   char qr[LABEL_QR_LEN];
-  labelQrForFilament(spool.filament_id, qr, sizeof(qr));
+  labelQrForFilament(spool, qr, sizeof(qr));
   // No page to open: the label is laid out as one without a code.
   LabelLayout l = layout;
   if (!qr[0]) l.fields &= ~(1u << LF_QR);
-  const int capacity = labelFactCapacity(l, printer.media_width_mm, printer.media_length_mm);
+  const int capacity = labelFactCapacityFor(printer, l);
   LabelFactList f;
   labelFilamentFacts(l, spool, capacity, &f);
+  colorNameOffTitle(&spool, l, f);
   const LabelContent c{ &spool, f.line_ptrs, f.n, false,
                         labelLayoutHasCode(l) ? qr : nullptr, "filament", f.facts };
   return renderLabel(printer, l, c, out);
 }
 
-bool labelRenderSpool(const LabelPrinterConfig& printer, const LabelLayout& layout,
-                      const SpoolLabelData& spool, LabelRaster* out) {
-  char qr[LABEL_QR_LEN];
-  labelQrForSpool(spool.id, qr, sizeof(qr));
-  const int capacity = labelFactCapacity(layout, printer.media_width_mm, printer.media_length_mm);
+int labelIdShareLimit(const LabelPrinterConfig& printer, const LabelLayout& layout,
+                      const SpoolLabelData& in) {
+  if (!labelPresetIsBigId(layout.preset) || labelPrinterIsTape(printer.model)) return 0;
+  const uint16_t content_w = labelPrinterContentWidth(printer.model, printer.media_width_mm);
+  const uint16_t h = labelPrinterDotsForMm(printer.model, printer.media_length_mm);
+  setDpi(labelPrinterProfile(printer.model).dpi);
+  const bool turned = labelLayoutOption(layout, LO_PORTRAIT);
+  setTurned(turned);
+  SpoolLabelData spool = withoutMarks(in);
+  const int capacity = labelFactCapacityFor(printer, layout);
   LabelFactList l;
   labelSpoolFacts(layout, spool, capacity, &l);
+  colorNameOffTitle(&spool, layout, l);
+  return labelBigIdShareLimit(bigIdBox(turned ? h : content_w, turned ? content_w : h),
+                              BigIdContent{ &spool, &layout, l.line_ptrs, l.facts, l.n });
+}
+
+bool labelRenderSpool(const LabelPrinterConfig& printer, const LabelLayout& layout,
+                      const SpoolLabelData& in, LabelRaster* out) {
+  SpoolLabelData spool = withoutMarks(in);
+  // The tape's own arrangement: maker, material, name and the number.
+  if (labelPrinterIsTape(printer.model)) return labelRenderTape(printer, spool, true, "spool", out);
+  char qr[LABEL_QR_LEN];
+  if (spool.page_url[0]) {
+    logSDf("Label: spool #%d carries its own link, the QR code uses it", spool.id);
+    snprintf(qr, sizeof(qr), "%s", spool.page_url);
+  }
+  else labelQrForSpool(spool.id, qr, sizeof(qr));
+  const int capacity = labelFactCapacityFor(printer, layout);
+  LabelFactList l;
+  labelSpoolFacts(layout, spool, capacity, &l);
+  colorNameOffTitle(&spool, layout, l);
   const LabelContent c{ &spool, l.line_ptrs, l.n, false,
                         labelLayoutHasCode(layout) ? qr : nullptr, "spool", l.facts };
   return renderLabel(printer, layout, c, out);
+}
+
+int labelSpoolFitsLines(const LabelPrinterConfig& printer, const LabelLayout& layout,
+                        const SpoolLabelData& in, int lines, bool code_needed) {
+  const LabelDots d = labelDots(printer);
+  if (!d.row_w || labelPrinterIsTape(printer.model)) return -1;
+  SpoolLabelData spool = withoutMarks(in);
+  char qr[LABEL_QR_LEN];
+  if (spool.page_url[0]) snprintf(qr, sizeof(qr), "%s", spool.page_url);
+  else labelQrForSpool(spool.id, qr, sizeof(qr));
+  LabelFactList l;
+  labelSpoolFacts(layout, spool, lines, &l);
+  colorNameOffTitle(&spool, layout, l);
+  setDpi(labelPrinterProfile(printer.model).dpi);
+  const bool turned = labelLayoutOption(layout, LO_PORTRAIT);
+  setTurned(turned);
+  const lv_coord_t cw = turned ? d.h : d.content_w, ch = turned ? d.content_w : d.h;
+  const lv_area_t size{ 0, 0, (lv_coord_t)(cw - 1), (lv_coord_t)(ch - 1) };
+  const LabelContent c{ &spool, l.line_ptrs, l.n, false,
+                        labelLayoutHasCode(layout) ? qr : nullptr, "measure", l.facts };
+  const LabelPlaced p = layoutLabel(nullptr, printer, layout, c, size);
+  return (code_needed ? p.fits : p.whole) ? l.n : -1;
 }

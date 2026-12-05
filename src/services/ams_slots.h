@@ -29,20 +29,22 @@
 //  AMS HT with a single bay is attached.
 // ============================================================
 
-// Bambu allows four AMS units per printer. The reading endpoints of both
-// backends would permit more, so going higher is a matter of raising this
-// and paying the RAM, not of changing code.
-#define AMS_MAX_UNITS        4
+// AMS and AMS HT units a printer may carry, external holder not counted.
+// Bambu's largest set is on the H2D, H2S and H2C: four AMS 2 Pro and eight
+// AMS HT, twelve units and 24 bays. The P2S takes four and four, the X1 and
+// P1 four in all. The view shares the places between AMS and AMS HT, so
+// twelve covers every set Bambu sells.
+#define AMS_MAX_UNITS        12
 
-// An AMS HT holds one bay, a regular AMS four. Never assume four, always
-// read tray_count.
-#define AMS_MAX_TRAYS        4
+// An AMS HT holds one bay, a regular AMS four, the H3C's AMS 3H nine. Never
+// assume four, always read tray_count.
+#define AMS_MAX_TRAYS        9
 
 // Bays in the external holder: one on most printers, two on a dual nozzle
 // H2D (Ext-L and Ext-R). They are bays of a single unit, not units of their
 // own - FilaMan reports them exactly that way, as one entry of kind
-// "external" carrying slots 254 and 255.
-#define AMS_MAX_EXT          2
+// "external" carrying slots 254 and 255. An H3C has one per hotend, nine.
+#define AMS_MAX_EXT          9
 
 // The external holder is that one extra unit.
 #define AMS_UNITS_TOTAL      (AMS_MAX_UNITS + 1)
@@ -95,6 +97,17 @@ enum AmsModel : uint8_t {
   AMS_MODEL_AMS_2_PRO,     // "n3f" / "ams_2_pro", four bays and a heater
   AMS_MODEL_AMS_HT,        // "n3s" / "ams_ht", one bay and a heater
   AMS_MODEL_AMS_LITE,      // "ams_lite", the A1's four open bays
+  AMS_MODEL_AMS_3H,        // "n10a", the H3C's unit 32 with nine bays
+};
+
+// Which hotend a bay is loaded in, on a dual-nozzle printer (H2D, H2C).
+// Zero is "none" so a bay that was cleared with {} is right without a word;
+// single-nozzle printers and the H3C, whose every bay is a hotend of its own,
+// never set anything else.
+enum AmsHotend : uint8_t {
+  AMS_HOTEND_NONE = 0,
+  AMS_HOTEND_RIGHT,        // Bambu's extruder 0, the main one
+  AMS_HOTEND_LEFT,         // Bambu's extruder 1
 };
 
 // A single bay.
@@ -131,6 +144,9 @@ struct AmsSlotTray {
   // one thing on the screen that says "this is what is printing right now",
   // and both backends report it.
   bool     active;
+  // On a printer with two hotends, the one this bay is loaded in. Sits in
+  // the padding after the bools, so the bay does not grow.
+  AmsHotend hotend;
 };
 
 // One AMS unit, or one external holder with a single bay.
@@ -160,6 +176,11 @@ struct AmsSlotUnit {
   bool        humidity_is_level;
   // Stored in the padding the bools above leave, so the unit does not grow.
   AmsModel    model;
+  // The heated chamber of an AMS 3H: which bays sit in it (bit per tray id,
+  // 0 when the unit has none) and its own readings, apart from the unit's.
+  uint16_t    dryer_mask;
+  int16_t     dryer_temp_c10;       // AMS_TEMP_NA when unknown
+  int8_t      dryer_humidity;       // AMS_HUMIDITY_NA when unknown
 };
 
 // The model, from either spelling: Bambu's module name as BamBuddy passes it
@@ -173,7 +194,61 @@ static inline AmsModel amsModelFromModuleType(const char* s) {
   if (strcmp(s, "n3s") == 0 ||
       strcmp(s, "ams_ht") == 0)     return AMS_MODEL_AMS_HT;
   if (strcmp(s, "ams_lite") == 0)   return AMS_MODEL_AMS_LITE;
+  if (strcmp(s, "n10a") == 0)       return AMS_MODEL_AMS_3H;
   return AMS_MODEL_UNKNOWN;
+}
+
+// The H3C's AMS 3H. BamBuddy reports it as unit 32 and names it in
+// module_type; ams_type 6 (Bambu's ZMULTI_A) or the unit id alone is what
+// BamBuddy itself falls back on when the name is missing (utils/tray_ids.py).
+#define AMS_3H_UNIT_ID        32
+#define AMS_TYPE_ZMULTI_A     6
+#define AMS_3H_BAYS           9
+#define AMS_REGULAR_BAYS      4
+// Bambu Studio's global bay numbers, the ones tray_now reports: a regular
+// AMS counts ams_id * 4 + bay, an AMS 3H 28 + bay, an AMS HT its unit id.
+#define AMS_3H_GLOBAL_BASE    28
+
+static inline AmsModel amsModelFromBambu(const char* module_type, int ams_type,
+                                         int ams_id) {
+  const AmsModel m = amsModelFromModuleType(module_type);
+  if (m != AMS_MODEL_UNKNOWN) return m;
+  if (ams_type == AMS_TYPE_ZMULTI_A || ams_id == AMS_3H_UNIT_ID) return AMS_MODEL_AMS_3H;
+  return AMS_MODEL_UNKNOWN;
+}
+
+static inline int amsGlobalTrayId(const AmsSlotUnit& u, int tray_id) {
+  if (u.is_ht) return u.ams_id;
+  if (u.model == AMS_MODEL_AMS_3H) return AMS_3H_GLOBAL_BASE + tray_id;
+  return u.ams_id * AMS_REGULAR_BAYS + tray_id;
+}
+
+// Whether BamBuddy accepts a bay in an assignment: four bays a unit, nine on
+// the AMS 3H and on the external inputs, which an H3C has one per hotend
+// (schemas/spoolman.py).
+static inline bool amsBayAssignable(int ams_id, int tray_id) {
+  if (ams_id < 0 || ams_id > AMS_EXT_AMS_ID || tray_id < 0) return false;
+  const bool nine = (ams_id == AMS_3H_UNIT_ID || ams_id == AMS_EXT_AMS_ID);
+  return tray_id < (nine ? AMS_3H_BAYS : AMS_REGULAR_BAYS);
+}
+
+// A fill level the printer reports, as the bay shows it. Bambu measures only
+// a spool with an RFID chip; for one entered by hand in Bambu Studio it sends
+// 0 on the external holder and -1 in an AMS, and both mean "unknown", not
+// "empty". So 0 counts only when a chip stands behind it. A chip id of zeros
+// is no chip: that is what Bambu sends for a spool without one.
+static inline bool amsChipIdReal(const char* id) {
+  if (!id || !id[0]) return false;
+  for (const char* c = id; *c; c++) {
+    if (*c != '0') return true;
+  }
+  return false;
+}
+
+static inline int8_t amsPrinterRemain(int remain, bool has_chip) {
+  if (remain < 0 || remain > 100) return AMS_REMAIN_NA;
+  if (remain == 0 && !has_chip) return AMS_REMAIN_NA;
+  return (int8_t)remain;
 }
 
 // Whether a bay's card may offer to record a drying for the whole unit. Only
@@ -215,16 +290,32 @@ struct AmsSlotState {
   bool        ams_exists;           // the printer reports an AMS at all
 };
 
-// Kept in BSS, never on the stack: the loop task has 16 kB and already warns
-// about its high water mark. The bound is asserted rather than commented so
-// it cannot drift unnoticed when a field is added.
-// The bound is asserted rather than commented so it cannot drift unnoticed
-// when a field is added. Raised from 1200 when the colour name, the drying
-// figures and the printer state came in: the struct lives in BSS, not on the
-// loop task's 16 kB stack, and the device has well over 100 kB of internal
-// RAM free - so this is a tripwire against sprawl, not a hardware limit.
-static_assert(sizeof(AmsSlotState) <= 1800,
+// 9.5 kB with twelve units, measured; the budget leaves a little room.
+#define AMS_SLOT_STATE_BUDGET_BYTES 10000
+
+// Never on the stack: the loop task has 16 kB. The view and the presence
+// check each keep one in PSRAM (psramNew), so the bound is a tripwire against
+// sprawl, not a hardware limit. Asserted rather than commented so it cannot
+// drift unnoticed when a field is added. Raised from 4200 when the view went
+// from four units to twelve.
+static_assert(sizeof(AmsSlotState) <= AMS_SLOT_STATE_BUDGET_BYTES,
               "AmsSlotState outgrew its budget, check where it is stored");
+
+// Whether a unit a backend reports still gets a place. AMS and AMS HT units
+// share the AMS_MAX_UNITS places; the external holder has the one place after
+// them to itself. An H2D takes four AMS and up to eight AMS HT, so a printer
+// can report more units than the screen keeps, and the external holder must
+// never be the one that falls off: FilaMan sends it last.
+inline bool amsUnitHasRoom(const AmsSlotState& s, bool is_ext) {
+  if (s.unit_count >= AMS_UNITS_TOTAL) return false;
+  uint8_t ams_units = 0;
+  bool    ext_taken = false;
+  for (int u = 0; u < s.unit_count; u++) {
+    if (s.unit[u].is_ext) ext_taken = true;
+    else                  ams_units++;
+  }
+  return is_ext ? !ext_taken : ams_units < AMS_MAX_UNITS;
+}
 
 struct AmsPrinter {
   int  id;

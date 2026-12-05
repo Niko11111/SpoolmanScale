@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "app/app_state.h"
+#include "hardware/psram_new.h"
 #include "hardware/sd_logger.h"
 #include "services/ams_slots.h"
 #include "services/backend_api.h"
@@ -17,11 +18,15 @@ bool          s_known      = false;
 bool          s_has_ams    = false;
 int           s_printer_id = 0;
 unsigned long s_last_ms    = 0;
+// Passes in a row an AMS source beside Spoolman did not answer; see
+// amsPresenceWaitMs().
+uint8_t       s_misses     = 0;
 
-// In BSS, not on the loop task's stack: together they are close to two
-// kilobytes, and ams_slots.h asks for exactly this.
+// Not on the loop task's stack, as ams_slots.h asks. The printer list stays
+// in BSS; the AMS state, 3.7 kB since an AMS 3H brought nine bays, is taken
+// in PSRAM on the first check and kept (psram_new.h).
 AmsPrinterList s_printers;
-AmsSlotState   s_state;
+AmsSlotState*  s_state = nullptr;
 
 }  // namespace
 
@@ -33,6 +38,16 @@ void amsPresenceForget() {
   s_has_ams    = false;
   s_printer_id = 0;
   s_last_ms    = 0;
+  s_misses     = 0;
+}
+
+// A request that got no answer at all, from an AMS source beside Spoolman:
+// the next pass waits longer. The backend's own AMS keeps its five minutes.
+static void noteMiss(int code) {
+  if (code >= 0 || !backendAmsIsSeparateServer()) return;
+  if (s_misses < UINT8_MAX) s_misses++;
+  logSDf("AMS: source did not answer (HTTP %d), next check in %lu min", code,
+         (unsigned long)(amsPresenceWaitMs(s_misses) / 60000UL));
 }
 
 void amsPresenceTick() {
@@ -53,30 +68,39 @@ void amsPresenceTick() {
     s_last_ms = now - (AMS_PRESENCE_INTERVAL_MS - AMS_PRESENCE_FIRST_MS);
     return;
   }
-  if (now - s_last_ms < AMS_PRESENCE_INTERVAL_MS) return;
+  if (now - s_last_ms < amsPresenceWaitMs(s_misses)) return;
   s_last_ms = now;
 
   // The printer id survives between passes: it changes when somebody adds or
   // removes a printer, not on a timer, and looking it up again every time
   // would double the cost of this check.
+  // Before the printer list, so a scale without the memory asks nothing.
+  if (!s_state) s_state = psramNew<AmsSlotState>();
+  if (!s_state) {
+    logSD("AMS: no memory for the presence check");
+    return;
+  }
   if (s_printer_id <= 0) {
     const int code = backendListPrinters(s_printers, 5000);
     if (code != 200 || s_printers.count == 0) {
+      noteMiss(code);
       logSDf("[verbose] AMS: no printer to ask about (HTTP %d)", code);
       return;
     }
     s_printer_id = s_printers.p[0].id;
   }
 
-  AmsSlotState& st = s_state;
+  AmsSlotState& st = *s_state;
   const int code = backendGetAmsState(s_printer_id, st, 5000);
   if (code != 200) {
+    noteMiss(code);
     logSDf("[verbose] AMS: presence check failed, HTTP %d", code);
     // A printer that has gone means the id is stale, so the next pass looks
     // it up again rather than asking about something that is not there.
     if (code == 404) s_printer_id = 0;
     return;
   }
+  s_misses = 0;
 
   // The external spool holder is not an AMS. A printer that has only that
   // one would otherwise get a chip leading to a page with a single bay on it.

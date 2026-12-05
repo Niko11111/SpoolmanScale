@@ -92,11 +92,23 @@ struct AmsSpoolDetail {
   // still shows the spool the database names - that is what the backend
   // believes and what a write would go to - and says that the two disagree.
   bool     type_conflict;
+  // The bay itself, as the backend numbers it, so a write from the card can
+  // address it - the bay name above is display text. Last, beside the other
+  // single bytes, where it fills padding instead of growing the struct.
+  uint8_t  ams_id;
+  uint8_t  tray_id;
+  // The printer feeds from this bay, or on a dual-nozzle printer has it
+  // loaded in one of its hotends. printing tells "printing now" from
+  // "loaded": Bambu names the loaded bay while idle too.
+  AmsHotend hotend;
+  bool     feeding;
+  bool     printing;
 };
 
 // Kept in BSS by its one holder, never on the stack: the loop task has 16 kB
-// and already warns about its high water mark.
-static_assert(sizeof(AmsSpoolDetail) <= 260,
+// and already warns about its high water mark. 260 had no padding left; the
+// three in-printer bytes cost one more word.
+static_assert(sizeof(AmsSpoolDetail) <= 264,
               "AmsSpoolDetail outgrew its budget, check where it is stored");
 
 // ------------------------------------------------------------
@@ -178,5 +190,5 @@ struct AmsUnitSpools {
   uint8_t count;                    // 0 = nothing to offer
 };
 
-static_assert(sizeof(AmsUnitSpools) <= 64,
+static_assert(sizeof(AmsUnitSpools) <= 80,
               "AmsUnitSpools outgrew its budget, check where it is stored");

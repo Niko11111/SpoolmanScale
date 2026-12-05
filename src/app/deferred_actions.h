@@ -4,7 +4,14 @@
 
 extern bool skip_setup_pending;
 extern bool finish_setup_pending;
+// The setup's scale step: the calibration, led through.
 extern bool cal_reminder_pending;
+// The setup's closing screen, once the calibration is done or put off.
+extern bool setup_done_pending;
+// Back from the calibration's first step in the setup: the calibration is
+// freed first, then the step before it opens. From the loop, because the
+// back button sits on the screen that goes.
+extern bool cal_setup_back_pending;
 extern bool show_bag_pending;
 extern bool show_factor_pending;
 // The calibration reset was confirmed. Deferred like every other write reached
@@ -14,14 +21,34 @@ extern bool cal_reset_pending;
 // Deferred rather than rebuilt on the spot: the rebuild deletes the screen the
 // button that set it sits on, which the house rules rule out.
 extern bool scale_sub_rebuild_pending;
+// The browser changed a setting a screen of the scale shows. Only the one
+// open right now is rebuilt, in place (ui/settings_refresh.h); a closed one
+// is built fresh when it opens. Not scale_sub_rebuild_pending, which shows the
+// scale menu whether or not it was open.
+extern bool web_settings_refresh_pending;
 // A setting changed that is only read while the interface is built, so it
 // takes a restart to show. Its own flag rather than a call from the callback:
 // the same tap also schedules a screen rebuild, and that one runs
 // hideAllOverlays() - a popup opened first would be taken down by it. Drained
 // after the rebuild, so the order is fixed rather than hoped for.
 extern bool show_reboot_pending;
+// The bag weight crossed 0 g: the main screen's weight zone swaps between
+// its layout with and without the bag lines.
+extern bool live_zone_rebuild_pending;
+// A setting from the browser changed what the header shows (the battery's
+// percent). Redrawn from the loop, not from inside the web handler.
+extern bool header_redraw_pending;
+// A switch of the weighing changed, on the scale or in the browser
+// (settings_registry.cpp): the weight button goes back to idle, the tare mark
+// follows auto-tare. Both are screen objects, so the loop does it.
+extern bool auto_weight_switched_pending;
+extern bool tare_mark_sync_pending;
+// The last used mode changed in the browser: the main screen's caption
+// ("Last used" or "Last weighed") follows from the loop.
+extern bool lu_caption_pending;
 extern bool show_lastused_pending;
 extern bool show_backend_pending;
+extern bool show_online_pending;
 
 // Set by the web route, consumed in appLoop(). Not applied in the handler
 // itself: that runs in the loop task, already deep in the WebServer stack, and
@@ -29,6 +56,17 @@ extern bool show_backend_pending;
 // task has 16 kB, and that nesting is what overflowed it before.
 extern bool backend_mode_change_pending;
 extern uint8_t pending_backend_mode;
+// Which online service was asked for (services/backend_profiles.h). From the
+// web only the switch; from the device's page the browser follows in one pass.
+extern bool backend_profile_change_pending;
+extern bool online_pick_pending;
+extern uint8_t pending_backend_profile;
+// The same for exchanging the active server set for the parked one
+// (backendApplySetSwap()), from the web page and later from the device.
+extern bool server_set_swap_pending;
+// The same for new access to the same address (backendApplyAuth()): a screen
+// to clear, and caches that belong to the account left behind.
+extern bool server_access_change_pending;
 extern bool show_filaman_options_pending;
 extern bool show_ams_assign_pending;
 // The AMS view. A flag rather than a direct call because building it ends in
@@ -55,6 +93,9 @@ extern bool show_tag_comp_pending;
 // The tag write screen: opened from the scale menu, and re-rendered by its own
 // rows after a pick - same shape as show_bambuddy_dried_pending above.
 extern bool show_tagwrite_pending;
+extern bool show_tagread_pending;
+// Which picker of the tag screens to open (ui/tag_settings_screen.h), 0 none.
+extern uint8_t show_tagpick_pending;
 extern bool show_timezone_pending;
 extern bool show_language_pending;
 
@@ -80,6 +121,16 @@ extern bool show_system_pending;
 extern bool show_ota_pending;
 extern bool show_info_pending;
 extern bool show_drying_reminder_pending;
+// The climate screen: where it is opened from (ClimateScreenFrom, 0 none),
+// and Back on it. The loop replaces the drying reminder in the same pass.
+extern uint8_t show_climate_pending;
+extern bool climate_back_pending;
+// The numpads of the drying thresholds and of the AMS window. Opened from the
+// loop, which deletes the screen they replace in the same pass: built in the
+// row's callback, a pad stood in the pool next to its screen and pushed LVGL
+// into PSRAM (27.10.2026: 61 KB internal plus 11 KB PSRAM).
+extern int8_t dry_pad_pending;          // -1 none, 0 yellow, 1 red
+extern bool   ams_window_pad_pending;
 
 // The OTA screen asked for a check while the background task held the TLS
 // connection. Retried from appLoop() once it is free, and given up on after
@@ -117,10 +168,6 @@ extern float bb_cap_label_g;
 // way to confirm a repair is a restart, which is a poor answer to "I just
 // pushed the connector back in".
 extern bool i2c_rescan_pending;
-// "Calibrate now" on the reminder at the end of the setup. It has two steps in
-// a fixed order - leave the setup, then open the calibration - so it cannot be
-// expressed with show_factor_pending alone.
-extern bool cal_now_pending;
 
 // The WiFi menu behind the Connection tile, and the way back into it from
 // the WiFi setup and status screens: built on the loop, never from inside
@@ -150,6 +197,8 @@ extern bool ble_card_forget_printer_pending;
 extern bool show_printer_pending;
 extern bool printer_test_pending;
 extern bool printer_calib_pending;   // the calibration page, browser or device
+// Formnext 2026 only, removed with 0.8.5: More info held, the business card.
+extern bool print_fair_card_pending;
 extern bool show_printer_offset_pending;
 extern bool printer_forget_pending;
 extern bool printer_toggle_ask_pending;   // the "show before printing" row
@@ -175,3 +224,6 @@ extern bool label_dates_pending;
 // The print card's answer to a label the server would not draw: print the
 // same spool with the scale's own layout.
 extern bool print_own_layout_pending;
+// A weight did not arrive; holds its WeightWriteProblem until the loop can tell
+// the user. Set where the answer comes in, which is no place to build a popup.
+extern uint8_t weight_write_problem_pending;

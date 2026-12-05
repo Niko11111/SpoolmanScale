@@ -6,6 +6,7 @@
 
 #include "app/backend_switch.h"
 #include "hardware/sd_logger.h"
+#include "services/worker_heap.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
 #include "services/prefs_store.h"
@@ -25,7 +26,6 @@
 #define LS_STACK_BYTES        16384
 #define LS_PRIORITY           1
 #define LS_CORE               0
-#define LS_MIN_HEAP           60000
 #define LS_WAIT_STEP_MS       20
 
 // Which label a raster is: spool, preset, print row, roll orientation,
@@ -92,6 +92,9 @@ bool labelServerSetPresetId(int id) {
 // preset kept from another server never stands between the user and a label.
 bool labelServerInUse() {
   if (backendMode() != BACKEND_FILAMAN || labelServerPresetId() <= 0) return false;
+  // A tape printer has its own fixed label (services/label_tape.h); a preset
+  // drawn for a label would not fit 12 mm.
+  if (labelPrinterIsTape(labelPrinterLoadConfig().model)) return false;
   return !(s_list_state == LS_ABSENT && s_list_gen == backendGeneration());
 }
 
@@ -130,10 +133,13 @@ static void jobTask(void*) {
   vTaskDelete(NULL);
 }
 
+// A refused start is asked for again on every loop pass.
+static LogGate s_refusal_gate{};
+
 // False when the task could not start; the caller marks the fetch failed.
 static bool startJob(JobKind kind, const LabelKey& key) {
-  if (ESP.getFreeHeap() < LS_MIN_HEAP) {
-    logSDf("Label: server fetch not started, heap %u", (unsigned)ESP.getFreeHeap());
+  if (!workerHeapReady("Label: server fetch", workerFloorBackend(), LS_STACK_BYTES,
+                       &s_refusal_gate)) {
     return false;
   }
   memset(&s_job, 0, sizeof(s_job));

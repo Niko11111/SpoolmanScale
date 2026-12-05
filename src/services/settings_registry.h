@@ -17,9 +17,14 @@
 // parameter, and this header is included from both the LVGL screens and the
 // web pages, which use ArduinoJson.
 //
-// The scope is deliberately narrow: the flat backend options, not every
-// setting the device has. The existing web cards are less regular than they
-// look - one answers with a whole card state and polls itself, another with
+// The scope started narrow: the flat backend options, not every setting the
+// device has. Since beta.205 it also carries the screen "Spools & scale" as a
+// section of its own (SettingSection), because that screen and its section in
+// the browser have to show the same rows in the same order, and two hand kept
+// lists drift. The rows there that open a screen of their own keep that
+// screen: the table holds their place, name and subtitle, not their logic.
+//
+// The existing web cards are less regular than they look - one answers with a whole card state and polls itself, another with
 // the result of a real health check, a third is an action with a network
 // round trip. Pressing those into a table would need a "custom body" escape
 // hatch on the first day and would have gained nothing.
@@ -32,6 +37,32 @@ enum SettingScreen : uint8_t {
   OPEN_AMS_ASSIGN,
   OPEN_BB_DRIED,
   OPEN_TAG_COMP,
+  // Spools & scale. OPEN_CAL_RESET asks before it resets, and
+  // OPEN_SCALE_FITTED is a switch whose tap the screen carries out itself,
+  // because it ends with the restart question.
+  OPEN_DRYING,
+  OPEN_TAG_WRITE,
+  OPEN_TAG_READ,
+  OPEN_LAST_USED,
+  OPEN_BAG,
+  OPEN_CALIBRATE,
+  OPEN_CAL_RESET,
+  OPEN_SCALE_FITTED,
+};
+
+// Which list a row belongs to. 0 is the backend options, so the rows that
+// were there before sections existed need no change.
+enum SettingSection : uint8_t {
+  SEC_BACKEND = 0,
+  SEC_SCALE,
+};
+
+// Where a row is shown. The drying reminder has a tab of its own in the
+// browser, so its row in Spools & scale is the device's alone: whatever has
+// its own tab is not repeated under Settings (Nikolai, 03.12.2026).
+enum SettingSides : uint8_t {
+  SIDES_BOTH = 0,
+  SIDES_DEVICE,
 };
 
 enum SettingKind : uint8_t {
@@ -102,6 +133,22 @@ struct SettingDesc {
   // exception: it is not a switch, but it should read as active while a mode
   // is set. SET_BOOL ignores this - its own value decides.
   bool active_if_set;
+
+  // The web page is rebuilt after a change, not just the options list. For
+  // a row whose value other parts of that page are built from: the embed
+  // card words its steps by "embed_any". Last and usually left out, so a row
+  // without it reads false. The device ignores it.
+  bool reload_page;
+
+  // The list the row is in, and on which side it shows. Both 0 for the
+  // backend options.
+  uint8_t section;
+  uint8_t sides;
+
+  // Whether a row without a value of its own reads as active, for a row whose
+  // state lives outside the table: Write tags is green while writing is
+  // on. Null falls back to active_if_set.
+  bool (*active_fn)();
 };
 
 // The subtitle a row shows, already resolved. In order: sub_fn when set, then
@@ -132,6 +179,10 @@ const SettingDesc* settingById(const char *id);
 
 // Whether the option belongs on screen right now: this backend, and applies().
 bool settingVisible(const SettingDesc &s);
+
+// Whether a row reads as active: a switch by its value, any other row by
+// active_fn, or by active_if_set and a value that is set.
+bool settingActive(const SettingDesc &s);
 
 // Reads every option from NVS into its variable. Replaces the hand written
 // run of prefsGetX(key, default) that loadPrefs() used to carry, where the

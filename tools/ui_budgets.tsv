@@ -117,7 +117,6 @@ STR_BTN_CONFIRMED	18	162	NEVER	src/ui/confirm_popup.cpp:762 170 px button, -8 ai
 STR_CANCEL	18	162	NEVER	src/ui/confirm_popup.cpp:788 170 px button, -8 air
 STR_CONFIRM	16	172	NEVER	src/ui/extra_fields_screen.cpp:363 180 px button, -8 air
 STR_CONFIRM	14	185	NEVER	src/ui/extra_fields_screen.cpp:589 210 px button, -8 air, -17 for "  ->"
-STR_RETRY	16	192	NEVER	src/ui/wifi_setup_screen.cpp:686 200 px button, -8 air
 STR_BACK	16	192	NEVER	src/ui/info_popup.cpp:133 200 px button, -8 air
 STR_ARCHIVED	16	134	NEVER	src/ui/status_picker.cpp:90 status chip (More info, AMS bay card)
 
@@ -134,7 +133,6 @@ STR_ARCHIVED	16	134	NEVER	src/ui/status_picker.cpp:90 status chip (More info, AM
 # the envelope rule did warn, but it was one warning among hundreds.
 STR_BTN_WEB_SETUP	16	190	NEVER	src/ui/backend_screen.cpp:143 216 px button, -8 air, -18 for "  ->"
 STR_CAL_REMINDER_NOW	16	202	NEVER	src/ui/cal_reminder_screen.cpp:136 210 px button, -8 air
-STR_CAL_REMINDER_LATER	16	202	NEVER	src/ui/cal_reminder_screen.cpp:115 210 px button, -8 air
 STR_REBOOT_BTN	14	172	NEVER	src/ui/reboot_popup.cpp:55 180 px button, -8 air
 STR_BTN_OPEN_BROWSER	12	128	NEVER	src/ui/drying_reminder_screen.cpp:196 150 px button, -8 air, -14 for "  ->"
 STR_BTN_MORE_OPTIONS	16	190	NEVER	src/ui/backend_screen.cpp:361 216 px button, -8 air, -18 for "  ->" (symmetry with STR_BTN_WEB_SETUP)
@@ -145,6 +143,7 @@ STR_DIAG_PN532_MUTE_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, 
 STR_DIAG_UNCAL_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
 STR_DIAG_INVERTED_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
 STR_DIAG_NOISY_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
+STR_DIAG_ZERO_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
 
 # --- found by the width sweep of 16/09/2026 ---------------------------------
 # Every warning of check() was followed to its real widget. These are the places
@@ -186,6 +185,14 @@ STR_KEY_DEL	18	128	NEVER	src/ui/ams_assign_screen.cpp:126 136 px number pad key,
 # wider than German and English needs its widget here, or check fails.
 STR_TV_UID	12	218	NEVER	src/ui/tag_view.cpp:299 caption of a TV_CW cell (218 px)
 STR_TV_CHIP	12	218	NEVER	src/ui/tag_view.cpp:300 caption of a TV_CW cell (218 px)
+STR_TV_CONSUMED	12	218	NEVER	src/ui/tag_view.cpp place() caption of a TV_CW cell (218 px)
+STR_TV_LEFT	12	218	NEVER	src/ui/tag_view.cpp place() caption of a TV_CW cell (218 px)
+STR_TV_PREHEAT	12	218	NEVER	src/ui/tag_view.cpp place() caption of a TV_CW cell (218 px)
+STR_TV_SERIAL	12	218	NEVER	src/ui/tag_view.cpp place() caption of a TV_CW cell (218 px)
+STR_TV_BATCH	12	218	NEVER	src/ui/tag_view.cpp place() caption of a TV_CW cell (218 px)
+STR_TV_WORKGROUP	12	218	NEVER	src/ui/tag_view.cpp place() caption of a TV_CW cell (218 px)
+STR_TV_PROPS	12	218	NEVER	src/ui/tag_view.cpp place() caption of a TV_CW cell (218 px)
+STR_TV_CODE	12	218	NEVER	src/ui/tag_view.cpp place() caption of a TV_CW cell (218 px)
 STR_TV_FMT_BLANK	16	150	NEVER	src/ui/tag_view.cpp:222 format in the header, oneLine TV_FMT_W
 STR_TV_FMT_UNKNOWN	16	150	NEVER	src/ui/tag_view.cpp:222 format in the header, oneLine TV_FMT_W
 STR_TV_FMT_NONE	16	150	NEVER	src/ui/tag_view.cpp:222 format in the header, oneLine TV_FMT_W
@@ -195,9 +202,11 @@ STR_TV_WRITE	16	197	NEVER	src/ui/tag_view.cpp:376 button label with a spool id, 
 STR_TV_ERASE_TITLE	20	360	NEVER	src/ui/tag_write_popup.cpp:163 question title, BOX_W - 40
 STR_TW_BUSY_WRITE	20	360	NEVER	src/ui/tag_busy_popup.cpp:70 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_TW_BUSY_ERASE	20	360	NEVER	src/ui/tag_busy_popup.cpp:70 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_TW_HANDS_OFF	20	360	NEVER	src/ui/tag_busy_popup.cpp card title, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_LIST_RELOAD	14	94	NEVER	src/ui/spool_flow.cpp listReloadStrip: LINK_RELOAD_W 110 button, 8 px air each side
 STR_COPY_CARD_WEIGHT	16	360	NEVER	src/ui/copy_confirm_popup.cpp line 3 of the card, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_COPY_CARD_CREATE	18	150	NEVER	src/ui/copy_confirm_popup.cpp 170 px answer button, 10 px air each side
+STR_TAGNEW_DENSITY_BTN	18	120	NEVER	src/ui/tag_create_popup.cpp 140 px answer button (TCP_ANSWER_W), 10 px air each side
 STR_BT_DEVICES	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, text_w 320
 STR_PRN_TITLE	14	90	NEVER	src/ui/ble_devices_screen.cpp the role in a row arrow slot
 STR_PRN_NONE	12	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn sub, text_w 320
@@ -235,12 +244,7 @@ STR_PART_HINT_TITLE	18	424	NEVER	src/ui/partition_popup.cpp title, HINT_BOX_W - 
 STR_PART_HINT_LATER	16	180	NEVER	src/ui/partition_popup.cpp button, HINT_BTN_W 200
 STR_PART_HINT_TEXT	14	256	WRAP:14	src/ui/partition_popup.cpp text column, scrolls
 STR_PART_HINT_BLOCKED	14	256	WRAP:14	src/ui/partition_popup.cpp text column, scrolls
-STR_GH_OTA_LATEST	14	440	NEVER	src/ui/ota_github.cpp:366 lbl_gh_latest, centred on the 480 px screen
 
-STR_BTN_EMPTY_SPOOL	14	211	NEVER	src/ui/confirm_popup.cpp weight popup row 2 right, BW2 = 219
-STR_TARE_CHOICE_TITLE	18	416	NEVER	src/ui/tare_entry.cpp showTareChoice() title, box 440
-STR_TARE_CHOICE_WEIGH	14	400	NEVER	src/ui/tare_entry.cpp showTareChoice() button, 416 wide
-STR_TARE_CHOICE_TYPE	14	380	NEVER	src/ui/tare_entry.cpp showTareChoice() button, 416 wide, keyboard symbol in front
 STR_TARE_ENTER_TITLE	14	460	NEVER	src/ui/tare_entry.cpp showTarePad() title
 STR_TARE_ENTER_REST	12	168	NEVER	src/ui/tare_entry.cpp s_lbl_info, COL_W = 168, one figure per line
 STR_TARE_ENTER_RANGE	12	168	WRAP:4	src/ui/tare_entry.cpp s_lbl_info, COL_W = 168
@@ -258,7 +262,7 @@ STR_TAGNEW_CREATING	16	360	NEVER	src/ui/tag_create_popup.cpp status line of the 
 STR_TAGNEW_CREATE_FAIL	16	360	NEVER	src/ui/tag_create_popup.cpp status line of the card, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_TAGNEW_FILAMENT_ONLY	16	360	NEVER	src/ui/tag_create_popup.cpp status line of the card, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_TAGNEW_SPOOL_UNSURE	16	360	NEVER	src/ui/tag_create_popup.cpp status line of the card, UI_POPUP_W - UI_CARD_TEXT_PAD
-STR_TAGNEW_PRICE_BTN	14	64	NEVER	src/ui/tag_create_popup.cpp 80 px price button, 8 px air each side
+STR_TAGNEW_PRICE_BTN	16	200	NEVER	src/ui/spool_options_popup.cpp name of the price row
 STR_PRICE_PAD_TITLE	14	460	NEVER	src/ui/price_pad.cpp title above the keypad
 STR_PRICE_PAD_INFO	12	168	WRAP:3	src/ui/price_pad.cpp right column, PP_COL_W
 
@@ -331,7 +335,7 @@ STR_BT_REC_RIBBON	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, te
 STR_BT_REC_SUPPLY_SUB	12	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn sub, text_w 320
 STR_PRN_TAG_RECOMMENDED	12	136	NEVER	src/ui/choice_grid.cpp card tag, 3 columns, text_w 136
 STR_PRN_TAG_EXPERIMENTAL	12	136	NEVER	src/ui/choice_grid.cpp card tag, 3 columns, text_w 136
-STR_PRN_MEDIA_NO_LAYOUT	12	136	NEVER	src/ui/choice_grid.cpp card tag, 3 columns, text_w 136
+STR_PRN_MEDIA_UNCHECKED	12	136	NEVER	src/ui/choice_grid.cpp card tag, 3 columns, text_w 136
 STR_TAG_COMP	16	290	NEVER	src/ui/ui_common.cpp addSettingRow title, makeListBtn text_w 290 beside the help circle
 STR_TAG_COMP	18	376	NEVER	src/ui/tag_companion_screen.cpp sub header title, 480 - 2 * (44 + 2 * 4)
 STR_TAG_COMP_OFF	16	320	NEVER	src/ui/tag_companion_screen.cpp makeListBtn title, text_w 320
@@ -345,6 +349,7 @@ STR_TAG_COMP_NFCID_SUB	12	320	NEVER	src/ui/tag_companion_screen.cpp makeListBtn 
 # from x 56 to the end, 412 - 56 - 12 = 344, -20 for the tick; chips and tiles
 # 132 px with 12 px air.
 STR_UNK_ASK	16	290	NEVER	src/ui/ui_common.cpp addSettingRow title with help
+STR_EMBED_ANY	16	290	NEVER	src/ui/ui_common.cpp addSettingRow title with help
 STR_UNK_SUGGEST_ONE	14	400	NEVER	src/ui/unknown_spool_popup.cpp caption, UNK_TEXT_W
 STR_UNK_SUGGEST_MANY	14	400	NEVER	src/ui/unknown_spool_popup.cpp caption, UNK_TEXT_W
 STR_UNK_SUGGEST_NEW	14	400	NEVER	src/ui/unknown_spool_popup.cpp caption, UNK_TEXT_W
@@ -395,3 +400,173 @@ STR_IDPAD_NOT_FOUND	14	148	WRAP:3	src/ui/spool_id_pad.cpp answer card, %d up to 
 STR_IDPAD_NOT_FOUND_HINT	12	148	WRAP:5	src/ui/spool_id_pad.cpp answer card under the verdict
 # Status line, narrow variant 262, minus the clear button (40) and its gap (8).
 STR_ID_SPOOL_STATUS	14	214	NEVER	src/app/id_spool.cpp lbl_status, clear button behind it
+# Colour tile: the kind right of the codes. Two codes "#RRGGBBAA  #RRGGBBAA" at
+# font 16 end near x 214, the label ends at 426; 180 keeps a gap between them.
+STR_COLOR_TILE_TWO	14	180	NEVER	src/ui/color_tile_popup.cpp kind beside the codes
+STR_COLOR_TILE_CLEAR	14	180	NEVER	src/ui/color_tile_popup.cpp kind beside the codes
+# Info & Support: the line under a tile's name. Tile 222 wide, the icon disc
+# and the paddings leave 156 px.
+STR_INFO_SUB_KOFI	12	156	NEVER	src/ui/info_screen.cpp tile subtitle
+STR_INFO_SUB_GITHUB	12	156	NEVER	src/ui/info_screen.cpp tile subtitle
+STR_INFO_SUB_DISCORD	12	156	NEVER	src/ui/info_screen.cpp tile subtitle
+STR_INFO_SUB_MAKER	12	156	NEVER	src/ui/info_screen.cpp tile subtitle
+# The web hand-off: the step line over the address card and the hint under
+# the large QR code, both across the screen less the margins.
+STR_WEB_STEP_CREDS	14	456	NEVER	src/ui/ota_browser.cpp step line
+STR_WEB_STEP_CREDS_BB	14	456	NEVER	src/ui/ota_browser.cpp step line
+STR_WEB_QR_HINT	12	456	NEVER	src/ui/ota_browser.cpp under the QR code
+# --- Weight popup redesign (26.10.2026) ---------------------------------------
+STR_WB_SENT	16	160	NEVER	src/ui/weight_button.cpp main screen button, behind an icon
+STR_WB_UNCHANGED	16	160	NEVER	src/ui/weight_button.cpp main screen button, behind an icon
+STR_WB_RISE	16	160	NEVER	src/ui/weight_button.cpp main screen button, behind an icon
+STR_WB_NO_SPOOL	16	160	NEVER	src/ui/weight_button.cpp main screen button, behind an icon
+STR_WP_RISE_LINE	14	436	NEVER	src/ui/weight_popup.cpp first line, %s = backend name
+STR_WP_SEND	24	390	NEVER	src/ui/weight_popup.cpp large button, behind a tick
+STR_WP_SEND_ANYWAY	24	390	NEVER	src/ui/weight_popup.cpp large button
+STR_WP_BAG_MINUS	12	436	NEVER	src/ui/weight_popup.cpp under the large button
+STR_WP_REACTIVATE	24	390	NEVER	src/ui/weight_popup.cpp large button, behind an icon
+STR_WP_REACT_SUB	12	436	NEVER	src/ui/weight_popup.cpp under the large button
+STR_WP_BAG_ROW	16	330	NEVER	src/ui/weight_popup.cpp switch row title
+STR_WP_BAG_SUB	12	330	NEVER	src/ui/weight_popup.cpp switch row subtitle
+STR_WP_BAG_HINT	12	330	NEVER	src/ui/weight_popup.cpp switch row subtitle
+STR_WP_AUTO_ROW	16	290	NEVER	src/ui/scale_menu.cpp list row with help circle (popup row is wider)
+STR_WP_AUTO_SUB	12	290	NEVER	src/ui/scale_menu.cpp list row with help circle (popup row is wider)
+STR_WP_ARCHIVE	14	90	NEVER	src/ui/weight_popup.cpp 120 px button, behind an icon
+STR_WP_OPTIONS	14	64	NEVER	src/ui/tag_create_popup.cpp and copy_confirm_popup.cpp 80 px Options button, 8 px air each side (also weight_popup.cpp, 150 px)
+STR_WP_FULL	16	350	NEVER	src/ui/weight_popup.cpp Options row title
+STR_WP_FULL_SUB	12	350	NEVER	src/ui/weight_popup.cpp Options row subtitle
+STR_WP_WEIGH_EMPTY	16	350	NEVER	src/ui/weight_popup.cpp Options row title
+STR_WP_WEIGH_EMPTY_SUB	12	350	NEVER	src/ui/weight_popup.cpp Options row subtitle
+STR_WP_TYPE_EMPTY	16	350	NEVER	src/ui/weight_popup.cpp Options row title
+STR_WP_TYPE_EMPTY_SUB	12	350	NEVER	src/ui/weight_popup.cpp Options row subtitle
+STR_WP_PICK_EMPTY	16	350	NEVER	src/ui/weight_popup.cpp Options row title
+STR_WP_PICK_EMPTY_SUB	12	350	NEVER	src/ui/weight_popup.cpp Options row subtitle
+STR_SW_SCOPE_TITLE	16	432	NEVER	src/ui/confirm_popup.cpp store-as title
+STR_SW_ONLY_SPOOL	16	300	NEVER	src/ui/confirm_popup.cpp store-as row title
+STR_SW_ALL_FILAMENT	16	300	NEVER	src/ui/confirm_popup.cpp store-as row title
+STR_SW_ALL_VENDOR	16	300	NEVER	src/ui/confirm_popup.cpp store-as row title
+STR_SW_CURRENT	14	110	NEVER	src/ui/confirm_popup.cpp store-as row, right
+STR_SETUP_STEP_OF	14	80	NEVER	src/ui/setup_frame.cpp step count, header right
+STR_WELCOME_TRILINGUAL	16	456	NEVER	src/ui/setup_welcome_screen.cpp language screen subtitle
+STR_WELCOME_STEPS_AHEAD	14	456	NEVER	src/ui/setup_welcome_screen.cpp above the step tiles
+STR_SETUP_TILE_WIFI	14	100	NEVER	src/ui/setup_welcome_screen.cpp step tile
+STR_SETUP_TILE_BACKEND	14	100	NEVER	src/ui/setup_welcome_screen.cpp step tile
+STR_SETUP_TILE_SERVER	14	100	NEVER	src/ui/setup_welcome_screen.cpp step tile
+STR_SETUP_TILE_SCALE	14	100	NEVER	src/ui/setup_welcome_screen.cpp step tile
+STR_SETUP_SKIP	16	134	NEVER	src/ui/setup_frame.cpp quiet bar button
+STR_SETUP_START	16	290	NEVER	src/ui/setup_frame.cpp main bar button
+STR_WIFI_RESCAN	16	134	NEVER	src/ui/wifi_setup_screen.cpp quiet bar button
+STR_WIFI_CONNECTED_TO	16	420	DOT	src/ui/wifi_connect_view.cpp card title with the SSID
+STR_WIFI_CONN_DETAIL	12	420	NEVER	src/ui/wifi_connect_view.cpp card line with the IP
+STR_WIFI_NO_LINK	16	420	DOT	src/ui/wifi_connect_view.cpp card title with the SSID
+STR_WIFI_FAIL_HINT	12	420	NEVER	src/ui/wifi_connect_view.cpp card line
+STR_WIFI_PASS_AGAIN	16	290	NEVER	src/ui/wifi_connect_view.cpp main bar button
+STR_SETUP_NO_SERVER	16	440	NEVER	src/ui/backend_screen.cpp bar button
+STR_SP_EXAMPLE	12	196	NEVER	src/ui/spoolman_screen.cpp example under the field
+STR_SP_CONNECT	16	290	NEVER	src/ui/setup_frame.cpp main bar button
+STR_SP_IN_BROWSER	16	134	NEVER	src/ui/setup_frame.cpp quiet bar button
+STR_SP_CONNECTED	16	180	NEVER	src/ui/spoolman_screen.cpp result card title
+STR_SP_REACHED	16	180	NEVER	src/ui/spoolman_screen.cpp result card title
+STR_SP_NO_ANSWER	16	180	NEVER	src/ui/spoolman_screen.cpp result card title
+STR_SP_NO_ANSWER_HINT	12	180	WRAP:3	src/ui/spoolman_screen.cpp result card line
+STR_WIFI_24_ONLY	12	440	NEVER	src/ui/wifi_setup_screen.cpp above the list
+STR_SETUP_LATER	16	134	NEVER	src/ui/setup_frame.cpp quiet bar button
+STR_SETUP_CREDS_TITLE	18	300	NEVER	src/ui/setup_frame.cpp step title
+STR_CAL_STEP_EMPTY	14	110	NEVER	src/ui/factor_screen.cpp step chip
+STR_CAL_STEP_PLACE	14	110	NEVER	src/ui/factor_screen.cpp step chip
+STR_CAL_STEP_CHECK	14	110	NEVER	src/ui/factor_screen.cpp step chip
+STR_CAL_EMPTY_PAN	16	270	WRAP:2	src/ui/factor_screen.cpp step 1 instruction
+STR_CAL_SCALE_NOW	12	160	NEVER	src/ui/factor_screen.cpp weight card caption
+STR_CAL_LATER_WHERE	12	456	WRAP:2	src/ui/factor_screen.cpp line over the bar
+STR_CAL_CUR_FACTOR	12	456	NEVER	src/ui/factor_screen.cpp line over the bar
+STR_CAL_ZERO_BTN	16	290	NEVER	src/ui/setup_frame.cpp main bar button
+STR_CAL_PLACE_KNOWN	16	200	WRAP:2	src/ui/factor_screen.cpp step 2 instruction
+STR_CAL_ABOUT_1KG	14	200	NEVER	src/ui/factor_screen.cpp step 2 hint
+STR_CAL_SHOWS_NOW	12	440	NEVER	src/ui/factor_screen.cpp weight card caption
+STR_CAL_ENTERED	14	440	NEVER	src/ui/factor_screen.cpp step 3 entered weight
+STR_CAL_NEW_FACTOR	12	456	NEVER	src/ui/factor_screen.cpp line over the bar
+STR_CAL_AGAIN	16	134	NEVER	src/ui/setup_frame.cpp quiet bar button
+STR_CAL_LOOKS_RIGHT	16	260	NEVER	src/ui/setup_frame.cpp main bar button
+STR_WHOLE_GRAM_SUB	12	300	NEVER	src/ui/scale_menu.cpp row subtitle
+STR_CAL_RESET_ROW	16	300	NEVER	src/ui/scale_menu.cpp row title
+STR_CAL_RESET_ROW_SUB	12	300	NEVER	src/ui/scale_menu.cpp row subtitle
+STR_SETUP_DONE_TITLE	18	300	NEVER	src/ui/setup_frame.cpp step title
+STR_SETUP_DONE_PATH	12	220	DOT	src/ui/setup_done_screen.cpp row subtitle
+STR_SETUP_DONE_CREDS	12	220	NEVER	src/ui/setup_done_screen.cpp row subtitle
+STR_SETUP_DONE_UNCAL	16	220	NEVER	src/ui/setup_done_screen.cpp row title
+STR_SETUP_DONE_HINT	14	456	NEVER	src/ui/setup_done_screen.cpp line over the bar
+STR_SETUP_GO	16	440	NEVER	src/ui/setup_frame.cpp main bar button
+STR_BTN_WIFI_CHANGE	16	134	NEVER	src/ui/wifi_connect_view.cpp quiet bar button
+STR_ID_PAD_LINK_TITLE	18	330	NEVER	src/ui/num_pad.cpp header title between back and close
+STR_ID_PAD_COPY_TITLE	18	330	NEVER	src/ui/num_pad.cpp header title between back and close
+STR_DENSITY_TAKE	18	120	NEVER	src/ui/tag_create_popup.cpp 140 px answer button (TCP_ANSWER_W), 10 px air each side
+STR_DENSITY_CHANGE	14	200	NEVER	src/ui/spool_options_popup.cpp value of the density row
+# --- the online services -----------------------------------------------------
+STR_BACKEND_INTERNET	16	84	NEVER	src/ui/backend_screen.cpp 146 px button, centred with its arrow
+STR_ONLINE_TITLE	18	340	NEVER	src/ui/online_screen.cpp sub header between back and close
+STR_ONLINE_OTHER	16	320	NEVER	src/ui/online_screen.cpp row title
+STR_ONLINE_OTHER_SUB	14	320	NEVER	src/ui/online_screen.cpp row, second line
+STR_ONLINE_SERVICE	16	380	NEVER	src/ui/backend_screen.cpp address row title
+STR_ONLINE_ACCOUNT	14	64	NEVER	src/ui/backend_screen.cpp credential line from x 250 to the 466 px edge: label 64 + 6 + value 146
+STR_ONLINE_PRO	14	146	NEVER	src/ui/backend_screen.cpp credential line, the value beside STR_ONLINE_ACCOUNT
+STR_IDPAD_NEW	16	136	NEVER	src/ui/spool_id_pad.cpp action button after a plus sign, 168 px
+STR_COPY_CTX_TAGLESS	14	450	NEVER	src/ui/copy_flow.cpp New / Copy context line
+STR_NEWSPOOL_HINT_WRITE	16	360	WRAP:3	src/ui/new_spool_done_popup.cpp card sentence
+STR_NEWSPOOL_HINT_LABEL	16	360	WRAP:3	src/ui/new_spool_done_popup.cpp card sentence
+STR_NEWSPOOL_HINT_NOT_SHOWN	16	360	WRAP:3	src/ui/new_spool_done_popup.cpp card sentence
+STR_TW_CFS_DATA_TITLE	20	360	NEVER	src/ui/tag_write_popup.cpp buildAsk title, BOX_W - 40
+STR_TW_CFS_DATA_HINT	16	360	WRAP:4	src/ui/tag_write_popup.cpp buildAsk hint, BOX_W - 40, %s is one of the three descriptions
+STR_TW_CFS_DATA_CFS	16	360	NEVER	src/ui/tag_write_popup.cpp description inside STR_TW_CFS_DATA_HINT (a wrapping 360 px line)
+STR_TW_CFS_DATA_TEXT	16	360	NEVER	src/ui/tag_write_popup.cpp description inside STR_TW_CFS_DATA_HINT (a wrapping 360 px line)
+STR_TW_CFS_DATA_UNKNOWN	16	360	NEVER	src/ui/tag_write_popup.cpp description inside STR_TW_CFS_DATA_HINT (a wrapping 360 px line)
+
+# --- AMS view: the bay in the printer -----------------------------------------
+# The hotend letter in a bay's corner badge. The tile's text leaves
+# AMSV_MARK_RESERVE (22 px) for it: badge padding 2 x 4, border 2, inset 2.
+STR_AMSV_HOTEND_L	12	10	NEVER	src/ui/ams_mark.cpp badge, AMSV_MARK_RESERVE in ams_view.cpp
+STR_AMSV_HOTEND_R	12	10	NEVER	src/ui/ams_mark.cpp badge, AMSV_MARK_RESERVE in ams_view.cpp
+# The detail card's note line, AMSD_BAR_W wide. The in-use text opens it; what
+# follows may ellipsise, the opening must not.
+STR_AMSD_PRINTING	12	444	NEVER	src/ui/ams_detail_popup.cpp note line, AMSD_BAR_W
+STR_AMSD_LOADED	12	444	NEVER	src/ui/ams_detail_popup.cpp note line, AMSD_BAR_W
+STR_AMSD_PRINTING_LEFT	12	444	NEVER	src/ui/ams_detail_popup.cpp note line, AMSD_BAR_W
+STR_AMSD_PRINTING_RIGHT	12	444	NEVER	src/ui/ams_detail_popup.cpp note line, AMSD_BAR_W
+STR_AMSD_LOADED_LEFT	12	444	NEVER	src/ui/ams_detail_popup.cpp note line, AMSD_BAR_W
+STR_AMSD_LOADED_RIGHT	12	444	NEVER	src/ui/ams_detail_popup.cpp note line, AMSD_BAR_W
+
+# --- a card's Options and the empty spool lists (464 x 300 popup) --------------
+# Rows 436 px wide: name left, value right in 200 px, chevron. Tiles 214 px,
+# their labels 198 px. Bottom buttons 140 px (124 px with air), the hint beside
+# Back 294 px.
+STR_OPT_PRICE_NONE	14	200	NEVER	src/ui/spool_options_popup.cpp value of the price row
+STR_OPT_SPOOL_SUB	12	260	NEVER	src/ui/spool_options_popup.cpp line under the empty spool row's name
+STR_OPT_DENSITY	16	200	NEVER	src/ui/spool_options_popup.cpp name of the density row
+STR_OPT_DONE	18	400	NEVER	src/ui/spool_options_popup.cpp 436 px Done button
+STR_SPICK_AUTO	16	198	NEVER	src/ui/spool_pick_pages.cpp tile name, 214 px tile
+STR_SPICK_MAKERS	16	124	NEVER	src/ui/spool_pick_pages.cpp 140 px bottom button (also the page title, 436 px)
+STR_SPICK_MAKERS_HINT	12	294	WRAP:2	src/ui/spool_pick_pages.cpp hint beside Back
+STR_SPICK_MAKER_HINT	12	294	WRAP:2	src/ui/spool_pick_pages.cpp hint beside Back
+STR_SPICK_SPOOLS	14	198	NEVER	src/ui/spool_pick_pages.cpp tile weight line
+STR_SPOOL_KIND_ANY	16	198	NEVER	src/ui/spool_pick_pages.cpp tile name, the net weight after it
+STR_CLIMATE_SPAN_FMT	12	150	NEVER	src/ui/climate_screen.cpp span caption above the ranges, drawn from x 318 to the right edge
+STR_CLIMATE_UNIT_LABEL	14	456	NEVER	src/ui/language_screen.cpp caption of the room temperature unit, full width
+STR_BTN_LANG_SUB	12	320	NEVER	src/ui/system_screen.cpp language row subtitle, makeListBtn text_w
+STR_BTN_LANG_SUB_TEMP	12	320	NEVER	src/ui/system_screen.cpp language row subtitle with a climate sensor, makeListBtn text_w
+STR_DRY_CLIMATE_SWITCH	16	210	NEVER	src/ui/drying_reminder_screen.cpp climateSwitch: 278 px button, 14 px pads, 30 px ON/OFF, 8 px gap
+
+# --- tag settings: write, read and their pickers (ui/tag_settings_screen.cpp, 02.12.2026) ---
+# Row subtitles 320 px at f12, row titles 290 px at f16 with the help circle,
+# the header title between back, help and close about 300 px at f18. The help
+# texts open in the info popup, whose body scrolls: they carry "wover" in lang_fr.jsonl.
+STR_TWM_ASK_SUB	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TWF_TIGERTAG_SUB	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TRM_AUTO_UNSEEN	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TRM_AUTO_SEEN	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TRM_ON_SUB	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub, text_w 320
+STR_TR_SUMMARY_SAME	12	320	NEVER	src/ui/scale_menu.cpp makeListBtn sub, text_w 320
+STR_TAGS_READ_TITLE	16	290	NEVER	src/ui/scale_menu.cpp row title
+STR_TAGS_READ_TITLE	18	300	NEVER	src/ui/tag_settings_screen.cpp header title with help
+STR_TW_SECT_KEEP	14	452	NEVER	src/ui/ui_common.cpp addListSection, list width less its padding
+STR_BACKEND_PRO_PLAN	12	100	NEVER	src/ui/backend_screen.cpp addChoiceButton sub line: 146 px button less the 38 px mark and 4 px a side
+STR_SETUP_SPOOLY_PATH	14	428	NEVER	src/ui/ota_browser.cpp webBuildKeySteps card 1, 456 px card less 14 px a side
+STR_SETUP_KEY_ENTER	16	250	NEVER	src/ui/ota_browser.cpp webBuildKeySteps card 2 title, from x 42 to the key state on the right

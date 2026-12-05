@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <time.h>
 
+#include "services/data_layout.h"
+
 // ============================================================
 //  THE LOG THAT NEEDS NO CARD
 // ============================================================
@@ -39,8 +41,9 @@
 // verbose logging (about 1000 lines an hour in use, 400 idle, measured
 // 26.09.2026). 16384 were more than anyone scrolled through, and the rest of
 // the data area is wanted for fonts and label layouts (Nikolai, 26.09.2026).
-// Both partition tables are far larger than this.
-#define FLASH_LOG_BYTES      (512UL * 1024UL)
+// Both partition tables are far larger than this. Its place is in
+// services/data_layout.h.
+#define FLASH_LOG_BYTES      DATA_LOG_BYTES
 
 // How many lines fit before the oldest is overwritten. A line of ordinary
 // length takes one 128 byte record; a long one takes two, so this is the

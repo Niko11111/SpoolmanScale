@@ -1,7 +1,10 @@
 #pragma once
 
+#include "services/label_layout.h"  // LABEL_NAME_BYTES
 #include "services/tag_field.h"  // TagFieldId, TAG_FIELD_COUNT
+#include "services/spool_link_rules.h"
 #include "services/tag_uid.h"   // CARD_UIDS_MAX
+#include "services/tare_chain.h"  // TareSource
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -27,7 +30,6 @@ extern bool cfg_first_boot;
 // step restarts the device, and without this the restart would find an SSID
 // and boot past the rest of the setup. Cleared when the setup ends.
 extern bool cfg_setup_resume;
-extern bool spoolman_fail_is_setup;
 
 // True while the user is walking through the first time setup chain
 // (language, WiFi, backend, address, credentials). Screens that appear in
@@ -52,25 +54,26 @@ extern lv_obj_t *scr_main;
 extern lv_obj_t *scr_settings;
 extern lv_obj_t *scr_wifi;
 extern lv_obj_t *scr_backend;
+extern lv_obj_t *scr_online;
 extern lv_obj_t *scr_filaman_options;
 extern lv_obj_t *scr_ams_assign;
 extern lv_obj_t *scr_filaman_fields;
 extern lv_obj_t *scr_bambuddy_options;
 extern lv_obj_t *scr_bambuddy_dried;
 extern lv_obj_t *scr_tagwrite;   // writing a tag after a link
+extern lv_obj_t *scr_tagread;    // which MIFARE tag families are read
+extern lv_obj_t *scr_picker;     // a one-of-several picker (ui/option_picker.h)
 extern lv_obj_t *scr_timezone;
 extern lv_obj_t *scr_spoolman_options;
 extern lv_obj_t *scr_tag_comp;   // companion field beside the native tags
 extern lv_obj_t *scr_spoolman;
-extern lv_obj_t *scr_spoolman_fail;
 extern lv_obj_t *scr_welcome;
 extern lv_obj_t *scr_first_boot;
 extern lv_obj_t *scr_extra_fields;
 extern lv_obj_t *scr_tag_field;
-extern lv_obj_t *scr_cal_reminder;
+extern lv_obj_t *scr_setup_done;
 extern lv_obj_t *scr_wifi_setup;
 extern lv_obj_t *scr_factor;
-extern lv_obj_t *scr_bag;
 extern lv_obj_t *scr_lastused;
 extern lv_obj_t *scr_connection;
 extern lv_obj_t *scr_wifi_menu;
@@ -112,16 +115,9 @@ extern int sm_vendor_id;
 extern bool sm_found;
 extern float sm_remaining;
 extern float sm_total;
-// Which level supplied the empty-spool weight. An inherited value is a
-// reasonable starting point, not a measurement, and the UI says so.
-enum TareSource : uint8_t {
-  TARE_NONE = 0,   // nothing known, the spool counts as 0 g
-  TARE_SPOOL,      // measured for this spool
-  TARE_FILAMENT,   // default for this filament
-  TARE_VENDOR      // default for the brand
-};
-
 extern float sm_spool_weight;
+// The link the server itself names for this spool, empty where it names none.
+extern char  sm_page_url[SPOOL_LINK_LEN];
 extern uint8_t sm_tare_source;
 extern char sm_last_dried[32];
 // What the matched spool holds in each tag field, indexed by TagFieldId, quote
@@ -181,6 +177,13 @@ int smBoundUidCount();
 int smBoundSourceCount();
 extern char sm_article_nr[32];
 extern char sm_filament_name[32];
+// The same name for the label, which wraps it and so has room for all of it.
+// The screens keep the short one: their buffers are sized for it and they end
+// a long name in dots anyway.
+extern char sm_filament_name_label[LABEL_NAME_BYTES];
+// Both of the above, cut on a character boundary.
+void smFilamentNameSet(const char* name);
+void smFilamentNameClear();
 extern char sm_material_global[32];
 extern char sm_vendor_g[32];
 extern char sm_color_global[16];
@@ -195,6 +198,12 @@ extern int sm_location_id;
 extern int sm_status_id;
 
 extern float scale_weight_g;
+// Grams taken off the weight the main screen shows while no empty spool is
+// known for what is on the pad, 0 for none: an empty spool set by holding
+// Tare (ui/tare_offset.h), for a spool without a tag. scale_weight_g and
+// everything sent to a backend leave it out. Any tare clears it
+// (saveTareOffset()). Not kept over a restart.
+extern float g_spool_offset_g;
 extern bool scale_ready;
 extern float cal_factor;
 extern int32_t zero_offset;
@@ -249,7 +258,6 @@ extern lv_obj_t *lbl_temp;
 extern lv_obj_t *lbl_detail;
 extern lv_obj_t *lbl_date;
 extern lv_obj_t *lbl_spoolman_id;
-extern lv_obj_t *lbl_scan_count;
 extern lv_obj_t *lbl_keys;
 extern lv_obj_t *lbl_raw_info;
 extern lv_obj_t *lbl_spoolman_weight;
@@ -262,22 +270,18 @@ extern lv_obj_t *lbl_spoolman_dried;
 extern lv_obj_t *lbl_spoolman_dried_val;
 extern lv_obj_t *lbl_dried_sym;
 extern int s_dry_numpad_target;
-extern int s_dry_numpad_value;
-extern lv_obj_t *s_dry_numpad_scr;
-extern lv_obj_t *s_dry_numpad_lbl;
 
 // Numpad for the AMS assignment window, in seconds. Held here for the
 // same reason as the drying one: showMainScreen() has to be able to tear
 // it down from outside the screen that built it.
 extern int s_ams_numpad_value;
-extern lv_obj_t *s_ams_numpad_scr;
-extern lv_obj_t *s_ams_numpad_lbl;
 extern lv_obj_t *lbl_nfc_dot;
 extern lv_obj_t *lbl_hdr_wifi;
+extern lv_obj_t *lbl_hdr_title;  // "SpoolmanScale <version>", left end of the header
+extern lv_obj_t *lbl_hdr_bat;  // fuel gauge battery, far right; nullptr until a gauge answers
 extern lv_obj_t *lbl_hdr_bt;
 extern lv_obj_t *lbl_hdr_nfc;
 extern lv_obj_t *lbl_hdr_scl;
-extern lv_obj_t *lbl_hdr_scans;
 extern lv_obj_t *lbl_hdr_ip;    // status bar address, left of the scan counter
 extern lv_obj_t *lbl_hdr_sm;
 extern lv_obj_t *lbl_hdr_sd;   // header SD indicator, leftmost chip

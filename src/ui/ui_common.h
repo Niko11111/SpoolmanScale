@@ -6,22 +6,38 @@
 #include "services/spool_start.h"
 #include "services/text_util.h"
 #include "theme.h"
+#include "buttons.h"
 
 void addBackButton(lv_obj_t *parent, lv_event_cb_t cb);
 // The "?" circle in the header row, between the centred title and the close
 // button - the one gap on a sub screen nothing else wants. Opens the info
 // popup with the two strings.
 lv_obj_t* addHeaderHelp(lv_obj_t *scr, int title_id, int text_id);
-void addCloseButton(lv_obj_t *parent);
+// Returns the button, for a screen that has more to close than showMainScreen()
+// knows about.
+lv_obj_t* addCloseButton(lv_obj_t *parent);
+// The X of a popup with choices or pages, in its box's top right corner: the
+// look and size of a screen's X, but it only reports the tap. The popup closes
+// itself as a whole (not one page back, that is Back's job) and back to what
+// it was opened from, never to the home screen on its own.
+lv_obj_t* uiPopupCloseX(lv_obj_t* box, lv_event_cb_t cb, void* user_data);
 void buildSubHeader(lv_obj_t *parent, const char *title,
                     lv_event_cb_t back_cb, const char *back_hint = nullptr);
 lv_obj_t* buildOverlayScreen();
-// The resting look of a secondary button: "Later", an option not chosen.
-// After the button's own border width, which it overrides. Dark fills it with
-// LINE as it always has; on a light palette LINE is a mid tone that weighs
-// more than the light green primary beside it, so the button takes the
-// quiet row fill with the row's border.
-void uiSecondaryFill(lv_obj_t *btn);
+
+// A countdown drawn as a fill inside its button, `full_w` wide at the start.
+// It is the share of the time left and hangs from the button's right edge, so
+// its left edge travels with the reading direction as the time runs out. Set
+// from the loop on every pass rather than run as an lv_anim: a blocking fetch
+// would leave an animation running ahead of the time it shows. `drawn_w`
+// remembers the last width, so a pass without a change draws nothing.
+void uiCountdownFillSet(lv_obj_t *fill, lv_coord_t full_w, lv_coord_t *drawn_w,
+                        uint32_t remaining_ms, uint32_t total_ms);
+
+// Something lies over the main screen. Every overlay of this firmware covers
+// the whole panel, and nothing of the main screen does, so the size says it
+// without a list of screens that would fall behind the next one added.
+bool uiMainScreenCovered();
 
 // Frees a screen object that is about to be replaced and clears the pointer.
 // Call at the top of every build*Screen() function: without it the previous
@@ -58,13 +74,35 @@ void logLvMem(const char* tag, int rows);
 // running out between the second and the third was the crash above. Since
 // LVGL can fall back to PSRAM that crash is gone, but a list still stops
 // here: rows in PSRAM scroll with a stutter, so a list is no longer than the
-// old pool allowed.
+// old pool allowed. The location picker does not ask: a location it leaves
+// out cannot be chosen at all (more_info_screen.cpp).
 //
 // The reserve scales with the pointer width, so the same number covers the
 // device and the 64 bit host the simulator runs on, where every object is
 // about twice the size.
 #define LV_ROW_RESERVE_BYTES  (3072u * (sizeof(void*) / 4u))
+// A refusal is logged with the free heap, then at most once per this many ms
+// while the low lasts; the line counts the refusals it stands for.
+#define LV_ROW_REFUSAL_LOG_MS 10000u
 bool lvPoolHasRoomForRow();
+
+// A list that lvPoolHasRoomForRow() cut short is often cut by a passing low,
+// not by a full pool: a transfer's WiFi buffers hold some 25 kB of the
+// internal heap for a second or two (07.11.2026). A screen notes the cut and
+// builds the list again once there is room, a few times at most.
+#define LV_CUT_RETRY_MS  700
+#define LV_CUT_RETRIES   4
+struct LvCutRetry {
+  uint32_t cut_ms;   // lv_tick_get() when a list was cut, 0: none cut
+  uint8_t  tries;    // lists built again since the last reset
+};
+// lvPoolHasRoomForRow(), noting a refusal in `r`.
+bool lvRoomForRowNoted(LvCutRetry* r);
+// True once for a noted cut at least LV_CUT_RETRY_MS old, when there is room
+// for a row again and tries are left.
+bool lvCutRetryDue(LvCutRetry* r);
+// A list the user asked for: the tries start over.
+void lvCutRetryReset(LvCutRetry* r);
 
 // Neutral grey for a colour swatch with no usable colour behind it.
 #define SWATCH_FALLBACK_COLOR UI_COL_SWATCH_NONE
@@ -107,15 +145,48 @@ void spoolStartText(const SpoolStart& s, bool tare_inherited, char* out, size_t 
 // line. The caller sets the colour.
 lv_obj_t* labelOneLine(lv_obj_t* parent, const char* text, const lv_font_t* font, int max_w);
 
+// Makes an existing label one line of width w that ends in dots: the same
+// LV_LABEL_LONG_DOT, plus the fixed height of one line in the label's font,
+// without which LVGL wraps the text onto whatever sits below it. Call it once
+// the font is set, directly or through a style.
+void labelDotLine(lv_obj_t* l, lv_coord_t w);
+
 // A key of the number pads (tare_entry.cpp, price_pad.cpp, spool_id_pad.cpp):
 // a flat button with a soft outline, and its caption centred in it. One look
 // for the three pads.
 lv_obj_t* padButton(lv_obj_t* parent, int x, int y, int w, int h, uint32_t bg, uint32_t bg_pressed);
+
+// A question's frame: the dimmed screen in *slot (an earlier one released
+// first) and, centred on it, the box that is returned - w by h, the popup
+// border and radius, no padding, so its children are placed in its content
+// area. The weight popup and the questions behind it share it.
+lv_obj_t* uiPopupBox(lv_obj_t** slot, int w, int h);
 lv_obj_t* padLabel(lv_obj_t* btn, const char* text, uint32_t col, const lv_font_t* font);
+
+// One of the line icons of icons.h, tinted ink, centred in a filled circle of
+// the given diameter. The caller places the circle. Clicks pass through to the
+// button it sits on.
+lv_obj_t* uiIconDisc(lv_obj_t* parent, const lv_img_dsc_t* icon, int diameter,
+                     uint32_t bg, uint32_t ink);
 
 // The colour in the middle of a painted swatch as 0xRRGGBB, for choosing the
 // colour of text drawn across it.
 uint32_t swatchCenterRgb(const SpoolColor& c);
+
+// Shortens s in place until it fits max_w pixels in font, ending it in "..."
+// when it had to cut, on a UTF-8 boundary. LV_LABEL_LONG_DOT does this for a
+// label of one line; this is for one line among several in a single label,
+// which LVGL cannot dot line by line. The font has no ellipsis glyph.
+void uiFitLine(char* s, size_t n, const lv_font_t* font, lv_coord_t max_w);
+
+// The width s takes in font on one line, in pixels.
+lv_coord_t uiTextWidth(const char* s, const lv_font_t* font);
+
+// head and tail as one title line that fits between the 44 px back and close
+// buttons of a header, with only head shortened, so a count or a material at
+// the end stays whole. Cut by width rather than by characters: "Bambu Lab"
+// fits, "Bambu La" was what a cut at eight letters left.
+void uiFitHeaderTitle(char* out, size_t n, const char* head, const char* tail, const lv_font_t* font);
 
 // utf8Cut(), isHexColorWord() and colorNameClean() moved to
 // services/text_util.h, which the AMS parsers can reach too. Included
@@ -168,15 +239,23 @@ void markListBtnChosen(lv_obj_t* btn, bool active);
 struct SettingDesc;
 
 // The list body every settings screen uses, once instead of seven times.
+// Marked with UI_FLAG_OPTION_LIST, so a screen rebuilt in place can find it
+// and keep its scroll offset (ui/settings_refresh.cpp).
+#define UI_FLAG_OPTION_LIST LV_OBJ_FLAG_USER_1
 lv_obj_t* buildOptionList(lv_obj_t* parent);
+
+// A quiet heading inside such a list, over the rows that belong together
+// below it (Write tags: the two remaining-weight rows).
+lv_obj_t* addListSection(lv_obj_t* list, int text_id);
 
 // One row from its description: title, subtitle, help circle, ON/OFF and the
 // click, all decided by the descriptor. Replaces ~27 lines of hand written
 // LVGL per option, of which nine were the same arrow patch six files carried.
 lv_obj_t* addSettingRow(lv_obj_t* list, const SettingDesc& s);
 
-// Every row that belongs to the active backend and applies right now.
-void addSettingRows(lv_obj_t* list);
+// Every row of one section (SettingSection; 0 = the backend options) that
+// belongs to the active backend and applies right now, in table order.
+void addSettingRows(lv_obj_t* list, uint8_t section = 0);
 
 // ---------------------------------------------------------------------------
 //  Modal questions
@@ -197,3 +276,17 @@ void addSettingRows(lv_obj_t* list);
 // search still runs, and spoolmanRecheckTick() keeps retrying it while an
 // unknown tag lies on the pad, which is what makes standing aside free.
 bool uiModalWaiting();
+
+// How loudly a list row warns. A restart costs the user twenty seconds and
+// takes nothing away; a factory reset erases every setting on the device.
+// Painting both red would say they are the same kind of mistake to make.
+enum ListTone { TONE_PLAIN, TONE_WARN, TONE_DANGER };
+// Paints a makeListBtn() row amber or red: border, fill, icon and title.
+void listBtnTone(lv_obj_t* btn, ListTone tone);
+
+// Cancel, Close and Back: the row fill with a fine edge in the line tone, so
+// the button stands off any background, and the icon in front of the
+// caption, both neutral. Red stays for what destroys something.
+// Called on a finished button: takes its first label and its fill, so a
+// countdown fill added afterwards keeps working.
+void styleLeaveButton(lv_obj_t* btn, const char* icon = LV_SYMBOL_CLOSE);

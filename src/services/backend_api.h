@@ -5,11 +5,13 @@
 // A tag not found in a short list is unknown, not absent.
 bool backendLastListPartial();
 
+#include "services/spool_choice.h"
 #include <ArduinoJson.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "services/ams_slots.h"
 #include "services/backend.h"
+#include "services/filament_field_rules.h"
 #include "services/filaman_labels.h"
 #include "services/spool_detail.h"
 #include "services/tag_create.h"
@@ -284,6 +286,12 @@ int  backendCreateSpool(const char* base_url, int template_spool_id, int filamen
        float initial_weight, float spool_weight, float remaining_weight,
        int* out_spool_id = nullptr, uint32_t timeout_ms = 8000);
 
+// What a spool that exists now cost, in the backend's currency. BamBuddy keeps
+// a price per kilogram, which label_weight_g turns it into; the others keep it
+// on the spool. No write for a price of 0.
+int  backendPatchSpoolPrice(int spool_id, float price, float label_weight_g,
+       uint32_t timeout_ms = 5000);
+
 // A new spool from a tag, on every backend (services/tag_create.h).
 // First the plan, which only reads: whether the inventory has the tag's
 // filament, or how it would be created. BamBuddy keeps no filaments; its plan
@@ -293,6 +301,12 @@ struct TagSpoolValues {
   int   label_weight;   // nominal filament weight, g
   float remaining;      // what the spool starts with, g
   float price;          // what it cost, in the backend's currency; 0: not given
+  // The empty spool picked under the card's Options (services/spool_choice.h),
+  // 0 for none. Written to the new spool only, never to its filament or
+  // maker, whatever level the card's own tare came from.
+  int   chosen_tare_g = 0;
+  // BamBuddy's catalog entry for that spool, 0 for none.
+  int   chosen_catalog_id = 0;
 };
 struct TagCreateResult {
   int spool_id;
@@ -303,6 +317,15 @@ struct TagCreateResult {
   // A price was given and did not reach the server; the spool exists.
   bool price_lost;
 };
+// The empty spools the backend keeps for its makers, as choices of source
+// SCS_SERVER: Spoolman's vendors and FilaMan's manufacturers that have an
+// empty spool weight, BamBuddy's spool catalog (with its catalog id), and in
+// BamBuddy's Spoolman mode the vendors of the Spoolman server behind it.
+// Returns the HTTP code, *n how many it wrote. Loop task only.
+int backendServerSpools(SpoolChoice* out, int max, int* n);
+// The simulator's fake reads this to know whether the tree has it.
+#define BACKEND_SERVER_SPOOLS 1
+
 // The values travel as one struct since v0.8.3-beta.17; the simulator's
 // fake reads this to know which signature the tree has.
 #define BACKEND_TAG_SPOOL_VALUES 1
@@ -412,6 +435,13 @@ int  backendPatchSpoolLocation(const char* base_url, int spool_id,
 #define DRYING_FIELD_NAME  "Drying"
 int  backendPatchFilamentDrying(int filament_id, int spool_id, const char* value,
                                 uint32_t timeout_ms);
+// FilaMan 2.0 keeps it in two fields of its own (filament_field_rules.h).
+int  backendPatchFilamentDryingNative(int filament_id, const DryingFill& fill, uint32_t timeout_ms);
+// The link the server itself names for this spool in its "url" field, "" where
+// it names none or one that spoolLinkOk() refuses. Spoolman way only: FilaMan
+// and BamBuddy are translated and send none. Points into spool's document.
+const char* backendSpoolLink(JsonObjectConst spool);
+
 int  backendPatchSpoolLastDried(const char* base_url, int spool_id, const char* iso_datetime,
        uint32_t timeout_ms = 5000);
 
@@ -423,31 +453,45 @@ int  backendPatchSpoolLastDried(const char* base_url, int spool_id, const char* 
 bool backendCanPatchLastDried();
 
 // Whether the backend keeps a drying date of its own that a date kept
-// elsewhere could be moved into: a BamBuddy that sends last_dried_at (#2863).
+// elsewhere could be moved into: a BamBuddy that sends last_dried_at (#2863),
+// a FilaMan 2.4+ that does (filaman_dried.h).
 bool backendHasNativeLastDried();
 // Whether the last read of this spool took its drying date from Spoolman's
 // extra behind BamBuddy, which is what the migration moves. False elsewhere.
 bool backendLastDriedFromSpoolman(int spool_id);
 
 // Moves the drying date the scale kept in a BamBuddy note, or in Spoolman's
-// extra.last_dried behind it, into BamBuddy's own field. 0 when there was
-// nothing to move, otherwise the HTTP status. BACKEND_NOT_SUPPORTED off
-// BamBuddy.
+// extra.last_dried behind it, into BamBuddy's own field; on FilaMan the date
+// in custom_fields.last_dried into FilaMan's own. 0 when there was nothing to
+// move, otherwise the HTTP status. BACKEND_NOT_SUPPORTED on other backends.
 int  backendMigrateLastDried(int spool_id, uint32_t timeout_ms);
 
 // --- ams slots -----------------------------------------------
 
 // Whether the active backend can show the AMS at all. BamBuddy reads it from
-// the printer status, FilaMan from its display endpoint, Spoolman knows
-// nothing about printers. Asked before a button is drawn, so the way in is
+// the printer status, FilaMan from its display endpoint. Spoolman knows
+// nothing about printers, and has the view only through an AMS source
+// (ams_source.h). Asked before a button is drawn, so the way in is
 // simply absent rather than present and answering with an error.
 bool backendHasAmsView();
 
-// Whether a spool can be pinned to a bay from here. Only BamBuddy: FilaMan
-// does have an AMS assignment, but no model in which the scale names the bay
-// and the database takes it - there the scale opens a time window and the
-// server decides, which is what amsCommitWithWindow() does.
+// Whether a spool can be pinned to a bay from here. BamBuddy, and Spoolman
+// through an AMS source. Not FilaMan: it does have an AMS assignment, but no
+// model in which the scale names the bay and the database takes it - there
+// the scale opens a time window and the server decides, which is what
+// amsCommitWithWindow() does.
 bool backendCanAssignAmsSlot();
+
+// Whether the bay card may offer to take a spool out of the AMS: release the
+// bay, then ask for a shelf. Spoolman through an AMS source that says it can
+// unassign. BamBuddy could release a bay as well, but its card has no such
+// path yet and nobody has asked for one.
+bool backendCanTakeOutOfAms();
+
+// Whether the AMS calls below go to a server of their own: an AMS source
+// beside Spoolman. Its answers say nothing about the backend, so they stay out
+// of serverReachNote(): use amsReachNote() (services/server_reach.h).
+bool backendAmsIsSeparateServer();
 
 // The printers worth offering. Both backends answer with the active ones.
 int  backendListPrinters(AmsPrinterList& out, uint32_t timeout_ms = 8000);
@@ -457,8 +501,9 @@ int  backendListPrinters(AmsPrinterList& out, uint32_t timeout_ms = 8000);
 int  backendGetAmsState(int printer_id, AmsSlotState& out,
        uint32_t timeout_ms = 8000);
 
-// Pins a spool to a bay. BamBuddy only - see backendCanAssignAmsSlot() for
-// why FilaMan says no despite having an AMS assignment of its own.
+// Pins a spool to a bay. BamBuddy, or Spoolman through an AMS source - see
+// backendCanAssignAmsSlot() for why FilaMan says no despite having an AMS
+// assignment of its own.
 int  backendAssignAmsSlot(int spool_id, int printer_id, int ams_id, int tray_id,
        uint32_t timeout_ms = 8000);
 

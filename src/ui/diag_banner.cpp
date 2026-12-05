@@ -56,10 +56,12 @@ static void buildBanner() {
   lv_obj_set_style_text_color(banner_lbl, lv_color_hex(UI_COL_ALERT_TEXT), 0);
   lv_obj_set_style_text_font(banner_lbl, &lv_font_montserrat_ext_14, 0);
   lv_obj_align(banner_lbl, LV_ALIGN_LEFT_MID, 8, 0);
-  // Bounded like every other label in this row. A long translation has to run
-  // out of room rather than off the panel.
+  // Bounded like every other label in this row, one line high: LVGL dots a
+  // label only where its text is taller than the label. A long translation
+  // has to run out of room rather than off the panel or into a second line.
   lv_label_set_long_mode(banner_lbl, LV_LABEL_LONG_DOT);
   lv_obj_set_width(banner_lbl, 464);
+  lv_obj_set_height(banner_lbl, lv_font_get_line_height(&lv_font_montserrat_ext_14));
 }
 
 void updateDiagBanner() {
@@ -77,6 +79,13 @@ void updateDiagBanner() {
   }
 
   if (!banner) buildBanner();
+  // An unfinished calibration is a reminder, put off on purpose in the setup
+  // - amber. Missing or misbehaving hardware stays red.
+  const bool reminder = (c == DIAG_SCALE_UNCALIBRATED);
+  lv_obj_set_style_bg_color(banner, lv_color_hex(reminder ? UI_COL_AMBER_BG : UI_COL_BAD_BG), 0);
+  lv_obj_set_style_bg_color(banner, lv_color_hex(reminder ? UI_COL_AMBER_BG_PRESSED : UI_COL_ALERT_BG_PRESSED),
+                            LV_STATE_PRESSED);
+  lv_obj_set_style_text_color(banner_lbl, lv_color_hex(reminder ? UI_COL_WARN : UI_COL_ALERT_TEXT), 0);
 
   // T() hands back a pointer into flash, which LVGL cannot read - it has to be
   // copied into RAM first. Two of them are pasted together here, so the buffer

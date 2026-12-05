@@ -9,7 +9,11 @@
 #include "dried_action.h"
 #include "hardware/sd_logger.h"
 #include "loading_overlay.h"
+#include "ams_view.h"
+#include "more_info_screen.h"
 #include "services/backend.h"
+#include "services/ams_pick.h"
+#include "services/location_display_rules.h"
 #include "services/backend_api.h"
 #include "services/server_reach.h"
 #include "services/dried_batch.h"
@@ -20,6 +24,8 @@
 #include "status_picker.h"
 #include "theme.h"
 #include "ui_common.h"
+#include "ui/ams_mark.h"
+#include "ui/color_tile_popup.h"
 
 // Last, and after everything that pulls in ArduinoJson: its template
 // parameter T collides with the T() macro this header defines.
@@ -48,6 +54,7 @@
 #define AMSD_VF           16
 
 #define AMSD_SWATCH       42
+#define AMSD_SWATCH_TAP_EXT_PX 10  // a tap this far past the swatch opens the colour tile
 #define AMSD_ID_X         60
 #define AMSD_ID_W         46
 #define AMSD_MAT_X        114
@@ -99,6 +106,7 @@ static AmsUnitSpools s_unit;
 static bool s_dried_pending     = false;
 static bool s_dried_all_pending = false;
 static bool s_status_pending    = false;
+static bool s_takeout_pending   = false;
 static int  s_status_pick       = 0;
 // Set when a write failed, so the redraw can say so instead of looking as if
 // nothing had happened.
@@ -139,9 +147,16 @@ static bool canEditStatus(const AmsSpoolDetail& d) {
 
 static void askCloseCb(lv_event_t* e) { releaseScreen(&s_ask); }
 
+// The card asks one of two questions in the same box: record today's drying,
+// or take the spool out of the AMS. Which one stands is kept here, so the
+// solid answer knows what it confirms.
+enum AmsdAsk : uint8_t { AMSD_ASK_DRIED, AMSD_ASK_TAKEOUT };
+static AmsdAsk s_ask_kind = AMSD_ASK_DRIED;
+
 static void askYesCb(lv_event_t* e) {
   releaseScreen(&s_ask);
-  s_dried_pending = true;
+  if (s_ask_kind == AMSD_ASK_TAKEOUT) s_takeout_pending = true;
+  else                                s_dried_pending = true;
 }
 
 static void askAllCb(lv_event_t* e) {
@@ -215,11 +230,16 @@ static bool offerDriedAll() {
 
 static void oneLine(lv_obj_t* l, int w, const lv_font_t* font);
 
-static void showDriedAsk() {
+static void showSpoolAsk(AmsdAsk kind) {
   releaseScreen(&s_ask);
-  if (!lvPoolHasRoomForRow()) return;
+  // No lvPoolHasRoomForRow() here: that limit keeps long lists out of PSRAM,
+  // where they scroll with a stutter. This is one box the user just asked
+  // for, and refusing it left the tap without any answer once the card had
+  // brought internal RAM within a few hundred bytes of the reserve.
+  s_ask_kind = kind;
+  const bool takeout = (kind == AMSD_ASK_TAKEOUT);
   // Decided once, so the whole box is drawn for one question or the other.
-  const bool all = offerDriedAll();
+  const bool all = !takeout && offerDriedAll();
   const int  box_h = all ? AMSD_ASK_H_ALL : AMSD_ASK_H;
 
   s_ask = lv_obj_create(lv_scr_act());
@@ -250,8 +270,8 @@ static void showDriedAsk() {
   // font for a single glyph.
   lv_obj_t* icon = lv_label_create(box);
   if (icon) {
-    lv_label_set_text(icon, LV_SYMBOL_TINT);
-    lv_obj_set_style_text_color(icon, lv_color_hex(UI_COL_DRY), 0);
+    lv_label_set_text(icon, takeout ? LV_SYMBOL_UPLOAD : LV_SYMBOL_TINT);
+    lv_obj_set_style_text_color(icon, lv_color_hex(takeout ? UI_COL_ACCENT : UI_COL_DRY), 0);
     lv_obj_set_style_text_font(icon, UI_FONT_ICON, 0);
     lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, AMSD_ASK_ICON_Y);
   }
@@ -261,7 +281,8 @@ static void showDriedAsk() {
     char buf[96];
     // "for this spool" only where the question is about one spool: with the
     // unit on offer, which spool is meant is what the answer says.
-    copyT(buf, sizeof(buf), all ? STR_AMSD_DRIED_Q_ALL : STR_AMSD_DRIED_Q);
+    copyT(buf, sizeof(buf), takeout ? STR_AMSD_TAKEOUT_Q
+                          : all   ? STR_AMSD_DRIED_Q_ALL : STR_AMSD_DRIED_Q);
     lv_label_set_text(q, buf);
     lv_obj_set_style_text_color(q, lv_color_hex(UI_COL_INK), 0);
     lv_obj_set_style_text_font(q, UI_FONT_HEADLINE, 0);
@@ -347,11 +368,11 @@ static void showDriedAsk() {
     if (btn) {
       lv_obj_set_size(btn, AMSD_ASK_ALL_W, AMSD_ASK_ALL_H);
       lv_obj_set_pos(btn, AMSD_ASK_BTN_X_L, AMSD_ASK_ALL_Y);
+      lv_obj_set_style_radius(btn, UI_RADIUS_BTN, 0);
       lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_GO_BG), 0);
       lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_OK_BG_PRESSED), LV_STATE_PRESSED);
       lv_obj_set_style_border_color(btn, lv_color_hex(UI_COL_ACCENT), 0);
       lv_obj_set_style_border_width(btn, 1, 0);
-      lv_obj_set_style_radius(btn, UI_RADIUS_BTN, 0);
       lv_obj_set_style_shadow_width(btn, 0, 0);
       lv_obj_add_event_cb(btn, askAllCb, LV_EVENT_CLICKED, nullptr);
       lv_obj_t* l = lv_label_create(btn);
@@ -370,7 +391,8 @@ static void showDriedAsk() {
   }
 
   struct { int str_id; bool primary; lv_event_cb_t cb; } b[2] = {
-    { all ? STR_AMSD_DRIED_ONE : STR_BTN_CONFIRMED, true,  askYesCb   },
+    { takeout ? STR_AMSD_TAKEOUT_BTN
+      : all   ? STR_AMSD_DRIED_ONE : STR_BTN_CONFIRMED,    true,  askYesCb   },
     { STR_CANCEL,                                   false, askCloseCb },
   };
   for (int i = 0; i < 2; i++) {
@@ -379,11 +401,6 @@ static void showDriedAsk() {
     lv_obj_set_size(btn, AMSD_ASK_BTN_W, AMSD_ASK_BTN_H);
     lv_obj_set_pos(btn, i == 0 ? AMSD_ASK_BTN_X_L : AMSD_ASK_BTN_X_R,
                    box_h - AMSD_ASK_BTN_H - AMSD_ASK_BTN_GAP_B);
-    lv_obj_set_style_bg_color(btn,
-      lv_color_hex(b[i].primary ? UI_COL_OK_BG : UI_COL_BAD_BG), 0);
-    lv_obj_set_style_bg_color(btn,
-      lv_color_hex(b[i].primary ? UI_COL_OK_BG_PRESSED : UI_COL_BAD_BG_PRESSED),
-      LV_STATE_PRESSED);
     lv_obj_set_style_radius(btn, UI_RADIUS_BTN, 0);
     lv_obj_set_style_shadow_width(btn, 0, 0);
     lv_obj_add_event_cb(btn, b[i].cb, LV_EVENT_CLICKED, nullptr);
@@ -392,17 +409,29 @@ static void showDriedAsk() {
       char t[24];
       copyT(t, sizeof(t), b[i].str_id);
       lv_label_set_text(l, t);
-      lv_obj_set_style_text_color(l,
-        lv_color_hex(b[i].primary ? UI_COL_OK_TEXT : UI_COL_BAD_TEXT), 0);
       lv_obj_set_style_text_font(l, UI_FONT_TITLE, 0);
       lv_obj_center(l);
+      if (b[i].primary) uiBtnRole(btn, BTN_CONFIRM);
+      else              styleLeaveButton(btn);
     }
   }
 }
 
 static void driedCellCb(lv_event_t* e) {
   if (!canEdit(s_det) || driedBatchBusy()) return;
-  showDriedAsk();
+  showSpoolAsk(AMSD_ASK_DRIED);
+}
+
+// Taking a spool out of the AMS: release the bay, then ask for a shelf. Only
+// where the backend can release a bay, and only for a bay with a spool on
+// file - an empty bay has nothing to take out.
+static bool canTakeOut(const AmsSpoolDetail& d) {
+  return canEdit(d) && backendCanTakeOutOfAms();
+}
+
+static void locationCellCb(lv_event_t* e) {
+  if (!canTakeOut(s_det)) return;
+  showSpoolAsk(AMSD_ASK_TAKEOUT);
 }
 
 // The answer comes back from status_picker.cpp a pass after its overlay is
@@ -559,20 +588,15 @@ static void buildHeader(lv_obj_t* box, const AmsSpoolDetail& d) {
   if (!x) return;
   lv_obj_set_size(x, AMSD_CLOSE, AMSD_CLOSE);
   lv_obj_align(x, LV_ALIGN_RIGHT_MID, -AMSD_PAD, 0);
-  lv_obj_set_style_bg_color(x, lv_color_hex(UI_COL_BAD_BG), 0);
-  lv_obj_set_style_bg_color(x, lv_color_hex(UI_COL_BAD_BG_PRESSED), LV_STATE_PRESSED);
-  lv_obj_set_style_border_width(x, 1, 0);
-  lv_obj_set_style_border_color(x, lv_color_hex(UI_COL_BAD_BG_PRESSED), 0);
   lv_obj_set_style_radius(x, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(x, 0, 0);
   lv_obj_add_event_cb(x, closeCb, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* xl = lv_label_create(x);
   if (xl) {
     lv_label_set_text(xl, LV_SYMBOL_CLOSE);
-    lv_obj_set_style_text_color(xl, lv_color_hex(UI_COL_BAD_TEXT), 0);
     lv_obj_set_style_text_font(xl, UI_FONT_TITLE, 0);
     lv_obj_center(xl);
   }
+  uiBtnRole(x, BTN_CLOSE);
 }
 
 static void buildDivider(lv_obj_t* box, int y) {
@@ -584,6 +608,31 @@ static void buildDivider(lv_obj_t* box, int y) {
   lv_obj_set_style_border_width(d, 0, 0);
   lv_obj_set_style_radius(d, 0, 0);
   lv_obj_set_style_pad_all(d, 0, 0);
+}
+
+// The bay's colour in large: its colour name where the backend has one,
+// the trade name otherwise.
+static ColorTileSpec amsTileSpec() {
+  const char* name = s_det.color_name[0] ? s_det.color_name : s_det.name;
+  return ColorTileSpec{s_det.color, SpoolColor{}, name};
+}
+
+// "Printing now" while the printer prints from this bay, "loaded" while it
+// only holds it - Bambu names the loaded bay when idle too - and on a
+// dual-nozzle printer which hotend. False when the bay is not in the printer.
+static bool inUseNote(const AmsSpoolDetail& d, char* out, size_t n) {
+  if (!d.feeding && d.hotend == AMS_HOTEND_NONE) return false;
+  const bool printing = d.feeding && d.printing;
+  int id;
+  if (d.hotend == AMS_HOTEND_LEFT) {
+    id = printing ? STR_AMSD_PRINTING_LEFT : STR_AMSD_LOADED_LEFT;
+  } else if (d.hotend == AMS_HOTEND_RIGHT) {
+    id = printing ? STR_AMSD_PRINTING_RIGHT : STR_AMSD_LOADED_RIGHT;
+  } else {
+    id = printing ? STR_AMSD_PRINTING : STR_AMSD_LOADED;
+  }
+  copyT(out, n, id);
+  return true;
 }
 
 // Swatch, id, material, trade name - what identifies the spool, on one line.
@@ -599,6 +648,11 @@ static void buildIdentity(lv_obj_t* box, const AmsSpoolDetail& d) {
     lv_obj_clear_flag(sw, LV_OBJ_FLAG_SCROLLABLE);
     if (d.color.valid) swatchPaint(sw, d.color);
     else lv_obj_set_style_bg_color(sw, lv_color_hex(UI_COL_EMPTY), 0);
+    colorTileAttach(sw, amsTileSpec, AMSD_SWATCH_TAP_EXT_PX);
+    // The same badge the grid puts on the bay, so the two read alike.
+    if (d.feeding || d.hotend != AMS_HOTEND_NONE) {
+      amsMarkBadge(sw, d.hotend, d.feeding);
+    }
   }
 
   // The id caption doubles as the place the tag binding is reported: a spool
@@ -774,30 +828,38 @@ static void buildWeight(lv_obj_t* box, const AmsSpoolDetail& d, int reserve_righ
   // showing the wrong spool altogether is the bigger thing to know. It names
   // the fact and leaves the conclusion to the user - a PCTG spool a printer
   // was told to treat as PETG trips this too, and is no fault at all.
+  // The printer's own state goes first: it is the one live fact on the card,
+  // and the rest of the line follows it rather than being pushed out.
   char note[112] = "";
+  const bool in_use = inUseNote(d, note, sizeof(note));
+  char rest[112] = "";
   if (!d.found) {
-    copyT(note, sizeof(note), d.spool_id > 0 ? STR_AMSD_FAIL : STR_AMSD_NO_SPOOL);
+    copyT(rest, sizeof(rest), d.spool_id > 0 ? STR_AMSD_FAIL : STR_AMSD_NO_SPOOL);
   } else if (d.type_conflict) {
     char fmt[72], said[88];
     copyT(fmt, sizeof(fmt), STR_AMSD_TYPE_CONFLICT);
     snprintf(said, sizeof(said), fmt, d.printer_type);
-    snprintf(note, sizeof(note), LV_SYMBOL_WARNING " %s", said);
+    snprintf(rest, sizeof(rest), LV_SYMBOL_WARNING " %s", said);
   } else if (!known) {
-    copyT(note, sizeof(note), STR_AMSD_NO_WEIGHT);
+    copyT(rest, sizeof(rest), STR_AMSD_NO_WEIGHT);
   }
   if (d.backup_of[0]) {
     char fmt[24], b[40];
     copyT(fmt, sizeof(fmt), STR_AMSD_BACKUP);
     snprintf(b, sizeof(b), fmt, d.backup_of);
+    if (rest[0]) strncat(rest, " - ", sizeof(rest) - strlen(rest) - 1);
+    strncat(rest, b, sizeof(rest) - strlen(rest) - 1);
+  }
+  if (rest[0]) {
     if (note[0]) strncat(note, " - ", sizeof(note) - strlen(note) - 1);
-    strncat(note, b, sizeof(note) - strlen(note) - 1);
+    strncat(note, rest, sizeof(note) - strlen(note) - 1);
   }
   if (note[0]) {
     lv_obj_t* n = lv_label_create(box);
     if (n) {
       lv_label_set_text(n, note);
       lv_obj_set_style_text_color(n,
-        lv_color_hex(d.type_conflict ? UI_COL_WARN : UI_COL_INK_SOFT), 0);
+        lv_color_hex(d.type_conflict ? UI_COL_WARN : in_use ? UI_COL_ACCENT : UI_COL_INK_SOFT), 0);
       lv_obj_set_style_text_font(n, UI_FONT_CAPTION, 0);
       // Size before position, and a real height: with LV_SIZE_CONTENT the
       // label grows downwards instead of ellipsising, which is how the second
@@ -818,7 +880,12 @@ static void buildGrid(lv_obj_t* box, const AmsSpoolDetail& d) {
   char nozzle[24];
   nozzleText(d, nozzle, sizeof(nozzle));
   cell(box, AMSD_CA, AMSD_R2, STR_LBL_TEMP, nozzle, UI_COL_INK_2);
-  cell(box, AMSD_CB, AMSD_R2, STR_BTN_LOCATION, d.location, UI_COL_ACCENT);
+  // A frame where the spool can be taken out of the AMS from here: its
+  // location is what changes when it is.
+  char location_shown[sizeof(d.location)];
+  locationForDisplay(d.location, location_shown, sizeof(location_shown));
+  cell(box, AMSD_CB, AMSD_R2, STR_BTN_LOCATION, location_shown, UI_COL_ACCENT,
+       UI_FONT_BODY, canTakeOut(d) ? locationCellCb : nullptr);
 
   // Used on the left, dried on the right - the order the main screen puts
   // them in. The same two dates in the other order on the next screen is the
@@ -1001,16 +1068,45 @@ void showAmsDetailPopup(const AmsSpoolDetail& d) {
 }
 
 void handleAmsDetailDeferredActions() {
-  if (!s_dried_pending && !s_dried_all_pending && !s_status_pending) return;
+  if (!s_dried_pending && !s_dried_all_pending && !s_status_pending &&
+      !s_takeout_pending) return;
   // The card has to be up: every write redraws it, and a card taken down
   // while the question stood means the user moved on.
   if (!s_pop) {
     s_dried_pending = s_dried_all_pending = s_status_pending = false;
+    s_takeout_pending = false;
     return;
   }
 
   const int spool_id = s_det.spool_id;
   s_write_failed = false;
+
+  // Out of the AMS: the bay is released first, and only a released bay leads
+  // on to the shelf. Asking for a shelf while the source still holds the
+  // spool in the bay would put it in two places at once.
+  if (s_takeout_pending) {
+    s_takeout_pending = false;
+    loadingOverlayShow(T(STR_AMSD_SAVING));
+    const int code = amsReachNote(backendUnassignAmsSlot(spool_id, amsViewPrinterId(),
+                                       s_det.ams_id, s_det.tray_id, 8000), true);
+    loadingOverlayHide();
+    logSDf("AMSDETAIL: spool %d out of bay %d/%d, HTTP %d", spool_id,
+           (int)s_det.ams_id, (int)s_det.tray_id, code);
+    if (code == 200) {
+      // Copied first: closing the card is what frees s_det for the next one.
+      char loc[SD_LOCATION_MAX];
+      snprintf(loc, sizeof(loc), "%s", s_det.location);
+      // The name the assignment wrote is wrong the moment the bay is free.
+      // A shelf the user named stays, even if no new one is chosen.
+      char auto_loc[SD_LOCATION_MAX];
+      amsLocationName(auto_loc, sizeof(auto_loc), amsViewPrinterName(), s_det.ams_id);
+      const bool clear_on_cancel = (loc[0] && strcmp(loc, auto_loc) == 0);
+      closeAmsDetailPopup();
+      requestLocationPickerFor(spool_id, loc, clear_on_cancel);
+      return;
+    }
+    s_write_failed = true;
+  }
 
   // The whole unit, handed to a task of its own. Only started here: the card
   // is redrawn below showing it running, and amsDetailBatchTick() collects

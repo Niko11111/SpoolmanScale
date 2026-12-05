@@ -1,3 +1,4 @@
+#include <strings.h>
 #include "spoolman_lookup.h"
 #include "spoolman_lookup_internal.h"
 #include "app/app_state.h"
@@ -29,7 +30,9 @@ bool spoolHasAnyTag(JsonObjectConst spool);
 #include "services/backend_api.h"
 #include "services/filaman_api.h"
 #include "services/http_progress.h"
+#include "services/recheck_pace.h"
 #include "services/server_reach.h"
+#include "services/server_refusal.h"
 #include "services/spool_cache.h"
 #include "services/spool_tare.h"
 #include "services/spoolman_actions.h"
@@ -563,7 +566,7 @@ void applyServerColor(const String& sm_color, bool is_bambu_tag) {
   spoolColorParse(sm_color.c_str(), &server);
   const SpoolColor shown = is_bambu_tag ? spoolColorResolve(g_tag.color, server) : server;
   if (!shown.valid) return;
-  swatchPaint(lbl_color_swatch, shown);
+  mainSwatchPaint(shown, is_bambu_tag ? tagSecondColor(shown) : nullptr);
   // The raw server value rather than the parsed one, so a malformed colour is
   // visible in the log instead of silently reading as grey.
   Serial.printf("Color set: tag %s, server '%s'\n", g_tag.color_hex, sm_color.c_str());
@@ -628,6 +631,7 @@ void querySpoolmanById(int spool_id) {
 
   sm_found        = true;
   sm_id           = spool["id"] | 0;
+  snprintf(sm_page_url, sizeof(sm_page_url), "%s", backendSpoolLink(spool));
   // One spool, asked for by id: a duplicate count left over from the last
   // scan would keep the status line saying "more than one answered".
   sm_dup_count    = 0;
@@ -649,8 +653,7 @@ void querySpoolmanById(int spool_id) {
 
   String fil_name = spool["filament"]["name"] | String("");
   fil_name.trim();
-  strncpy(sm_filament_name, fil_name.c_str(), sizeof(sm_filament_name)-1);
-  sm_filament_name[sizeof(sm_filament_name)-1] = '\0';
+  smFilamentNameSet(fil_name.c_str());
 
   // Location - Spoolman gibt location als einfachen String zurück
   sm_location_id = 0;
@@ -724,6 +727,9 @@ void querySpoolmanById(int spool_id) {
   }
   applyServerColor(sm_color, is_bambu_tag);
   if (tagSpoolLookupShowsSpool()) applyTagSpoolView();
+  mainShowBackendTemp({spool["filament"]["x_extruder_temp_min"] | 0,
+                       spool["filament"]["settings_extruder_temp"] | 0,
+                       is_bambu_tag, sm_material_global});
 
   // Update display labels
   showSpoolRemaining();
@@ -782,6 +788,10 @@ void scheduleRescan(const char* uid, const char* format) {
 // plain uid, and g_tag only carries the former reliably.
 static char s_last_query[48] = {0};
 
+bool lookupWasFor(const char* uid_str) {
+  return uid_str && uid_str[0] && strcasecmp(s_last_query, uid_str) == 0;
+}
+
 // Whether the last lookup ended in a real "not in the inventory", the only
 // answer that makes a later hit a binding made from outside. A lookup that
 // failed on the way, or withheld its verdict over a partial list, says nothing
@@ -803,6 +813,11 @@ bool lookupUnknownIsCertain() { return s_verdict_certain; }
 // spool nobody had been able to ask about.
 static bool s_lost_connection = false;
 
+// The text of a lookup that ended without an answer, -1 otherwise. The status
+// line reads it for the same reason: "API error" below and "not in Spoolman"
+// above told the user two things, and only one was known.
+static int s_failure_text = -1;
+
 // The recheck's pace. The gap is measured from the END of the last probe, 0
 // until the tick has seen the current lookup: measured from its start, a probe
 // that took the whole 5 s connect timeout was already due again on the next
@@ -810,6 +825,10 @@ static bool s_lost_connection = false;
 // gap and the first probe waits a full gap after the lookup itself.
 static uint32_t s_recheck_end_ms = 0;
 static uint32_t s_recheck_gap_ms = TAG_RECHECK_MS;
+// When the lookup began: with the last touch of the display, the start of the
+// count in recheck_pace.h.
+static uint32_t s_recheck_since_ms = 0;
+static RecheckPhase s_recheck_phase = RECHECK_PHASE_FAST;
 // Counts lookups. A probe started under one lookup and answered after the
 // next has begun is about a verdict that no longer stands.
 static uint32_t s_lookup_epoch = 0;
@@ -846,6 +865,7 @@ bool spoolmanTagResolvesAt(const char* base, const char* query, bool* out_unansw
   DeserializationError err = DeserializationError::Ok;
   bool hit = false;
   int code = 0;
+  const uint32_t refusals_before = serverRefusalCount();
 
   // Every backend has a cheap lookup by tag, so this works for all three. The
   // one split: with Spoolman's own relation selected there is no extra field
@@ -866,7 +886,8 @@ bool spoolmanTagResolvesAt(const char* base, const char* query, bool* out_unansw
 
   // A server that did not answer the first request will not answer the second
   // either, and each of them can hold the loop for the whole connect timeout.
-  if (!hit && !serverReachIsNetworkFailure(code)) {
+  // Nor will one that just refused us.
+  if (!hit && !serverReachIsNetworkFailure(code) && serverRefusalCount() == refusals_before) {
     code = backendFindSpoolByTag(base, query, doc, 5000, &err, &filter);
     if (code == 200 && !err) {
       // Verified exactly: FilaMan's search is a substring match, so an
@@ -879,7 +900,10 @@ bool spoolmanTagResolvesAt(const char* base, const char* query, bool* out_unansw
         }
     }
   }
-  if (out_unanswered) *out_unanswered = !hit && serverReachIsNetworkFailure(code);
+  if (out_unanswered) {
+    *out_unanswered = !hit && (serverReachIsNetworkFailure(code) ||
+                               serverRefusalCount() != refusals_before);
+  }
   return hit;
 }
 
@@ -897,12 +921,40 @@ static bool recheckCollect(bool* out_hit) {
     // the probe, but a server that does not answer needs no more questions.
     s_recheck_gap_ms = s_recheck_gap_ms >= TAG_RECHECK_MAX_MS / 2
                          ? TAG_RECHECK_MAX_MS : s_recheck_gap_ms * 2;
-    logSDf("Recheck: no answer from the backend after %lu ms, next try in %lus",
+    logSDf("Recheck: no usable answer from the backend after %lu ms, next try in %lus",
            (unsigned long)r.ms, (unsigned long)(s_recheck_gap_ms / 1000));
     return false;
   }
   *out_hit = r.hit;
   return true;
+}
+
+// Time since the spool was put down or the display touched, whichever is later.
+static uint32_t recheckQuietMs() {
+  const uint32_t since_lookup = millis() - s_recheck_since_ms;
+  const uint32_t since_touch = lv_disp_get_inactive_time(nullptr);
+  return since_lookup < since_touch ? since_lookup : since_touch;
+}
+
+static void recheckLogPhase(RecheckPhase phase) {
+  if (phase == s_recheck_phase) return;
+  s_recheck_phase = phase;
+  if (phase == RECHECK_PHASE_SLOW)      logSD("Recheck: tag left unknown, asking once a minute");
+  else if (phase == RECHECK_PHASE_OVER) logSD("Recheck: tag left unknown, stopped until the display is touched or the spool is put down again");
+  else                                  logSD("Recheck: display touched, asking every few seconds again");
+}
+
+// Whether the next question is due, by the pace and by what the server asked.
+static bool recheckDue() {
+  // `| 1` keeps a probe that ends at millis() == 0 from reading as "not seen".
+  if (!s_recheck_end_ms) { s_recheck_end_ms = millis() | 1; return false; }
+  if (serverPauseActive()) return false;
+  const uint32_t quiet = recheckQuietMs();
+  recheckLogPhase(recheckPhase(quiet));
+  const uint32_t gap = recheckPacedGap(quiet, s_recheck_gap_ms);
+  if (gap == RECHECK_STOPPED) return false;
+  // Signed difference, so this survives the millis() rollover.
+  return (int32_t)(millis() - s_recheck_end_ms) >= (int32_t)gap;
 }
 
 void spoolmanRecheckTick() {
@@ -922,10 +974,7 @@ void spoolmanRecheckTick() {
     if (!sm_reachable) return;
     if (isSpoolFlowIdInputOpen()) return;   // the user is busy picking a spool
 
-    // `| 1` keeps a probe that ends at millis() == 0 from reading as "not seen".
-    if (!s_recheck_end_ms) { s_recheck_end_ms = millis() | 1; return; }
-    // Signed difference, so this survives the millis() rollover.
-    if ((int32_t)(millis() - s_recheck_end_ms) < (int32_t)s_recheck_gap_ms) return;
+    if (!recheckDue()) return;
     // FilaMan keeps one "list stopped short" flag for everything off the loop:
     // a probe beside a list on the other core could set it for that list.
     if (backendListBusy()) return;
@@ -996,7 +1045,11 @@ void spoolmanRescanTick() {
 void paintLookupFailure(int code, int fallback_id) {
   const bool no_conn = serverReachIsNetworkFailure(serverReachNote(code, false));
   s_lost_connection = no_conn;
-  lv_label_set_text(lbl_spoolman_weight, T(no_conn ? STR_NO_CONNECTION : fallback_id));
+  // A server that answered "no" is named for what it said.
+  const ServerRefusal refused = serverRefusalOf(code);
+  const int text_id = refused != REFUSAL_NONE ? serverRefusalTitleId(refused) : fallback_id;
+  s_failure_text = text_id;
+  lv_label_set_text(lbl_spoolman_weight, T(no_conn ? STR_NO_CONNECTION : text_id));
   lv_obj_set_style_text_color(lbl_spoolman_weight, lv_color_hex(UI_COL_BAD_TEXT), 0);
 }
 
@@ -1157,8 +1210,11 @@ void querySpoolman(const char* tray_uuid, LookupOrigin origin) {
   s_verdict_unknown = false;
   s_verdict_certain = false;
   s_lost_connection = false;
+  s_failure_text = -1;
   s_recheck_end_ms = 0;
   s_recheck_gap_ms = TAG_RECHECK_MS;
+  s_recheck_since_ms = millis();
+  s_recheck_phase = RECHECK_PHASE_FAST;
   s_lookup_epoch++;
   s_shadow = SHADOW_NOT_ASKED;
   // A 4-byte MIFARE tag is looked up by its UID through the same call, so
@@ -1193,11 +1249,11 @@ void querySpoolman(const char* tray_uuid, LookupOrigin origin) {
   if (!is_bambu_tag && !tagCachedHasRecord()) {
     lv_label_set_text(lbl_material, "-");
     lv_label_set_text(lbl_vendor, "-");
-    swatchPaint(lbl_color_swatch, SpoolColor{});
+    mainSwatchPaint(SpoolColor{}, nullptr);
   }
   sm_last_dried[0] = '\0';
   sm_article_nr[0] = '\0';
-  sm_filament_name[0] = '\0';
+  smFilamentNameClear();
   sm_material_global[0] = '\0';
   sm_color_global[0] = '\0';
   sm_last_used[0] = '\0';
@@ -1206,11 +1262,13 @@ void querySpoolman(const char* tray_uuid, LookupOrigin origin) {
   sm_found = false;
   sm_archived = false;
   sm_id = 0;
+  sm_page_url[0] = '\0';
   sm_dup_count = 0;
   tagSpoolLookupClear();
   for (uint8_t i = 0; i < TAG_FIELD_EXTRA_COUNT; i++) sm_tag_values[i][0] = '\0';
   sm_hw_uid_value[0] = '\0';
   sm_spool_weight = 0;
+  sm_tare_source = TARE_NONE;
   sm_remaining = 0;
   sm_total = 1000;
   lv_timer_handler();
@@ -1237,6 +1295,7 @@ void querySpoolman(const char* tray_uuid, LookupOrigin origin) {
   filter_spool["initial_weight"] = true;
   filter_spool["spool_weight"] = true;
   filter_spool["last_used"] = true;
+  filter_spool["url"] = true;
   filter_spool["location"] = true;
   // Every tag field, not just the selected one: the fallback pass above reads
   // whichever one a spool is actually bound through. The keys come from the
@@ -1276,6 +1335,7 @@ void querySpoolman(const char* tray_uuid, LookupOrigin origin) {
   // through this filter read as having no drying advice, and the filament
   // was patched again on each Bambu lookup.
   filter_spool["filament"]["extra"][DRYING_FIELD] = true;
+  filter_spool["filament"][DRYING_NATIVE_KEY] = true;
   filter_spool["extra"][DRYING_FIELD] = true;
   if (filter.overflowed())
     logSD("Backend: scan filter overflowed, fields will be missing");
@@ -1595,3 +1655,4 @@ void querySpoolman(const char* tray_uuid, LookupOrigin origin) {
 }
 
 bool lookupLostConnection() { return s_lost_connection; }
+int  lookupFailureText() { return s_failure_text; }

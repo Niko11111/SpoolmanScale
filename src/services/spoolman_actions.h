@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+
 // Returns the HTTP status, 200 on success. PATCH_WEIGHT_NO_TARGET when it
 // never got as far as a request, and PATCH_WEIGHT_ASKING when the cap check
 // below deferred to the popup and nothing was written at all. Most callers
@@ -52,14 +54,39 @@ bool patchSpoolTagTakeNativeMissing();
 // and an unlink that never arrived is not reported as done.
 bool tagBindingFailedOnNetwork();
 
+// `bambu_chip_uid`: `uuid` is the UID of a Bambu chip rather than its tray
+// uuid, for a further chip linked before its tray uuid was read. Spoolman's
+// own tag relation then stores it as format "bambu"; every other field takes
+// the value as it is.
 bool patchSpoolTag(int spool_id, const char* uuid,
                    const char* const* field_values = nullptr,
-                   bool additional = false);
+                   bool additional = false, bool bambu_chip_uid = false);
 
 // Unlink. `all` clears every tag field the spool is bound through; otherwise
 // only `uid` is taken out of the list field that holds it, leaving the other
 // UIDs of that spool alone.
 void unlinkCardUid(int spool_id, const char* uid, bool all);
+
+// Takes the tag on the reader (g_tag) off spool_id, on every backend: Spoolman
+// through unlinkCardUid(), FilaMan and BamBuddy through their one tag place.
+// Reads the bindings the last lookup captured (sm_tag_values and co.), so
+// spool_id has to be the spool the scale shows. Shared by More Info and the
+// tag page. tagBindingFailedOnNetwork() says afterwards whether it arrived.
+// Loop task only.
+void unlinkTagOnReader(int spool_id, bool all);
+
+// nfc_uid: the tags a scale wrote itself. FilaStation's convention, shared:
+// a UID in the spool's extra field nfc_uid is a MIFARE tag one of the scales
+// wrote, and either may write it again when the spool changes. Original tags
+// are not in it and are left alone unless the user explicitly asks.
+// Spoolman only; on the other backends these do nothing.
+// `value` is the field as the spool record holds it (sp["extra"]["nfc_uid"]).
+bool spoolNfcUidListed(const char* value, const uint8_t uid[4]);
+// After a verified write. Creates the field when the server lacks it.
+void spoolNfcUidAdd(int spool_id, const char* value, const uint8_t uid[4]);
+// Part of an unlink: takes `uid` out of the list, or empties it (`all`).
+// Fetches the spool: loop task only.
+void spoolNfcUidForget(int spool_id, const char* uid, bool all);
 
 // Appends the hardware uid of the tag on the reader to extra.rfid_tag, beside
 // whatever binds the spool. `scanned` is the value this lookup was started
