@@ -9,6 +9,11 @@ static constexpr int DISPLAY_H_PX = 320;
 bool displayHardwareBegin(void (*touch_activity_cb)() = nullptr);
 void displaySetBrightness(uint8_t brightness);
 void displayPrepareDeepSleep();
+// Before deep sleep, ahead of displayPrepareDeepSleep(): the ST7796 to Sleep
+// In (12 mA typ. in normal mode, 0.025 mA asleep, datasheet 7.3). The touch
+// chip is separate and keeps waking the scale. The boot's reset and init bring
+// the panel back as from any start.
+void displayPanelSleep();
 
 // Backlight fully off, and back again. Not the same as brightness 0.
 void displayBacklightOff();

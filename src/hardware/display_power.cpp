@@ -5,6 +5,7 @@
 #include <esp_sleep.h>
 #include <math.h>
 #include "services/nfc_wake_test.h"
+#include "services/sleep_cuts.h"
 #include "services/user_options.h"
 
 #include "app_config.h"
@@ -94,7 +95,8 @@ void handlePowerManagement() {
                     elapsed >= (unsigned long)sleep_timeout_ms)) {
     Serial.println("Deep sleep...");
     logSD(sleep_now ? "Deep sleep: entering, asked for over the web" : "Deep sleep: entering");
-    nfcWakeTestBeforeSleep();   // nothing unless the wake test is switched on
+    const bool wake_armed = nfcWakeTestBeforeSleep();   // false unless the wake test is on
+    sleepCutsBeforeSleep(wake_armed);                    // nothing with the bench mask at 0
     soundPrepareDeepSleep();
     displayPrepareDeepSleep();
     delay(100);

@@ -411,3 +411,21 @@ bool pn532PowerCycle(TwoWire* wire, int8_t rstpdn_pin) {
   delay(PN532_POWER_UP_MS);
   return true;
 }
+
+// PowerDown (0x16) with WakeUpEnable bit 7: only an I2C frame to its address
+// wakes it, which the next boot's first probe sends (services/sleep_cuts.cpp).
+// Response: 00 00 FF 03 FD D5 17 status DCS 00. The search the loop may have
+// left running is aborted first, or the command is not acknowledged.
+static constexpr uint8_t PN532_WAKE_ON_I2C = 0x80;
+// The chip needs about 1 ms after its response before it is in power down.
+static constexpr uint32_t PN532_POWER_DOWN_SETTLE_MS = 2;
+
+bool pn532PowerDown() {
+  if (!nfc) return false;
+  pn532DropPendingAndAbort();
+  uint8_t cmd[2] = { 0x16, PN532_WAKE_ON_I2C };
+  uint8_t status = 0xFF;
+  const bool ok = rawCommand(cmd, 2, 10, &status) && status == 0x00;
+  delay(PN532_POWER_DOWN_SETTLE_MS);
+  return ok;
+}
