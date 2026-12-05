@@ -1,0 +1,13 @@
+# ESP-IDF components held at one version for every build, local and in CI.
+# idf_constraints.py hands this file to the component manager, which applies
+# it to every resolve, also when it throws dependencies.lock away.
+#
+# Only what the firmware links: of the components that drifted, the linker map
+# shows mdns alone (06.12.2026). Every public release since at least v0.8.3
+# carried a newer mdns than the 1.13.1 in dependencies.lock, because CI never
+# kept the lock; 1.15.1 is what v0.9.0 shipped with.
+#
+# A change here is a library update: its own commit, tested on a device, and
+# dependencies.lock regenerated with it (scripts/check_component_versions.py
+# holds the two together).
+espressif/mdns==1.15.1

@@ -34,12 +34,17 @@ images/*.af
 # simulator shots. The repository carries the web-sized JPEGs made from them.
 images/images_not_for_github/
 !platformio.ini
-# The ESP-IDF component versions the tested builds used. The hybrid build
+# The ESP-IDF component versions the build resolved to. The hybrid build
 # (custom_sdkconfig) asks the component registry for ranges such as
-# espressif/mdns ^1.11.2; with this file it keeps the locked versions instead
-# of whatever is newest that day. The builder deletes it after compiling the
-# IDF libraries, so a local rebuild leaves it deleted: git checkout it.
+# espressif/mdns ^1.11.2. The manager keeps this file only while its manifest
+# hash matches, which a fresh CI runner never did, so it is a record, not a
+# pin: idf_constraints.txt (set by idf_constraints.py) holds what the firmware
+# links, and scripts/check_component_versions.py compares the build with this
+# file. The builder deletes it after compiling the IDF libraries, so a local
+# rebuild leaves it deleted: git checkout it.
 !dependencies.lock
+!idf_constraints.txt
+!idf_constraints.py
 !partitions.csv
 !copy_release.py
 !lvgl_speed.py
