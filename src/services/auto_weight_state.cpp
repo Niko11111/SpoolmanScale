@@ -7,6 +7,14 @@ float auto_weight_last_val = -9999.0f;
 unsigned long auto_weight_stable_ms = 0;
 bool auto_weight_done = false;
 
-bool autoWeightPadTooLight(float grams) {
-  return grams < AUTO_WEIGHT_EMPTY_PAD_G;
+float autoWeightPadBar(float spool_weight_g) {
+  float bar = spool_weight_g * AUTO_WEIGHT_SPOOL_BAR_SHARE;
+  if (bar > AUTO_WEIGHT_SPOOL_BAR_MAX_G) bar = AUTO_WEIGHT_SPOOL_BAR_MAX_G;
+  // Written so that a NaN spool weight falls back to the floor too.
+  if (!(bar >= AUTO_WEIGHT_EMPTY_PAD_G)) bar = AUTO_WEIGHT_EMPTY_PAD_G;
+  return bar;
+}
+
+bool autoWeightPadTooLight(float grams, float spool_weight_g) {
+  return grams < autoWeightPadBar(spool_weight_g);
 }
