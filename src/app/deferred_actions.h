@@ -38,6 +38,12 @@ extern bool live_zone_rebuild_pending;
 // A setting from the browser changed what the header shows (the battery's
 // percent). Redrawn from the loop, not from inside the web handler.
 extern bool header_redraw_pending;
+// The picture is to be turned by 180 degrees, or back: pending_display_flip
+// says which. Set by the switch on the scale and by the browser alike. The
+// loop turns the panel, stores the choice and rebuilds the System screen the
+// switch sits on - the tap's own callback must not delete that screen.
+extern bool display_flip_pending;
+extern bool pending_display_flip;
 // A switch of the weighing changed, on the scale or in the browser
 // (settings_registry.cpp): the weight button goes back to idle, the tare mark
 // follows auto-tare. Both are screen objects, so the loop does it.

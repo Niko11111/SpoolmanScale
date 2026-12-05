@@ -10,6 +10,7 @@
 #include "ui/last_used_screen.h"
 #include "ui/scale_menu.h"
 #include "ui/spoolman_options_screen.h"
+#include "ui/system_screen.h"
 #include "ui/ui_common.h"
 
 static bool isOpen(lv_obj_t* scr) {
@@ -66,4 +67,10 @@ void refreshOpenSettingsScreen() {
   if (isOpen(scr_spoolman_options)) rebuildInPlace(&scr_spoolman_options, buildSpoolmanOptionsScreen);
   if (isOpen(scr_filaman_options))  rebuildInPlace(&scr_filaman_options, buildFilaManOptionsScreen);
   if (isOpen(scr_bambuddy_options)) rebuildInPlace(&scr_bambuddy_options, buildBamBuddyOptionsScreen);
+}
+
+void refreshSystemScreen() {
+  // Hidden too: the Settings tile shows the one that is there again instead
+  // of building it (settings_screen.cpp), so it must not be left stale.
+  if (scr_system) rebuildInPlace(&scr_system, buildSystemScreen);
 }
