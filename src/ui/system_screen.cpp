@@ -10,6 +10,7 @@
 #include <nvs_flash.h>
 
 #include "hardware/climate_sensor.h"
+#include "hardware/display.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/nfc_reset.h"
@@ -130,6 +131,30 @@ static lv_obj_t* addRow(lv_obj_t *list, const char *ico, const char *title,
   return btn;
 }
 
+// The picture turned by 180 degrees, for a scale mounted the other way up.
+// A switch drawn the way the option lists draw theirs: ON/OFF where the arrow
+// sits, green while on. The tap only parks the request - the loop turns the
+// panel, stores it and rebuilds this screen, which must not be deleted under
+// its own callback (display_flip_pending).
+static void addFlipRow(lv_obj_t *list) {
+  const bool on = displayIsFlipped();
+  char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_DISP_FLIP);
+  char buf_s[48]; copyT(buf_s, sizeof(buf_s), STR_DISP_FLIP_SUB);
+  lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_LOOP, buf_t, buf_s, on);
+  lv_obj_t *arr = lv_obj_get_child(btn, -1);
+  if (arr) {
+    char buf_v[8]; copyT(buf_v, sizeof(buf_v), on ? STR_ON : STR_OFF);
+    lv_label_set_text(arr, buf_v);
+    lv_obj_set_style_text_color(arr, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
+    lv_obj_set_style_text_font(arr, &lv_font_montserrat_ext_14, 0);
+  }
+  lv_obj_add_event_cb(btn, [](lv_event_t *e) {
+    pending_display_flip = !displayIsFlipped();
+    display_flip_pending = true;
+    logSDf("BTN: System -> Display %s", pending_display_flip ? "turned" : "normal");
+  }, LV_EVENT_CLICKED, NULL);
+}
+
 void buildSystemScreen() {
   logSD("BUILD: SystemScreen");
   if (sd_verbose) logSD("[verbose] buildSystemScreen: start");
@@ -157,6 +182,8 @@ void buildSystemScreen() {
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_clear_flag(list, LV_OBJ_FLAG_SCROLL_ELASTIC);
+  // So refreshSystemScreen() finds it and keeps the row under the finger.
+  lv_obj_add_flag(list, UI_FLAG_OPTION_LIST);
 
   // Ordered by how often it is reached, with the two that cannot be taken
   // back at the bottom behind their own styling.
@@ -172,6 +199,9 @@ void buildSystemScreen() {
   addRow(list, LV_SYMBOL_LIST, T(STR_LANG_TITLE),
          T(climateSensorPresent() ? STR_BTN_LANG_SUB_TEMP : STR_BTN_LANG_SUB),
     [](lv_event_t *e){ logSD("BTN: System -> Language"); showLanguageScreen(); });
+
+  // Next to the language: both set once, when the scale is put where it stays.
+  addFlipRow(list);
 
   addRow(list, LV_SYMBOL_BELL, T(STR_BTN_INFO), T(STR_BTN_INFO_SUB),
     [](lv_event_t *e){ logSD("BTN: System -> Info"); show_info_pending = true; });
