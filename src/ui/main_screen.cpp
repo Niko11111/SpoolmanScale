@@ -655,6 +655,10 @@ void buildUI() {
     lv_obj_set_style_shadow_width(btn_tare, 0, 0);
     lv_obj_add_event_cb(btn_tare, [](lv_event_t *e) {
       if (tareOffsetTookClick()) return;   // the hold opened the empty spool lists
+      // With an empty spool set, a tap only removes it and keeps the zero:
+      // zeroing here took the empty spool still on the pad as the new zero,
+      // and with the spool lifted the pad read minus a spool (05.12.2026).
+      if (tareOffsetClearByTap()) return;
       logSD("UI: Button -> TARE (main)");
       // Presence as well as scale_ready: an ADC that left the bus reads back as
       // all ones, and tare would store -1 as the zero point.

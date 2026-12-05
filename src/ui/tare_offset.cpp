@@ -66,6 +66,13 @@ bool tareOffsetTookClick() {
   return true;
 }
 
+bool tareOffsetClearByTap() {
+  if (g_spool_offset_g <= 0.0f) return false;
+  logSDf("UI: Tare tapped -> empty spool offset %.0f g removed, zero kept", g_spool_offset_g);
+  g_spool_offset_g = 0.0f;
+  return true;
+}
+
 void tareOffsetTick() {
   if (!s_mark || g_spool_offset_g == s_shown_g) return;
   s_shown_g = g_spool_offset_g;
