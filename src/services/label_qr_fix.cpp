@@ -18,6 +18,14 @@ LabelQrFix labelQrFix(const LabelPrinterConfig& printer, const LabelLayout& layo
     if (fits[i]) break;
   }
   const LabelQrFix fix = qrFixPick(candidates, fits, n);
+  // The browser's label page asks again every few seconds: only a new
+  // answer goes into the log.
+  static int s_logged_fix = -1;
+  static uint32_t s_logged_stock = 0;
+  const uint32_t stock = ((uint32_t)printer.media_width_mm << 16) | printer.media_length_mm;
+  if ((int)fix == s_logged_fix && stock == s_logged_stock) return fix;
+  s_logged_fix = (int)fix;
+  s_logged_stock = stock;
   logSDf("Label: QR code left off on %ux%u mm, named change %d", (unsigned)printer.media_width_mm,
          (unsigned)printer.media_length_mm, (int)fix);
   return fix;

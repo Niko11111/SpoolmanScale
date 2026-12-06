@@ -171,7 +171,8 @@ static void renderPreview() {
                                          PS_THUMB_MAX_H });
   else showMessage(T(STR_W_L_PREVIEW_FAIL));
   labelRasterFree(&r);
-  if (left_off) showQrHint(true);
+  // Only beside a picture: without PSRAM for it the message stands alone.
+  if (left_off && s_px) showQrHint(true);
 }
 
 // The two kind buttons, the chosen one green, as on the backend screen.

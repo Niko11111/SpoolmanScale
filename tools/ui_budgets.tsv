@@ -580,4 +580,4 @@ STR_QR_FIX_PRESET	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, the arrangement t
 STR_QR_FIX_UPRIGHT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, upright fits
 STR_QR_FIX_FLAT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, flat fits
 STR_QR_FIX_LARGER	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, nothing fits
-STR_PRN_DONE_NO_QR	20	360	WRAP:2	src/ui/print_card.cpp result title
+STR_PRN_DONE_NO_QR	20	360	NEVER	src/ui/print_card.cpp result title
