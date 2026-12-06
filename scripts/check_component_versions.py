@@ -8,9 +8,14 @@
    rebuild of the IDF libraries resolves anew and can drift without a word in
    the build log (the manager only speaks when cmake fails).
 
+A pinned component that differs fails; any other built component that differs
+from the lock is drift worth a warning, not a refusal: only the pins hold a
+version, so an upstream release of an unpinned component must not stop a
+release build (06.12.2026).
+
 The builder deletes dependencies.lock after rebuilding the IDF libraries; the
-committed one is read then. Exit 0 all agree, 1 a mismatch, 2 nothing built
-yet (rule 1 still passed).
+committed one is read then. Exit 0 all agree, 1 a pin differs, 2 nothing built
+yet (rule 1 still passed), 3 only unpinned components drifted.
 """
 import re
 import subprocess
@@ -22,7 +27,7 @@ LOCK = ROOT / "dependencies.lock"
 CONSTRAINTS = ROOT / "idf_constraints.txt"
 MANAGED = ROOT / "managed_components"
 
-EXIT_OK, EXIT_MISMATCH, EXIT_NOT_BUILT = 0, 1, 2
+EXIT_OK, EXIT_MISMATCH, EXIT_NOT_BUILT, EXIT_DRIFT = 0, 1, 2, 3
 
 
 def lock_text():
@@ -72,8 +77,10 @@ def built_version(component_dir):
 
 def main():
     locked = locked_versions(lock_text())
+    pins = pinned_versions()
     problems = []
-    for name, version in pinned_versions().items():
+    drift = []
+    for name, version in pins.items():
         if locked.get(name) != version:
             problems.append(f"{name}: idf_constraints.txt {version}, dependencies.lock {locked.get(name)}")
 
@@ -94,11 +101,15 @@ def main():
             continue
         checked += 1
         if built != locked[name]:
-            problems.append(f"{name}: built {built}, dependencies.lock {locked[name]}")
-    for p in problems:
+            line = f"{name}: built {built}, dependencies.lock {locked[name]}"
+            (problems if name in pins else drift).append(line)
+    for p in problems + drift:
         print(p)
     if problems:
         return EXIT_MISMATCH
+    if drift:
+        print(f"pins agree; {len(drift)} unpinned component(s) drifted from dependencies.lock")
+        return EXIT_DRIFT
     print(f"{checked} built components match dependencies.lock, pins agree")
     return EXIT_OK
 

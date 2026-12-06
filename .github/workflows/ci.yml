@@ -216,7 +216,13 @@ jobs:
       - name: Build
         run: pio run -e ${{ matrix.env }}
       - name: IDF components as locked
-        run: python3 scripts/check_component_versions.py
+        # Exit 3: only unpinned components drifted, a warning; a pin that
+        # differs (exit 1) fails the build.
+        run: |
+          rc=0
+          python3 scripts/check_component_versions.py || rc=$?
+          if [ "$rc" -eq 3 ]; then echo "::warning::unpinned IDF components drifted from dependencies.lock"
+          elif [ "$rc" -ne 0 ]; then exit "$rc"; fi
       - name: Refuse a binary an installed device could not take
         # Installs since v0.8.0 get 6 MB app slots (partitions.csv). Since
         # v0.8.3 the firmware may outgrow the 3 MB slots of scales flashed

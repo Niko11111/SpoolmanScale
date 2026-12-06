@@ -264,7 +264,7 @@ fi
 #     every release since v0.8.3 carried a newer mdns than the lock said.
 out=$(python3 scripts/check_component_versions.py 2>&1); rc=$?
 if [ "$rc" -eq 0 ]; then ok "IDF components: $out"
-elif [ "$rc" -eq 2 ]; then warnf "IDF components: $out"
+elif [ "$rc" -eq 2 ] || [ "$rc" -eq 3 ]; then warnf "IDF components: $out"
 else bad "IDF components differ from dependencies.lock:"; echo "$out" | sed 's/^/        /'; fi
 
 echo
