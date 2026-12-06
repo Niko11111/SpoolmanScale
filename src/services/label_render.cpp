@@ -641,9 +641,11 @@ static bool renderLabel(const LabelPrinterConfig& printer, const LabelLayout& la
          placed.body.facts, ok ? "ok" : "failed");
   // The measuring calls are silent, so a code that fits nowhere on the label
   // would otherwise leave only the qr=0 above (11.11.2026).
-  if (c.qr && c.qr[0] && !labelPresetIsBigId(layout.preset) && !side_qr && !placed.body.qr)
+  if (c.qr && c.qr[0] && !labelPresetIsBigId(layout.preset) && !side_qr && !placed.body.qr) {
     logSDf("Label: QR code left off, %u characters do not fit the room beside the text",
            (unsigned)strlen(c.qr));
+    out->qr_left_off = true;
+  }
   return ok;
 }
 
@@ -852,23 +854,62 @@ static void colorNameOffTitle(SpoolLabelData* d, const LabelLayout& layout, cons
   d->name[nameColorNameCut(d->name, d->color_name)] = '\0';
 }
 
+// A spool's or a filament's label as the renderer lays it out: the texts
+// without their marks, the facts the layout keeps on this stock, and the link
+// the code carries.
+struct LabelPrep {
+  SpoolLabelData spool;
+  LabelLayout layout;
+  LabelFactList facts;
+  char qr[LABEL_QR_LEN];
+};
+
+static void prepLabel(const LabelPrinterConfig& printer, const LabelLayout& layout,
+                      const SpoolLabelData& in, LabelKind kind, LabelPrep* p) {
+  p->spool = withoutMarks(in);
+  p->layout = layout;
+  if (kind == LABEL_KIND_FILAMENT) {
+    labelQrForFilament(p->spool, p->qr, sizeof(p->qr));
+    // No page to open: the label is laid out as one without a code.
+    if (!p->qr[0]) p->layout.fields &= ~(1u << LF_QR);
+    labelFilamentFacts(p->layout, p->spool, labelFactCapacityFor(printer, p->layout), &p->facts);
+  } else {
+    if (p->spool.page_url[0]) snprintf(p->qr, sizeof(p->qr), "%s", p->spool.page_url);
+    else labelQrForSpool(p->spool.id, p->qr, sizeof(p->qr));
+    labelSpoolFacts(p->layout, p->spool, labelFactCapacityFor(printer, p->layout), &p->facts);
+  }
+  colorNameOffTitle(&p->spool, p->layout, p->facts);
+}
+
+static LabelContent prepContent(const LabelPrep& p, const char* what) {
+  return LabelContent{ &p.spool, p.facts.line_ptrs, p.facts.n, false,
+                       labelLayoutHasCode(p.layout) ? p.qr : nullptr, what, p.facts.facts };
+}
+
 bool labelRenderFilament(const LabelPrinterConfig& printer, const LabelLayout& layout,
                          const SpoolLabelData& in, LabelRaster* out) {
-  SpoolLabelData spool = withoutMarks(in);
   // The tape's own arrangement, without the spool's number: see label_tape.h.
-  if (labelPrinterIsTape(printer.model)) return labelRenderTape(printer, spool, false, "filament", out);
-  char qr[LABEL_QR_LEN];
-  labelQrForFilament(spool, qr, sizeof(qr));
-  // No page to open: the label is laid out as one without a code.
-  LabelLayout l = layout;
-  if (!qr[0]) l.fields &= ~(1u << LF_QR);
-  const int capacity = labelFactCapacityFor(printer, l);
-  LabelFactList f;
-  labelFilamentFacts(l, spool, capacity, &f);
-  colorNameOffTitle(&spool, l, f);
-  const LabelContent c{ &spool, f.line_ptrs, f.n, false,
-                        labelLayoutHasCode(l) ? qr : nullptr, "filament", f.facts };
-  return renderLabel(printer, l, c, out);
+  if (labelPrinterIsTape(printer.model))
+    return labelRenderTape(printer, withoutMarks(in), false, "filament", out);
+  LabelPrep p;
+  prepLabel(printer, layout, in, LABEL_KIND_FILAMENT, &p);
+  return renderLabel(printer, p.layout, prepContent(p, "filament"), out);
+}
+
+bool labelCodeDrawn(const LabelPrinterConfig& printer, const LabelLayout& layout,
+                    const SpoolLabelData& in, LabelKind kind) {
+  const LabelDots d = labelDots(printer);
+  if (!d.row_w || labelPrinterIsTape(printer.model)) return true;
+  LabelPrep p;
+  prepLabel(printer, layout, in, kind, &p);
+  if (!labelLayoutHasCode(p.layout) || !p.qr[0] || labelPresetIsBigId(p.layout.preset)) return true;
+  setDpi(labelPrinterProfile(printer.model).dpi);
+  const bool turned = labelLayoutOption(p.layout, LO_PORTRAIT);
+  setTurned(turned);
+  const lv_coord_t cw = turned ? d.h : d.content_w, ch = turned ? d.content_w : d.h;
+  const lv_area_t size{ 0, 0, (lv_coord_t)(cw - 1), (lv_coord_t)(ch - 1) };
+  const LabelPlaced placed = layoutLabel(nullptr, printer, p.layout, prepContent(p, "measure"), size);
+  return placed.side_qr || placed.body.qr;
 }
 
 int labelIdShareLimit(const LabelPrinterConfig& printer, const LabelLayout& layout,
@@ -890,22 +931,13 @@ int labelIdShareLimit(const LabelPrinterConfig& printer, const LabelLayout& layo
 
 bool labelRenderSpool(const LabelPrinterConfig& printer, const LabelLayout& layout,
                       const SpoolLabelData& in, LabelRaster* out) {
-  SpoolLabelData spool = withoutMarks(in);
   // The tape's own arrangement: maker, material, name and the number.
-  if (labelPrinterIsTape(printer.model)) return labelRenderTape(printer, spool, true, "spool", out);
-  char qr[LABEL_QR_LEN];
-  if (spool.page_url[0]) {
-    logSDf("Label: spool #%d carries its own link, the QR code uses it", spool.id);
-    snprintf(qr, sizeof(qr), "%s", spool.page_url);
-  }
-  else labelQrForSpool(spool.id, qr, sizeof(qr));
-  const int capacity = labelFactCapacityFor(printer, layout);
-  LabelFactList l;
-  labelSpoolFacts(layout, spool, capacity, &l);
-  colorNameOffTitle(&spool, layout, l);
-  const LabelContent c{ &spool, l.line_ptrs, l.n, false,
-                        labelLayoutHasCode(layout) ? qr : nullptr, "spool", l.facts };
-  return renderLabel(printer, layout, c, out);
+  if (labelPrinterIsTape(printer.model))
+    return labelRenderTape(printer, withoutMarks(in), true, "spool", out);
+  if (in.page_url[0]) logSDf("Label: spool #%d carries its own link, the QR code uses it", in.id);
+  LabelPrep p;
+  prepLabel(printer, layout, in, LABEL_KIND_SPOOL, &p);
+  return renderLabel(printer, p.layout, prepContent(p, "spool"), out);
 }
 
 int labelSpoolFitsLines(const LabelPrinterConfig& printer, const LabelLayout& layout,

@@ -2258,6 +2258,13 @@ enum StringID {
   STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
   STR_W_SEC_THEME_SUB,       // Web settings: the theme row, what the theme covers
   STR_SETUP_DONE_COLOURS,    // Setup summary: Start restarts into %s = the backend's colours
+  STR_QR_OFF_TITLE,          // Print sheet and browser: the label goes without its QR code
+  STR_QR_OFF_STOCK,          // QR note: %s = the label stock, "40 x 30 mm", too small for the code
+  STR_QR_FIX_PRESET,         // QR note: %s = the arrangement whose code fits, "Compact"
+  STR_QR_FIX_UPRIGHT,        // QR note: the code fits with the label upright
+  STR_QR_FIX_FLAT,           // QR note: the code fits with the label flat
+  STR_QR_FIX_LARGER,         // QR note: no arrangement fits, a larger label is needed
+  STR_PRN_DONE_NO_QR,        // Print card title: printed, but without the QR code
   STR_COUNT
 };
 

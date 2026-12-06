@@ -27,8 +27,10 @@ void printCardTick();
 // detail: a line of the server's own under it, where it gave one.
 // offer_own_layout: a second button that prints the same spool with the
 // scale's own layout (sets print_own_layout_pending).
+// no_qr: on a printed label whose QR code was left off, what brings it back
+// (labelQrNote()); the card turns amber and waits for OK.
 void printCardResult(LabelPrintResult result, const char* detail = nullptr,
-                     bool offer_own_layout = false);
+                     bool offer_own_layout = false, const char* no_qr = nullptr);
 
 bool printCardOpen();
 

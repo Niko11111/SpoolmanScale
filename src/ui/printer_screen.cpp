@@ -13,6 +13,7 @@
 #include "services/ble_service.h"
 #include "services/label_layout.h"
 #include "services/label_printer.h"
+#include "services/label_qr_fix.h"
 #include "services/label_render.h"
 #include "services/fair_card.h"
 #include "ui/choice_grid.h"
@@ -75,6 +76,13 @@ static LabelPrintResult spoolRaster(const LabelPrinterConfig& c, SpoolLabelData&
   return ok ? LP_OK : LP_BAD_RASTER;
 }
 
+// What brings the QR code back to a label printed without it, for the card.
+static void noQrNote(const LabelPrinterConfig& c, const SpoolLabelData& spool, LabelKind kind,
+                     char* out, size_t n) {
+  const LabelQrFix fix = labelQrFix(c, labelLayoutLoad(kind), spool, kind);
+  labelQrNote(c, fix, "\n", out, n);
+}
+
 // A spool's label under the print card. The card comes first, so the wait
 // for the dates or the server has something on screen. own_layout: the
 // scale's template even where a FilaMan preset is chosen.
@@ -83,6 +91,7 @@ static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
   const LabelPrinterConfig c = labelPrinterLoadConfig();
   const bool server = !own_layout && kind == LABEL_KIND_SPOOL && labelServerInUse();
   LabelPrintResult result = LP_NO_PRINTER;
+  bool qr_left_off = false;
   if (labelPrinterConfigured(c)) {
     if (!bleEnabled()) result = LP_BLE_OFF;
     else {
@@ -90,9 +99,13 @@ static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
       LabelRaster raster{};
       result = spoolRaster(c, spool, server, kind, &raster);
       if (result == LP_OK) result = labelPrinterPrint(c, raster, printCardTick);
+      qr_left_off = raster.qr_left_off;
       labelRasterFree(&raster);
     }
   }
+  // Empty when the label kept its code or did not print.
+  char no_qr[LABEL_QR_NOTE_LEN] = "";
+  if (qr_left_off && result == LP_OK) noQrNote(c, spool, kind, no_qr, sizeof(no_qr));
   logSDf("Printer: spool #%d %s label (%s) result=%d", spool.id,
          kind == LABEL_KIND_FILAMENT ? "filament" : "spool",
          server ? "FilaMan preset" : "own layout", (int)result);
@@ -102,7 +115,7 @@ static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
     s_own_layout_spool = spool;
     printCardResult(result, labelServerLastReason(), true);
   } else {
-    printCardResult(result);
+    printCardResult(result, nullptr, false, no_qr);
   }
 }
 

@@ -12,11 +12,13 @@
 #include "lang.h"
 #include "services/label_layout.h"
 #include "services/label_printer.h"
+#include "services/label_qr_fix.h"
 #include "services/label_render.h"
 #include "services/label_thumb.h"
 #include "services/device_name.h"
 #include "ui/more_info_screen.h"
 #include "ui/navigation.h"
+#include "ui/print_qr_hint.h"
 #include "ui/printer_screen.h"
 #include "ui/theme.h"
 #include "ui_common.h"
@@ -30,6 +32,8 @@
 #define PS_PRINT_W        (PS_ROW_W - 2 * PS_KIND_W - 2 * PS_GAP)
 #define PS_PAPER_PAD        6
 #define PS_THUMB_MAX_W    (PS_ROW_W - 2 * PS_PAPER_PAD)
+// Beside the note on a left-off QR code (ui/print_qr_hint.h).
+#define PS_THUMB_HINT_W   (PS_ROW_W - PRINT_QR_HINT_W - PS_GAP - 2 * PS_PAPER_PAD)
 // The first screen's room under the print row: the whole label shows without
 // a scroll, scaled down with grey edges where it is larger (Nikolai, 21.10.2026).
 #define PS_THUMB_MAX_H    176
@@ -45,6 +49,8 @@ enum SheetAction : uint8_t {
 static lv_obj_t* s_scr = nullptr;
 static lv_obj_t* s_kind_btn[LABEL_KIND_COUNT] = {};
 static lv_obj_t* s_img = nullptr;
+static lv_obj_t* s_paper_row = nullptr;   // the picture, and the QR note beside it
+static lv_obj_t* s_qr_hint = nullptr;
 static lv_obj_t* s_msg = nullptr;
 static lv_obj_t* s_row_preset = nullptr;
 static lv_obj_t* s_row_turn = nullptr;
@@ -128,8 +134,24 @@ static void previewFromServer(const LabelPrinterConfig& c, int spool_id) {
   }
 }
 
+// The note beside the picture when the label goes without its QR code, and
+// the picture alone in the middle when it does not.
+static void showQrHint(bool left_off) {
+  lv_obj_set_flex_align(s_paper_row, left_off ? LV_FLEX_ALIGN_SPACE_BETWEEN : LV_FLEX_ALIGN_CENTER,
+                        LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  if (!left_off) { printQrHintHide(s_qr_hint); return; }
+  SpoolLabelData spool{};
+  labelSpoolLast(&spool);
+  const LabelPrinterConfig c = labelPrinterLoadConfig();
+  const LabelQrFix fix = labelQrFix(c, labelLayoutLoad(s_kind), spool, s_kind);
+  char note[LABEL_QR_NOTE_LEN];
+  labelQrNote(c, fix, " ", note, sizeof(note));
+  printQrHintShow(s_qr_hint, note, (lv_coord_t)(s_dsc.header.h + 2 * PS_PAPER_PAD));
+}
+
 // The label as it will print, from the spool the More info card is about.
 static void renderPreview() {
+  showQrHint(false);
   SpoolLabelData spool{};
   if (!labelSpoolLast(&spool)) { showMessage(T(STR_PRN_ERR_NO_SPOOL)); return; }
   const LabelPrinterConfig c = labelPrinterLoadConfig();
@@ -141,12 +163,15 @@ static void renderPreview() {
   LabelRaster r{};
   const bool ok = s_kind == LABEL_KIND_FILAMENT ? labelRenderFilament(c, layout, spool, &r)
                                                : labelRenderSpool(c, layout, spool, &r);
+  const bool left_off = ok && r.qr_left_off;
   if (ok) showPicture(r, LabelThumbSpec{ labelPrinterContentX(c), r.content_width,
                                          labelLayoutOption(layout, LO_PORTRAIT) ||
                                              labelPrinterIsTape(c.model),
-                                         PS_THUMB_MAX_W, PS_THUMB_MAX_H });
+                                         (uint16_t)(left_off ? PS_THUMB_HINT_W : PS_THUMB_MAX_W),
+                                         PS_THUMB_MAX_H });
   else showMessage(T(STR_W_L_PREVIEW_FAIL));
   labelRasterFree(&r);
+  if (left_off) showQrHint(true);
 }
 
 // The two kind buttons, the chosen one green, as on the backend screen.
@@ -265,7 +290,14 @@ static void buildTopRow(lv_obj_t* list) {
 // The label on white, as it comes off the roll: black is the coverage map,
 // recoloured, so a scaled-down picture keeps its strokes as grey.
 static void buildPaper(lv_obj_t* list) {
-  lv_obj_t* paper = lv_obj_create(list);
+  s_paper_row = lv_obj_create(list);
+  lv_obj_set_size(s_paper_row, PS_ROW_W, LV_SIZE_CONTENT);
+  lv_obj_set_style_bg_opa(s_paper_row, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(s_paper_row, 0, 0);
+  lv_obj_set_style_pad_all(s_paper_row, 0, 0);
+  lv_obj_set_flex_flow(s_paper_row, LV_FLEX_FLOW_ROW);
+  lv_obj_clear_flag(s_paper_row, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t* paper = lv_obj_create(s_paper_row);
   lv_obj_set_size(paper, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_style_bg_color(paper, lv_color_hex(UI_COL_QR_LIGHT), 0);
   lv_obj_set_style_border_width(paper, 0, 0);
@@ -282,6 +314,7 @@ static void buildPaper(lv_obj_t* list) {
   lv_obj_set_style_text_color(s_msg, lv_color_hex(UI_COL_QR_DARK), 0);
   lv_obj_set_style_text_font(s_msg, UI_FONT_BODY, 0);
   lv_obj_add_flag(s_msg, LV_OBJ_FLAG_HIDDEN);
+  s_qr_hint = printQrHintCreate(s_paper_row);
 }
 
 // Under the rows: what the scale leaves to the browser, and where it is.
@@ -358,7 +391,7 @@ void closePrintSheet() {
   // screen then goes at the end of this LVGL pass, whoever called.
   freePicture();
   releaseScreen(&s_scr);
-  s_img = s_msg = nullptr;
+  s_img = s_msg = s_paper_row = s_qr_hint = nullptr;
   s_row_preset = s_row_turn = s_row_server = nullptr;
   s_sub_preset = s_sub_turn = s_sub_media = s_sub_printer = nullptr;
   s_kind_btn[LABEL_KIND_SPOOL] = s_kind_btn[LABEL_KIND_FILAMENT] = nullptr;
