@@ -13,7 +13,7 @@ const int LABEL_MEDIA_SIZE_COUNT = sizeof(LABEL_MEDIA_SIZES) / sizeof(LABEL_MEDI
 // 60 x 40 and 70 x 80 come with the M220 kit (issue #92); a printer that
 // cannot take one does not show it.
 const LabelMediaSize LABEL_MEDIA_SUGGESTED[] = {
-  {40, 20}, {50, 50}, {60, 40}, {70, 80},
+  {40, 20}, {50, 50}, {60, 40}, {70, 80}, {38, 30},
 };
 const int LABEL_MEDIA_SUGGESTED_COUNT = sizeof(LABEL_MEDIA_SUGGESTED) / sizeof(LABEL_MEDIA_SUGGESTED[0]);
 

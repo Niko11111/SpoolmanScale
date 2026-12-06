@@ -551,7 +551,7 @@ struct LabelDots { uint16_t content_w, h, row_w; };
 
 static LabelDots labelDots(const LabelPrinterConfig& printer) {
   const LabelDots d{ labelPrinterContentWidth(printer.model, printer.media_width_mm),
-                     labelPrinterDotsForMm(printer.model, printer.media_length_mm),
+                     labelPrinterRasterHeight(printer.model, printer.media_length_mm),
                      labelPrinterRasterWidth(printer.model, printer.media_width_mm) };
   if (!d.row_w || !d.h || d.content_w > d.row_w) return LabelDots{ 0, 0, 0 };
   return d;
@@ -603,7 +603,8 @@ static LabelPlaced layoutLabel(lv_obj_t* canvas, const LabelPrinterConfig& print
 }
 
 static bool renderLabel(const LabelPrinterConfig& printer, const LabelLayout& layout,
-                        const LabelContent& c, LabelRaster* out) {
+                        const LabelContent& c, LabelRaster* out, LabelPrintResult* result) {
+  if (result) *result = LP_BAD_RASTER;
   if (!out || !c.d) return false;
   *out = LabelRaster{};
   const LabelDots d = labelDots(printer);
@@ -630,7 +631,10 @@ static bool renderLabel(const LabelPrinterConfig& printer, const LabelLayout& la
   const LabelPlaced placed = layoutLabel(canvas, printer, layout, c, size);
 
   const uint16_t x0 = labelPrinterContentX(printer);
-  const bool ok = packCanvas(canvas, d.content_w, d.h, d.row_w, x0, out);
+  const bool qr_missing = printer.model == LP_MODEL_BRADY_M511 && c.qr && c.qr[0] &&
+                          !placed.side_qr && !placed.body.qr;
+  const bool ok = !qr_missing && packCanvas(canvas, d.content_w, d.h, d.row_w, x0, out);
+  if (result) *result = qr_missing ? LP_QR_NO_FIT : ok ? LP_OK : LP_BAD_RASTER;
   lv_obj_del(parent);
   heap_caps_free(buf);
   const lv_coord_t side_qr = placed.side_qr;
@@ -647,7 +651,8 @@ static bool renderLabel(const LabelPrinterConfig& printer, const LabelLayout& la
   return ok;
 }
 
-bool labelRenderTest(const LabelPrinterConfig& printer, LabelRaster* out) {
+bool labelRenderTest(const LabelPrinterConfig& printer, LabelRaster* out, LabelPrintResult* result) {
+  if (result) *result = LP_BAD_RASTER;
   // Says what it is at a glance: the project on top, "test print" in the
   // band, the printer, the stock and the build as the title, and next to the
   // code to Ko-fi one sentence about it (Nikolai, 25.09.2026).
@@ -665,13 +670,15 @@ bool labelRenderTest(const LabelPrinterConfig& printer, LabelRaster* out) {
   if (labelPrinterIsTape(printer.model)) {
     snprintf(d.name, sizeof(d.name), "%ux%u  %s", (unsigned)printer.media_width_mm,
              (unsigned)printer.media_length_mm, dash ? dash + 1 : FW_VERSION);
-    return labelRenderTape(printer, d, false, "test", out);
+    const bool ok = labelRenderTape(printer, d, false, "test", out);
+    if (result) *result = ok ? LP_OK : LP_BAD_RASTER;
+    return ok;
   }
   const char* lines[] = { T(STR_LBL_TEST_DONATE) };
   // Always the standard arrangement: the test print checks the printer, not
   // the template.
   const LabelContent c{ &d, lines, 1, true, "https://" DONATION_URL, "test" };
-  return renderLabel(printer, labelLayoutDefault(), c, out);
+  return renderLabel(printer, labelLayoutDefault(), c, out, result);
 }
 
 // The dot of millimetre v on the calibration ruler, counted from the label's
@@ -681,14 +688,15 @@ static lv_coord_t rulerDot(LabelPrinterModel model, lv_coord_t centre, int v) {
   return v < 0 ? centre - d : centre + d;
 }
 
-bool labelRenderCalibration(const LabelPrinterConfig& printer, LabelRaster* out) {
+bool labelRenderCalibration(const LabelPrinterConfig& printer, LabelRaster* out, LabelPrintResult* result) {
+  if (result) *result = LP_BAD_RASTER;
   if (!out) return false;
   // A tape printer's head is as wide as the tape: there is no offset to
   // read off, and the test label shows where the print sits.
-  if (labelPrinterIsTape(printer.model)) return labelRenderTest(printer, out);
+  if (labelPrinterIsTape(printer.model)) return labelRenderTest(printer, out, result);
   *out = LabelRaster{};
   const uint16_t content_w = labelPrinterContentWidth(printer.model, printer.media_width_mm);
-  const uint16_t h = labelPrinterDotsForMm(printer.model, printer.media_length_mm);
+  const uint16_t h = labelPrinterRasterHeight(printer.model, printer.media_length_mm);
   const uint16_t row_w = labelPrinterRasterWidth(printer.model, printer.media_width_mm);
   if (!row_w || !h || content_w > row_w) return false;
   setDpi(labelPrinterProfile(printer.model).dpi);
@@ -793,6 +801,7 @@ bool labelRenderCalibration(const LabelPrinterConfig& printer, LabelRaster* out)
   }
 
   const bool ok = packCanvas(canvas, row_w, h, row_w, 0, out);
+  if (result) *result = ok ? LP_OK : LP_BAD_RASTER;
   // The label's width, for the check against the loaded stock; the rest of
   // the row carries the ruler on purpose.
   out->content_width = content_w;
@@ -853,10 +862,15 @@ static void colorNameOffTitle(SpoolLabelData* d, const LabelLayout& layout, cons
 }
 
 bool labelRenderFilament(const LabelPrinterConfig& printer, const LabelLayout& layout,
-                         const SpoolLabelData& in, LabelRaster* out) {
+                         const SpoolLabelData& in, LabelRaster* out, LabelPrintResult* result) {
+  if (result) *result = LP_BAD_RASTER;
   SpoolLabelData spool = withoutMarks(in);
   // The tape's own arrangement, without the spool's number: see label_tape.h.
-  if (labelPrinterIsTape(printer.model)) return labelRenderTape(printer, spool, false, "filament", out);
+  if (labelPrinterIsTape(printer.model)) {
+    const bool ok = labelRenderTape(printer, spool, false, "filament", out);
+    if (result) *result = ok ? LP_OK : LP_BAD_RASTER;
+    return ok;
+  }
   char qr[LABEL_QR_LEN];
   labelQrForFilament(spool, qr, sizeof(qr));
   // No page to open: the label is laid out as one without a code.
@@ -868,14 +882,14 @@ bool labelRenderFilament(const LabelPrinterConfig& printer, const LabelLayout& l
   colorNameOffTitle(&spool, l, f);
   const LabelContent c{ &spool, f.line_ptrs, f.n, false,
                         labelLayoutHasCode(l) ? qr : nullptr, "filament", f.facts };
-  return renderLabel(printer, l, c, out);
+  return renderLabel(printer, l, c, out, result);
 }
 
 int labelIdShareLimit(const LabelPrinterConfig& printer, const LabelLayout& layout,
                       const SpoolLabelData& in) {
   if (!labelPresetIsBigId(layout.preset) || labelPrinterIsTape(printer.model)) return 0;
   const uint16_t content_w = labelPrinterContentWidth(printer.model, printer.media_width_mm);
-  const uint16_t h = labelPrinterDotsForMm(printer.model, printer.media_length_mm);
+  const uint16_t h = labelPrinterRasterHeight(printer.model, printer.media_length_mm);
   setDpi(labelPrinterProfile(printer.model).dpi);
   const bool turned = labelLayoutOption(layout, LO_PORTRAIT);
   setTurned(turned);
@@ -889,10 +903,15 @@ int labelIdShareLimit(const LabelPrinterConfig& printer, const LabelLayout& layo
 }
 
 bool labelRenderSpool(const LabelPrinterConfig& printer, const LabelLayout& layout,
-                      const SpoolLabelData& in, LabelRaster* out) {
+                      const SpoolLabelData& in, LabelRaster* out, LabelPrintResult* result) {
+  if (result) *result = LP_BAD_RASTER;
   SpoolLabelData spool = withoutMarks(in);
   // The tape's own arrangement: maker, material, name and the number.
-  if (labelPrinterIsTape(printer.model)) return labelRenderTape(printer, spool, true, "spool", out);
+  if (labelPrinterIsTape(printer.model)) {
+    const bool ok = labelRenderTape(printer, spool, true, "spool", out);
+    if (result) *result = ok ? LP_OK : LP_BAD_RASTER;
+    return ok;
+  }
   char qr[LABEL_QR_LEN];
   if (spool.page_url[0]) {
     logSDf("Label: spool #%d carries its own link, the QR code uses it", spool.id);
@@ -905,7 +924,7 @@ bool labelRenderSpool(const LabelPrinterConfig& printer, const LabelLayout& layo
   colorNameOffTitle(&spool, layout, l);
   const LabelContent c{ &spool, l.line_ptrs, l.n, false,
                         labelLayoutHasCode(layout) ? qr : nullptr, "spool", l.facts };
-  return renderLabel(printer, layout, c, out);
+  return renderLabel(printer, layout, c, out, result);
 }
 
 int labelSpoolFitsLines(const LabelPrinterConfig& printer, const LabelLayout& layout,
