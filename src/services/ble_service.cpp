@@ -106,6 +106,8 @@ static void logHeap(const char* when) {
 // left while the stack is up: about 20 kB (24352 measured from 65540).
 #define BLE_BELOW_LVGL_RESERVE_BYTES  (4u * 1024u)
 #define BLE_MIN_FREE_INTERNAL  (LVGL_MEM_INTERNAL_RESERVE - BLE_BELOW_LVGL_RESERVE_BYTES)
+static_assert(BLE_MIN_FREE_INTERNAL < LVGL_MEM_INTERNAL_RESERVE,
+              "the stack's floor must stay below the line LVGL fills the heap to");
 #define BLE_WORKER_WAIT_MS     20000
 #define BLE_WORKER_POLL_MS       100
 

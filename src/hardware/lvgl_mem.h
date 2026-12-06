@@ -40,6 +40,9 @@
 // services/backend_job_rules.h), so LVGL stops short of that and leaves them
 // room on top. The reserve stayed at 64 kB when the floors came down from
 // 60000: it is measured against the WT32, not derived from them.
+// LVGL fills the heap down to this line, so a consumer that checks a floor
+// before it starts sets that floor below the reserve, or its start becomes a
+// coin flip: the Bluetooth stack does (services/ble_service.cpp, #114).
 #ifndef LVGL_MEM_INTERNAL_RESERVE
 #define LVGL_MEM_INTERNAL_RESERVE (64u * 1024u)
 #endif

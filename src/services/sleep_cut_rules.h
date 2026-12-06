@@ -27,8 +27,9 @@ constexpr uint8_t SLEEP_CUT_READER_SOFT = 0x08;
 constexpr uint8_t SLEEP_CUT_KNOWN       = SLEEP_CUT_READER | SLEEP_CUT_SCALE |
                                           SLEEP_CUT_PANEL | SLEEP_CUT_READER_SOFT;
 // What a scale does until the mask is set by hand: the two cuts measured
-// above. The load cell ADC stays on: a few mA by the datasheets, not yet tried
-// on a device, and weighing is the one function that must not suffer for it.
+// above. The load cell ADC stays on: tried on a NAU7802 and an HX711 (06.12.2026),
+// it saves less than the meter resolves, and weighing is the one function that
+// must not suffer for it.
 constexpr uint8_t SLEEP_CUT_DEFAULT     = SLEEP_CUT_READER | SLEEP_CUT_PANEL;
 
 enum class ReaderSleepAction : uint8_t {
