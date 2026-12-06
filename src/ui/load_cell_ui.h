@@ -10,3 +10,8 @@
 // shows why a weight was not saved, and keeps the colour of the main screen's
 // weight in step with the load. Loop task only: it builds and deletes screens.
 void loadCellUiTick();
+
+// The first setup asks for the cell's size right after the calibration, done
+// or put off. Called from the calibration's end (ui/factor_screen.cpp), an
+// event: it only raises the flag, loadCellUiTick() builds the step.
+void loadCellAskInSetup();

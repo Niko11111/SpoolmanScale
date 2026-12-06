@@ -19,6 +19,7 @@
 #include "services/backend.h"
 #include "services/cal_factor_rules.h"
 #include "services/load_cell.h"
+#include "load_cell_ui.h"
 #include "setup_frame.h"
 #include "ui_common.h"
 #include "theme.h"
@@ -111,7 +112,8 @@ static void onCalBack(lv_event_t *e) {
 static void finishCalibration(bool skipped) {
   logSDf("Calibration: %s", skipped ? "later" : "done");
   if (setup_active) {
-    setup_done_pending = true;   // the closing screen, built on the loop
+    // The load cell's size next, then the closing screen (ui/load_cell_ui.h).
+    loadCellAskInSetup();
     return;
   }
   backToScaleMenu();

@@ -2276,6 +2276,7 @@ enum StringID {
   STR_LOAD_REFUSED_TITLE,      // Popup title after a weight was refused for the load cell's range
   STR_LOAD_REFUSED_TEXT,       // Popup text, formatted: %s = the cell size, e.g. 2 kg; a literal percent is %%
   STR_LOAD_CELL_SUB_NO_ZERO,  // Load cell row subtitle before a calibration under this firmware: %s = the size
+  STR_SETUP_CELL_TEXT,        // First setup, load cell step: what the size is for, plain text
   STR_COUNT
 };
 
