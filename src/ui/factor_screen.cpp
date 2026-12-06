@@ -18,6 +18,7 @@
 #include "scale_menu.h"
 #include "services/backend.h"
 #include "services/cal_factor_rules.h"
+#include "services/load_cell.h"
 #include "setup_frame.h"
 #include "ui_common.h"
 #include "theme.h"
@@ -205,6 +206,9 @@ static void onZero(lv_event_t *e) {
   }
   int32_t raw = scaleHardwareReadRaw();
   saveTareOffset(raw, "calibration");
+  // Kept apart as well: the next tare moves zero_offset, and the load the
+  // cell really carries is counted from this one (services/load_cell.cpp).
+  loadCellSaveCalZero(raw);
   scale_weight_g = 0.0f;
   resetScaleFilter();
   if (lbl_scale_weight) lv_label_set_text(lbl_scale_weight, "0 g");
