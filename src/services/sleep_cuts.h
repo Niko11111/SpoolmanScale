@@ -1,9 +1,9 @@
 #pragma once
-// Bench switches for the deep sleep current: the reader, the NAU7802 and the
-// display controller can each be switched off before deep sleep, so their
-// share can be measured one at a time (bits in services/sleep_cut_rules.h,
-// set over POST /api/sleepcuts behind the maintenance gate). Mask 0, the
-// default, leaves deep sleep exactly as it was.
+// What is switched off before deep sleep: the reader, the NAU7802 and the
+// display controller (bits in services/sleep_cut_rules.h). The default,
+// SLEEP_CUT_DEFAULT, takes the reader and the panel; a reader armed for the
+// NFC wake always stays on. POST /api/sleepcuts behind the maintenance gate
+// stores another mask for measuring, mask 0 is the sleep as it was before.
 
 #include <Wire.h>
 #include <stdint.h>

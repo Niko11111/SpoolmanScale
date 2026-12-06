@@ -33,7 +33,7 @@ static constexpr uint32_t PN532_POWER_UP_MS = 10;
 // first frame. The second probe, after this pause, should be answered.
 static constexpr uint32_t PN532_I2C_WAKE_MS = 10;
 
-uint8_t sleepCutsMask() { return prefsGetUChar(KEY_SLEEP_CUTS, 0) & SLEEP_CUT_KNOWN; }
+uint8_t sleepCutsMask() { return prefsGetUChar(KEY_SLEEP_CUTS, SLEEP_CUT_DEFAULT) & SLEEP_CUT_KNOWN; }
 
 bool sleepCutsSet(uint8_t mask) {
   if (mask & ~SLEEP_CUT_KNOWN) return false;

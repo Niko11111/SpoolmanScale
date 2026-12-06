@@ -1,5 +1,6 @@
 """Compile the production rules for what deep sleep switches off and check
-them: mask 0 changes nothing, an armed NFC wake keeps the reader on, a PN7160
+them: mask 0 changes nothing, the default takes reader and panel but not the
+NAU7802, an armed NFC wake keeps the reader on, a PN7160
 goes off over VEN, a PN532 over RSTPDN only with its wire verified, otherwise
 by command, and never a command to a reader that does not answer
 (services/sleep_cut_rules.h)."""
@@ -26,6 +27,15 @@ int main() {
   // Other bits alone do not touch the reader.
   assert(act(SLEEP_CUT_SCALE | SLEEP_CUT_PANEL, false, true, false, true) == A::Leave);
   assert(act(SLEEP_CUT_READER_SOFT, false, true, false, true) == A::Leave);
+
+  // The default: the reader goes off and so does the panel, the NAU7802 stays on.
+  static_assert(SLEEP_CUT_DEFAULT & SLEEP_CUT_READER, "default cuts the reader");
+  static_assert(SLEEP_CUT_DEFAULT & SLEEP_CUT_PANEL, "default cuts the panel");
+  static_assert(!(SLEEP_CUT_DEFAULT & SLEEP_CUT_SCALE), "default keeps the NAU7802");
+  static_assert(!(SLEEP_CUT_DEFAULT & SLEEP_CUT_READER_SOFT), "default uses a verified wire");
+  assert(act(SLEEP_CUT_DEFAULT, true, true, false, true) == A::Leave);
+  assert(act(SLEEP_CUT_DEFAULT, true, true, true, false) == A::Leave);
+  assert(act(SLEEP_CUT_DEFAULT, false, true, false, false) == A::Pn532Command);
 
   // Armed for the NFC wake: the reader keeps searching.
   assert(act(SLEEP_CUT_KNOWN, true, true, false, true) == A::Leave);

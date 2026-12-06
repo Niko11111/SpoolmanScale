@@ -1,15 +1,22 @@
 #pragma once
-// Which parts deep sleep switches off, as a bench mask (services/sleep_cuts.h,
-// POST /api/sleepcuts). Pure logic, no hardware: test/test_sleep_cut_rules.py.
+// Which parts deep sleep switches off, as a mask (services/sleep_cuts.h,
+// POST /api/sleepcuts to measure one at a time). Pure logic, no hardware:
+// test/test_sleep_cut_rules.py.
 //
-// Measured on the test WT32 (05.12.2026, USB meter, 5.18 V): the bare board
-// sleeps at 0-20 mA, with a PN532 on the connector at 100 mA, whether or not
-// the NFC wake was armed. The PN532 gets nothing before the sleep, so the
-// loop's last tag search keeps its field on through it.
+// Measured on the test WT32 with a PN532 and an SD card (06.12.2026, USB
+// meter, 5.2 V), NFC wake off, after waking touch, display and tag reading
+// worked each time:
+//   mask 0  nothing switched off                    0.10 A
+//   mask 1  reader off over RSTPDN                  0.02-0.03 A
+//   mask 9  reader off by command                   0.02-0.03 A
+//   mask 5  reader over RSTPDN and panel            0.00-0.02 A
+//   mask 13 reader by command and panel             0.02 A
+// Before, the loop's last tag search kept the PN532's field on through the
+// sleep.
 
 #include <stdint.h>
 
-// Mask 0 is the sleep as it always was. Each bit can be measured on its own.
+// Mask 0 is the sleep as it was before v0.9.1. Each bit can be measured on its own.
 constexpr uint8_t SLEEP_CUT_READER      = 0x01;  // reader off unless it has to wake the scale
 constexpr uint8_t SLEEP_CUT_SCALE       = 0x02;  // NAU7802 powered down, its LDO and the load cell with it
 constexpr uint8_t SLEEP_CUT_PANEL       = 0x04;  // display controller to Sleep In
@@ -19,6 +26,11 @@ constexpr uint8_t SLEEP_CUT_PANEL       = 0x04;  // display controller to Sleep 
 constexpr uint8_t SLEEP_CUT_READER_SOFT = 0x08;
 constexpr uint8_t SLEEP_CUT_KNOWN       = SLEEP_CUT_READER | SLEEP_CUT_SCALE |
                                           SLEEP_CUT_PANEL | SLEEP_CUT_READER_SOFT;
+// What a scale does until the mask is set by hand: the two cuts measured
+// above. The NAU7802 stays on: about 2 mA by its datasheet, not yet measured
+// or tried on a device, and the scale is the one function that must not
+// suffer for it.
+constexpr uint8_t SLEEP_CUT_DEFAULT     = SLEEP_CUT_READER | SLEEP_CUT_PANEL;
 
 enum class ReaderSleepAction : uint8_t {
   Leave,          // nothing, as before
