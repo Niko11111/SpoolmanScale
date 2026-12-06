@@ -104,6 +104,7 @@ int32_t scaleHardwareReadRaw() {
 }
 
 bool scaleHardwarePowerDown() {
+  if (s_adc == ScaleAdc::Hx711) return hx711PowerDown();
   if (s_adc != ScaleAdc::Nau7802 || !nauAcks()) return false;
   return nau.enable(false);
 }

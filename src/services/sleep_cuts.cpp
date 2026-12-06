@@ -69,7 +69,7 @@ void sleepCutsBeforeSleep(bool wake_armed) {
   const uint8_t mask = sleepCutsMask();
   if (!mask) return;
   const char* scale = "left on";
-  if (mask & SLEEP_CUT_SCALE) scale = scaleHardwarePowerDown() ? "NAU7802 powered down" : "no NAU7802 to power down";
+  if (mask & SLEEP_CUT_SCALE) scale = scaleHardwarePowerDown() ? "ADC powered down" : "no ADC to power down";
   const char* panel = "left on";
   if (mask & SLEEP_CUT_PANEL) {
     displayPanelSleep();
@@ -82,9 +82,9 @@ void sleepCutsBeforeSleep(bool wake_armed) {
   const bool reader_ok = switchReaderOff(action);
   s_rtc_reader_action = (uint8_t)action;
   s_rtc_tag = SLEEP_CUT_RTC_TAG;
-  logSDf("Sleep cuts 0x%02X: reader %s%s%s, scale %s, panel %s", mask,
+  logSDf("Sleep cuts 0x%02X: reader %s%s%s, scale %s (%s), panel %s", mask,
          readerSleepActionName(action), reader_ok ? "" : " (not confirmed)",
-         wake_armed ? " (NFC wake armed)" : "", scale, panel);
+         wake_armed ? " (NFC wake armed)" : "", scale, scaleHardwareName(), panel);
 }
 
 // The first probe wakes the chip, the second shows whether it is back. The

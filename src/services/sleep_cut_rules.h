@@ -18,7 +18,7 @@
 
 // Mask 0 is the sleep as it was before v0.9.1. Each bit can be measured on its own.
 constexpr uint8_t SLEEP_CUT_READER      = 0x01;  // reader off unless it has to wake the scale
-constexpr uint8_t SLEEP_CUT_SCALE       = 0x02;  // NAU7802 powered down, its LDO and the load cell with it
+constexpr uint8_t SLEEP_CUT_SCALE       = 0x02;  // NAU7802 or HX711 powered down, the load cell with it
 constexpr uint8_t SLEEP_CUT_PANEL       = 0x04;  // display controller to Sleep In
 // With SLEEP_CUT_READER: a PN532 takes the PowerDown command even when its
 // reset wire is verified, so the path of a scale without the wire can be
@@ -27,9 +27,8 @@ constexpr uint8_t SLEEP_CUT_READER_SOFT = 0x08;
 constexpr uint8_t SLEEP_CUT_KNOWN       = SLEEP_CUT_READER | SLEEP_CUT_SCALE |
                                           SLEEP_CUT_PANEL | SLEEP_CUT_READER_SOFT;
 // What a scale does until the mask is set by hand: the two cuts measured
-// above. The NAU7802 stays on: about 2 mA by its datasheet, not yet measured
-// or tried on a device, and the scale is the one function that must not
-// suffer for it.
+// above. The load cell ADC stays on: a few mA by the datasheets, not yet tried
+// on a device, and weighing is the one function that must not suffer for it.
 constexpr uint8_t SLEEP_CUT_DEFAULT     = SLEEP_CUT_READER | SLEEP_CUT_PANEL;
 
 enum class ReaderSleepAction : uint8_t {
