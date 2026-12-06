@@ -31,6 +31,21 @@ static constexpr uint8_t BL_PWM_CHANNEL = 7;
 // on a device that has warmed up, means going back down.
 static constexpr uint32_t LCD_BUS_WRITE_HZ = 20000000;
 
+// LovyanGFX rotations of this portrait panel (320x480 in memory) that give
+// the 480x320 landscape LVGL draws: 1 the way the scale has always run, 3
+// the same turned by 180 degrees.
+static constexpr uint8_t PANEL_ROTATION_NORMAL  = 1;
+static constexpr uint8_t PANEL_ROTATION_FLIPPED = 3;
+
+// Kept apart from the panel so loadPrefs() can set it before the panel
+// exists; displayHardwareBegin() reads it.
+static bool panel_flipped = false;
+static bool panel_ready   = false;
+
+static uint8_t panelRotation() {
+  return panel_flipped ? PANEL_ROTATION_FLIPPED : PANEL_ROTATION_NORMAL;
+}
+
 static void (*touch_activity_callback)() = nullptr;
 
 class LGFX : public lgfx::LGFX_Device {
@@ -253,7 +268,8 @@ bool displayHardwareBegin(void (*touch_activity_cb)()) {
   rtc_gpio_deinit((gpio_num_t)hw_pins::TOUCH_INT);
 
   tft.init();  // brings up the touch I2C bus as configured in LGFX::_touch
-  tft.setRotation(1);
+  tft.setRotation(panelRotation());
+  panel_ready = true;
   // Full output until displayPowerInit() applies the user's saved level. This
   // used to be a hardcoded 204, which meant every device ran the panel at 80%
   // while the settings slider sat at its 255 default and reported full
@@ -302,6 +318,19 @@ bool displayHardwareBegin(void (*touch_activity_cb)()) {
 void displaySetBrightness(uint8_t brightness) {
   tft.setBrightness(brightness);
 }
+
+void displaySetFlipped(bool flipped) {
+  panel_flipped = flipped;
+  // Before the panel is up only the wish is kept: loadPrefs() runs first.
+  if (!panel_ready) return;
+  // The flush writes synchronously and is done by the time anything outside
+  // lv_timer_handler() runs, so no strip is half way to the panel here.
+  tft.setRotation(panelRotation());
+  // Only invalidated areas get flushed, and every pixel now sits elsewhere.
+  if (lv_disp_get_default()) lv_obj_invalidate(lv_scr_act());
+}
+
+bool displayIsFlipped() { return panel_flipped; }
 
 // Duty 0 still leaves LEDC driving the pin, and the backlight is an
 // unregulated low-side switch. Hold the pin low instead.

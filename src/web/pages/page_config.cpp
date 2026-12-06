@@ -2,7 +2,7 @@
 // and opened one at a time: Connection (the WiFi, page_config_wifi.cpp, and
 // the device name), Spools & scale (the settings table's section,
 // page_config_scale.cpp, and the list limits), Display/Sound (waking, the
-// display gain, the theme) and System (the time zone). Arranged by subject,
+// orientation, the display gain, the theme) and System (the time zone). Arranged by subject,
 // not a copy of the device's menu: whatever has a tab of its own - drying,
 // printer, labels, empty spools, backend - is not repeated here (Nikolai,
 // 03.12.2026). Folded, because open the page ran to several screens before
@@ -265,6 +265,9 @@ static void addDisplayCard(String &h) {
     addSwitch(h, "bp", g_bat_percent, STR_W_BAT_PCT, STR_W_BAT_PCT_HINT);
     h += F("</div>");
   }
+  // On the scale this switch sits under System, next to the language.
+  addSwitch(h, "fl", displayIsFlipped(), STR_W_FLIP, STR_W_FLIP_HINT);
+  h += F("</div>");
   h += F("<div class='field'><label>");
   h += T(STR_W_GAIN);
   h += F("</label><div class='range'>"
@@ -412,6 +415,7 @@ static void addScript(String &h) {
          "bindMode('sn','/api/snapmaker');"
          "bindMode('cr','/api/creality');"
          "if($('bp'))bindSwitch('bp','/api/batpercent');"
+         "bindSwitch('fl','/api/flip');"
          "$('sf-rb').addEventListener('click',doRestart);"
          "$('ll-b').addEventListener('click',setLimits);"
          // One section open at a time, and the open one in the address, so a
@@ -645,6 +649,19 @@ static void routes(WebServer &srv) {
     if (!prefsPutBool("bat_pct", on)) logSD("Web: saving the battery percent switch failed");
     header_redraw_pending = true;
     logSDf("Web: battery percent -> %s", on ? "ON" : "OFF");
+    srv.send(200, "application/json", on ? "{\"ok\":true,\"v\":1}"
+                                         : "{\"ok\":true,\"v\":0}");
+  });
+
+  // Parked for the loop, like the switch on the scale (display_flip_pending):
+  // the panel turns there, between two refreshes, the choice is stored and
+  // the System screen follows. The answer reports what was asked for.
+  srv.on("/api/flip", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
+    const bool on = (srv.arg("plain").toInt() != 0);
+    pending_display_flip = on;
+    display_flip_pending = true;
+    logSDf("Web: display -> %s", on ? "turned" : "normal");
     srv.send(200, "application/json", on ? "{\"ok\":true,\"v\":1}"
                                          : "{\"ok\":true,\"v\":0}");
   });

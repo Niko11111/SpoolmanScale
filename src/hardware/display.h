@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 // The panel as LVGL sees it, after the rotation in displayHardwareBegin().
+// The same with the picture turned by 180 degrees (displaySetFlipped()).
 static constexpr int DISPLAY_W_PX = 480;
 static constexpr int DISPLAY_H_PX = 320;
 
@@ -25,6 +26,17 @@ void displayBacklightOn(uint8_t brightness);
 // lever on perceived brightness.
 void displaySetUiGain(uint16_t gamma_x100);
 uint16_t displayGetUiGain();
+
+// The picture turned by 180 degrees, for a scale mounted the other way up.
+// Landscape either way: the interface is laid out for 480x320 only, so a
+// quarter turn is not offered. The touch panel turns with the picture
+// (LovyanGFX maps its points through the panel's rotation), and LVGL never
+// notices: it keeps drawing the same 480x320 frame.
+// Safe before displayHardwareBegin(), which then starts in the stored
+// orientation. Afterwards the panel turns at once and the whole screen is
+// drawn again. Loop task only, outside every LVGL callback.
+void displaySetFlipped(bool flipped);
+bool displayIsFlipped();
 
 // What flushing to the panel cost since the last call, then reset: the longest
 // single flush, the time spent in all of them, and how many there were. Loop
