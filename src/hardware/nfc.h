@@ -128,6 +128,10 @@ bool nfcArmForWake();
 // moved (21.11.2026). Before nfcDetectChip(). False, and the pin untouched,
 // unless the boot scan saw a PN532.
 bool nfcPn532PowerCycle(TwoWire* wire, int8_t rstpdn_pin);
+// Before deep sleep, for a PN532 whose reset wire is not used: aborts its
+// search and sends PowerDown, waking on the next I2C frame. False unless the
+// chip confirmed it (services/sleep_cuts.cpp).
+bool nfcPn532PowerDown();
 
 // How the tag commands since the last call went, by cause (see
 // nfc_rf_counts.h); then zero. True for both chips.

@@ -135,6 +135,7 @@ sd_log	internal	-	-	the log switch of an older firmware, read once to move it
 set_name	web	-	web/pages/page_backend_sets.cpp:serverSetRename	a name is typed, the scale has a numeric pad
 setup_fresh	internal	-	-	a first setup runs, so its end takes the backend's colours
 setup_resume	internal	-	-	where an interrupted first setup picks up
+sleep_cuts	internal	-	-	what deep sleep switches off; the default needs no setting, another mask is only for measuring the current, set from the maintenance tools
 sleep_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
 sm_ams_ask	both	registry	registry
 sm_ams_loc	both	registry	registry

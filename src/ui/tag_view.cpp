@@ -543,10 +543,10 @@ static void askCfsWrite(int spool_id, const Shown& s) {
 }
 
 static void build() {
-  if (!lvPoolHasRoomForRow()) {
-    logSD("TAGVIEW: LVGL pool low, card not built");
-    return;
-  }
+  // No lvPoolHasRoomForRow() here, for the reason status_picker.cpp gives:
+  // that limit keeps long lists out of PSRAM, and this is one card the user
+  // just asked for. Once LVGL has filled the internal heap to its reserve the
+  // limit says no on every scale, and the tap went unanswered (issue #114).
   logLvMem("tagview/pre", 0);
 
   s_view = lv_obj_create(lv_scr_act());

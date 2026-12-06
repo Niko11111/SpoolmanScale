@@ -1001,10 +1001,9 @@ void showAmsDetailPopup(const AmsSpoolDetail& d) {
   // stands should show that bay, not two cards.
   closeAmsDetailPopup();
 
-  if (!lvPoolHasRoomForRow()) {
-    logSD("AMSDETAIL: LVGL pool low, card not built");
-    return;
-  }
+  // No lvPoolHasRoomForRow() here, as in showSpoolAsk(): one card the user
+  // asked for, which past the reserve is built in PSRAM rather than refused
+  // (issue #114).
   logLvMem("amsdetail/pre", 0);
 
   s_pop = lv_obj_create(lv_scr_act());

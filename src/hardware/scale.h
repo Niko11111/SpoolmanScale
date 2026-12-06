@@ -18,3 +18,9 @@ int32_t scaleHardwareReadRaw();
 // "NAU7802", "HX711" or "no ADC": which one the last scaleHardwareBegin() found,
 // for log lines.
 const char* scaleHardwareName();
+
+// Before deep sleep: a NAU7802 powers down its analog and digital part, which
+// switches off its LDO and with it the load cell's excitation. The next boot's
+// begin() resets, powers up and calibrates it as on any start. An HX711 gets
+// SCK held high (hx711PowerDown()). False for no ADC: nothing is done then.
+bool scaleHardwarePowerDown();

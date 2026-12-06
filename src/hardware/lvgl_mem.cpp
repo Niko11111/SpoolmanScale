@@ -14,7 +14,8 @@
 // happens past them:
 // - A list stops, as it did at the end of the pool: lvPoolHasRoomForRow()
 //   asks lvMemInternalRoom(), so a list row is built in PSRAM only where a
-//   list chooses not to ask (the location picker, two one-box popups). Rows in
+//   list chooses not to ask (the location picker, the one-box popups, the
+//   choice grid, a page of Bluetooth devices). Rows in
 //   PSRAM are what made scrolling stutter when the whole pool lived there
 //   (24.09.2026, ui_max 141 to 320 ms against 13 to 21 ms).
 // - Anything else - a popup, a draw buffer, a label's text - goes to PSRAM,

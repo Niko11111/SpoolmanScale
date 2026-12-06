@@ -103,6 +103,12 @@ int32_t scaleHardwareReadRaw() {
   return s_adc == ScaleAdc::Hx711 ? hx711ReadRaw() : nau.read();
 }
 
+bool scaleHardwarePowerDown() {
+  if (s_adc == ScaleAdc::Hx711) return hx711PowerDown();
+  if (s_adc != ScaleAdc::Nau7802 || !nauAcks()) return false;
+  return nau.enable(false);
+}
+
 const char* scaleHardwareName() {
   switch (s_adc) {
     case ScaleAdc::Nau7802: return "NAU7802";

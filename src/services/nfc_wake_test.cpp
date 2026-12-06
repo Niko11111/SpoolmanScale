@@ -63,15 +63,15 @@ static esp_err_t armExt1(bool active_high) {
   return err;
 }
 
-void nfcWakeTestBeforeSleep() {
-  if (!nfcWakeTestEnabled()) return;
+bool nfcWakeTestBeforeSleep() {
+  if (!nfcWakeTestEnabled()) return false;
   if (!nfc_ok) {
     logSDf("NFC wake test: the %s is not ready - sleeping without NFC wake", nfcChipName());
-    return;
+    return false;
   }
   if (!nfcWakeAvailable()) {
     logSD("NFC wake test: PN532 reset wire not verified - sleeping without NFC wake");
-    return;
+    return false;
   }
   const bool active_high = nfcChip() == NFC_CHIP_PN7160;
   const bool searching = nfcArmForWake();
@@ -83,6 +83,7 @@ void nfcWakeTestBeforeSleep() {
   logSDf("NFC wake test: %s %s, pin 7 held high, IRQ now %s, ext1 GPIO%d %s -> %s (%d)",
          nfcChipName(), searching ? "searching" : "NOT searching", irq_level ? "high" : "low",
          hw_pins::NFC_IRQ, active_high ? "ANY_HIGH" : "ANY_LOW", esp_err_to_name(err), (int)err);
+  return true;
 }
 
 static void noteWake(esp_sleep_wakeup_cause_t cause) {

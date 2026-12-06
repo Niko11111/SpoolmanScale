@@ -113,6 +113,8 @@ jobs:
         run: python3 test/test_label_media.py
       - name: Test label colour name against the title
         run: python3 test/test_label_color_name.py
+      - name: Test what deep sleep switches off
+        run: python3 test/test_sleep_cut_rules.py
       - name: Test local date parser
         run: python3 test/test_local_date.py
       - name: Test release asset digest
@@ -213,6 +215,14 @@ jobs:
           ~/.platformio/penv/bin/pip install --quiet pioarduino==6.2.0
       - name: Build
         run: pio run -e ${{ matrix.env }}
+      - name: IDF components as locked
+        # Exit 3: only unpinned components drifted, a warning; a pin that
+        # differs (exit 1) fails the build.
+        run: |
+          rc=0
+          python3 scripts/check_component_versions.py || rc=$?
+          if [ "$rc" -eq 3 ]; then echo "::warning::unpinned IDF components drifted from dependencies.lock"
+          elif [ "$rc" -ne 0 ]; then exit "$rc"; fi
       - name: Refuse a binary an installed device could not take
         # Installs since v0.8.0 get 6 MB app slots (partitions.csv). Since
         # v0.8.3 the firmware may outgrow the 3 MB slots of scales flashed

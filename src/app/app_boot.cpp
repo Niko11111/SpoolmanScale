@@ -20,6 +20,7 @@
 #include "services/user_options.h"
 #include "services/nfc_reset.h"
 #include "services/nfc_wake_test.h"
+#include "services/sleep_cuts.h"
 #include "hardware/scale.h"
 #include "hardware/sd_logger.h"
 #include "hardware/sound.h"
@@ -222,6 +223,8 @@ void appSetup() {
   screenshotBegin();
 
   I2C_EXT.begin(hw_pins::I2C_EXT_SDA, hw_pins::I2C_EXT_SCL, 100000);
+  // A reader the last deep sleep switched off comes back before the scan.
+  sleepCutsAfterBoot(I2C_EXT);
 
   // Who is actually out there, before anything tries to talk to a chip. Both
   // drivers report "not found" the same way whether the module is broken,

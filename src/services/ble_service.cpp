@@ -8,6 +8,7 @@
 #include <nvs.h>
 #include <stdio.h>
 
+#include "hardware/lvgl_mem.h"
 #include "hardware/sd_logger.h"
 #include "services/backend_job.h"
 #include "services/breadcrumb.h"
@@ -95,7 +96,18 @@ static void logHeap(const char* when) {
 // only with that and a margin for WiFi and TLS free, and not while the backend
 // worker has a list in flight: the two ran into each other on the device, so a
 // session waits for the worker first, under the overlay.
-#define BLE_MIN_FREE_INTERNAL  (64u * 1024u)
+//
+// The floor sits below LVGL's reserve, never on it: lvMemAlloc() fills the
+// internal heap down to exactly LVGL_MEM_INTERNAL_RESERVE once enough screens
+// have been open, so with both at 64 kB a scan or print started by a coin flip
+// (06.12.2026: 65540 free started, 65532 was refused, issue #114). LVGL cannot
+// take the heap below its reserve, so with this margin only a real low, such
+// as a TLS transfer in flight, still keeps the stack from starting. Worst case
+// left while the stack is up: about 20 kB (24352 measured from 65540).
+#define BLE_BELOW_LVGL_RESERVE_BYTES  (4u * 1024u)
+#define BLE_MIN_FREE_INTERNAL  (LVGL_MEM_INTERNAL_RESERVE - BLE_BELOW_LVGL_RESERVE_BYTES)
+static_assert(BLE_MIN_FREE_INTERNAL < LVGL_MEM_INTERNAL_RESERVE,
+              "the stack's floor must stay below the line LVGL fills the heap to");
 #define BLE_WORKER_WAIT_MS     20000
 #define BLE_WORKER_POLL_MS       100
 

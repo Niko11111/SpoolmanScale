@@ -21,8 +21,10 @@ void nfcWakeTestSet(bool on);
 // after the wake). The settings switch is locked while this is false.
 bool nfcWakeAvailable();
 
-// Right before deep sleep, ahead of displayPrepareDeepSleep().
-void nfcWakeTestBeforeSleep();
+// Right before deep sleep, ahead of displayPrepareDeepSleep(). True when it
+// left the reader on for the wake (pin 7 held high), whether or not the
+// search was acknowledged.
+bool nfcWakeTestBeforeSleep();
 // Early in appSetup(), before the reader is brought up: a held VEN cannot be
 // pulsed. Logs nothing after a cold boot.
 void nfcWakeTestAfterBoot();
