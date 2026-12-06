@@ -599,3 +599,4 @@ STR_DIAG_LOAD_OVER_TEXT	14	410	WRAP:30	src/ui/diag_popup.cpp:134 scrolling text,
 STR_LOAD_REFUSED_TITLE	20	360	WRAP:2	src/ui/info_popup.cpp:120 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_LOAD_REFUSED_TEXT	16	360	WRAP:30	src/ui/info_popup.cpp:143 scrolling text, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_LOAD_CELL_SUB_NO_ZERO	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
+STR_SETUP_CELL_TEXT	16	456	WRAP:4	src/ui/load_cell_ui.cpp buildSetupStep, SETUP_CELL_TEXT_W, until the row at 170
