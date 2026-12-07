@@ -397,7 +397,8 @@ static float entryProductDensity(JsonObjectConst e, const DensityProduct& want) 
   const float d = e["density"] | 0.0f;
   if (!densityPlausible(d)) return 0.0f;
   const int weight_g = (int)lroundf(e["weight"] | 0.0f);
-  return densityEntryIsProduct(e["manufacturer"] | "", e["name"] | "", weight_g, want) ? d : 0.0f;
+  return densityEntryIsProduct(e["manufacturer"] | "", e["name"] | "", e["material"] | "", weight_g, want)
+             ? d : 0.0f;
 }
 
 struct ProductDensityScan {
@@ -417,7 +418,8 @@ static void scanProductDensity(JsonObjectConst e, void* p) {
 // The density of the database entry that carries the tag's product name, 0
 // if there is none. A Bambu support tag names its material ABS-S, which
 // neither the database nor Spoolman's material list knows; the database has
-// the product as "Support for ABS", material ABS. Only the density is taken:
+// the product as "Support for ABS", material ABS. "TPU for AMS" (TPU-AMS)
+// is filed as TPU, "For AMS Gray" (issue #101). Only the density is taken:
 // the filament is still made from the tag, with the tag's material.
 static float productDensity(const char* base_url, const TagCreateInput& in) {
   if (!in.product[0]) return 0.0f;
@@ -425,8 +427,10 @@ static float productDensity(const char* base_url, const TagCreateInput& in) {
   const SmFdbForm form = spoolmanFdbForm(base_url);
   if (form == SM_FDB_LIGHT) {
     // No word search there: the maker's list of the material the product is
-    // filed under, known for the support codes only.
+    // filed under, known for the support codes and the variant codes.
+    char filed[sizeof(in.material)];
     const char* base = densitySupportBase(in.material);
+    if (!base && densityFiledMaterial(in.material, in.product, filed, sizeof(filed))) base = filed;
     if (!base) return 0.0f;
     const int code = spoolmanFdbEachOf(base_url, in.vendor, base, scanProductDensity, &scan);
     if (code != 200) logSDf("Spoolman: filament database list by product -> HTTP %d", code);
@@ -435,6 +439,7 @@ static float productDensity(const char* base_url, const TagCreateInput& in) {
     JsonObject f = filter.to<JsonArray>().add<JsonObject>();
     f["manufacturer"] = true;
     f["name"]         = true;
+    f["material"]     = true;
     f["weight"]       = true;
     f["density"]      = true;
     const String words = String(in.vendor) + " " + in.product;
