@@ -2258,6 +2258,12 @@ enum StringID {
   STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
   STR_W_SEC_THEME_SUB,       // Web settings: the theme row, what the theme covers
   STR_SETUP_DONE_COLOURS,    // Setup summary: Start restarts into %s = the backend's colours
+  STR_PRN_CONTINUOUS,
+  STR_PRN_NOMINAL,
+  STR_PRN_OBSERVED,
+  STR_PRN_CHECK_MEDIA,
+  STR_PRN_ERR_QR_FIT,
+  STR_PRN_ERR_BRADY_CONNECT,
   STR_COUNT
 };
 

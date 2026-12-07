@@ -4940,6 +4940,16 @@ const char* const STRINGS[][3] = {
   { "Die Waage startet neu in den Farben von %s.",
     "The scale restarts in the colours of %s.",
     "La balance redémarre aux couleurs de %s." },  // STR_SETUP_DONE_COLOURS
+  { "38 mm endlos",               "38 mm continuous",            "38 mm continu" },  // STR_PRN_CONTINUOUS
+  { "38 x 30 mm nominal",         "38 x 30 mm nominal",          "38 x 30 mm nominal" },  // STR_PRN_NOMINAL
+  { "Zuletzt geprüft (getrennt)", "Last checked (disconnected)", "Dernier état (hors ligne)" },  // STR_PRN_OBSERVED
+  { "Medium prüfen",              "Check media",                 "Voir support" },  // STR_PRN_CHECK_MEDIA
+  { "QR-Code passt nicht in diese Anordnung. Standard oder kürzeren Code versuchen.",
+    "QR does not fit this arrangement. Try Standard or a shorter code.",
+    "QR trop grand. Essayez Standard ou un code plus court." },  // STR_PRN_ERR_QR_FIT
+  { "M511 antwortet nicht. Drucker prüfen und per Taste wecken. Danach erneut versuchen.",
+    "M511 does not answer. Check the printer and press its button to wake it, then try again.",
+    "M511 sans réponse. Vérifiez et réveillez-la avec son bouton, puis réessayez." },  // STR_PRN_ERR_BRADY_CONNECT
 };
 
 StringID tagWriteResultString(uint8_t code) {
