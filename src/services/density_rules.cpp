@@ -108,8 +108,9 @@ bool densityFiledMaterial(const char* tag_material, const char* product,
   while (wlen < plen && word[wlen] != ' ') wlen++;
   // One word only: the product is the material itself, nothing is filed.
   if (wlen == plen || wlen + 1 > out_size) return false;
-  const size_t tlen = strlen(tag_material);
-  if (tlen <= wlen + 1 || !sameFolded(tag_material, word, wlen) || tag_material[wlen] != '-')
+  const char* tag;
+  const size_t tlen = trimmedSpan(tag_material, &tag);
+  if (tlen <= wlen + 1 || !sameFolded(tag, word, wlen) || tag[wlen] != '-')
     return false;
   memcpy(out, word, wlen);
   out[wlen] = '\0';

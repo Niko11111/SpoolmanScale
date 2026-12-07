@@ -61,6 +61,10 @@ int main() {
   assert(!densityEntryIsProduct("Bambu Lab", "For AMSX Gray", "TPU", 1000, tpu_ams));
   assert(!densityEntryIsProduct("Bambu Lab", "For AMS Gray", "TPU", 500, tpu_ams));
   assert(!densityEntryIsProduct("Sunlu", "For AMS Gray", "TPU", 1000, tpu_ams));
+  // The firmware passes "" for an entry without a material: nothing is filed.
+  assert(!densityEntryIsProduct("Bambu Lab", "For AMS Gray", "", 1000, tpu_ams));
+  const DensityProduct tpu_ams_blanks = { "Bambu Lab", "TPU  for AMS", 1000 };
+  assert(densityEntryIsProduct("Bambu Lab", "For AMS Gray", "TPU", 1000, tpu_ams_blanks));
   // Two makers' words for one finish: PETG's "Matte Black" is not PLA Matte,
   // TPU 95A's "HF Black" is not PETG HF.
   const DensityProduct pla_matte = { "Bambu Lab", "PLA Matte", 1000 };
@@ -73,6 +77,9 @@ int main() {
   const DensityProduct pla_silk = { "Bambu Lab", "PLA Silk", 1000 };
   assert(densityEntryIsProduct("Bambu Lab", "Silk Gold", "PLA", 1000, pla_silk));
   assert(!densityEntryIsProduct("Bambu Lab", "Silk+ Gold", "PLA", 1000, pla_silk));
+  // A sibling line that begins with the same word counts as the product: in
+  // SpoolmanDB "Silk Multi-Color" shares Silk's density (1.32).
+  assert(densityEntryIsProduct("Bambu Lab", "Silk Multi-Color Gold", "PLA", 1000, pla_silk));
   // A product name of the material alone leaves nothing to compare.
   const DensityProduct pla = { "Bambu Lab", "PLA", 1000 };
   assert(!densityEntryIsProduct("Bambu Lab", "Black", "PLA", 1000, pla));
@@ -91,6 +98,11 @@ int main() {
   assert(!densityFiledMaterial("TPU-AMS", "TPU for AMS", filed, 3));
   assert(!densityFiledMaterial(nullptr, "TPU for AMS", filed, sizeof(filed)));
   assert(!densityFiledMaterial("TPU-AMS", nullptr, filed, sizeof(filed)));
+  assert(densityFiledMaterial(" TPU-AMS ", "TPU for AMS", filed, sizeof(filed)));
+  assert(strcmp(filed, "TPU") == 0);
+  assert(!densityFiledMaterial("TPU-", "TPU for AMS", filed, sizeof(filed)));
+  assert(!densityFiledMaterial("", "TPU for AMS", filed, sizeof(filed)));
+  assert(!densityFiledMaterial("TPU-AMS", "TPU for AMS", filed, 0));
 
   // The light form lists by material: the base of each support code.
   assert(strcmp(densitySupportBase("ABS-S"), "ABS") == 0);
