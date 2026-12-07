@@ -4940,6 +4940,16 @@ const char* const STRINGS[][3] = {
   { "Die Waage startet neu in den Farben von %s.",
     "The scale restarts in the colours of %s.",
     "La balance redémarre aux couleurs de %s." },  // STR_SETUP_DONE_COLOURS
+  // Display turned by 180 degrees: System list row and web settings switch
+  { "Display um 180° drehen", "Rotate display 180°",
+    "Pivoter l'écran 180°" },  // STR_DISP_FLIP
+  { "Für eine kopfüber montierte Waage", "For a scale mounted upside down",
+    "Balance montée à l'envers" },  // STR_DISP_FLIP_SUB
+  { "Display um 180° drehen", "Rotate the display by 180°",
+    "Pivoter l'écran de 180°" },  // STR_W_FLIP
+  { "Für eine Waage, die andersherum eingebaut ist. Die Touch-Eingabe dreht sich mit dem Bild.",
+    "For a scale mounted the other way up. Touch input turns with the picture.",
+    "Pour une balance montée à l'envers. Le tactile pivote avec l'image." },  // STR_W_FLIP_HINT
 };
 
 StringID tagWriteResultString(uint8_t code) {

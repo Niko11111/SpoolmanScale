@@ -2258,6 +2258,10 @@ enum StringID {
   STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
   STR_W_SEC_THEME_SUB,       // Web settings: the theme row, what the theme covers
   STR_SETUP_DONE_COLOURS,    // Setup summary: Start restarts into %s = the backend's colours
+  STR_DISP_FLIP,             // System list: switch that turns the picture by 180 degrees
+  STR_DISP_FLIP_SUB,         // System list: what the switch is for
+  STR_W_FLIP,                // Web settings, Display: the same switch
+  STR_W_FLIP_HINT,           // Web settings, Display: what the switch is for
   STR_COUNT
 };
 
