@@ -570,3 +570,14 @@ STR_TW_SECT_KEEP	14	452	NEVER	src/ui/ui_common.cpp addListSection, list width le
 STR_BACKEND_PRO_PLAN	12	100	NEVER	src/ui/backend_screen.cpp addChoiceButton sub line: 146 px button less the 38 px mark and 4 px a side
 STR_SETUP_SPOOLY_PATH	14	428	NEVER	src/ui/ota_browser.cpp webBuildKeySteps card 1, 456 px card less 14 px a side
 STR_SETUP_KEY_ENTER	16	250	NEVER	src/ui/ota_browser.cpp webBuildKeySteps card 2 title, from x 42 to the key state on the right
+
+# The note on a QR code left off a label (07.12.2026): beside the print sheet's
+# picture in an amber box, 148 px of text in 14 px, wrapped; the same sentences
+# go onto the print card in 16 px across the card.
+STR_QR_OFF_TITLE	16	148	NEVER	src/ui/print_qr_hint.cpp title of the 172 px box
+STR_QR_OFF_STOCK	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, first sentence
+STR_QR_FIX_PRESET	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, the arrangement that fits
+STR_QR_FIX_UPRIGHT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, upright fits
+STR_QR_FIX_FLAT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, flat fits
+STR_QR_FIX_LARGER	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, nothing fits
+STR_PRN_DONE_NO_QR	20	360	NEVER	src/ui/print_card.cpp result title

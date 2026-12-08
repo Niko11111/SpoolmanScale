@@ -11,12 +11,15 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/label_layout.h"
+#include "services/label_preset_rules.h"
 #include "services/label_printer.h"
+#include "services/label_qr_fix.h"
 #include "services/label_render.h"
 #include "services/label_thumb.h"
 #include "services/device_name.h"
 #include "ui/more_info_screen.h"
 #include "ui/navigation.h"
+#include "ui/print_qr_hint.h"
 #include "ui/printer_screen.h"
 #include "ui/theme.h"
 #include "ui_common.h"
@@ -30,21 +33,34 @@
 #define PS_PRINT_W        (PS_ROW_W - 2 * PS_KIND_W - 2 * PS_GAP)
 #define PS_PAPER_PAD        6
 #define PS_THUMB_MAX_W    (PS_ROW_W - 2 * PS_PAPER_PAD)
+// Beside the note on a left-off QR code (ui/print_qr_hint.h).
+#define PS_THUMB_HINT_W   (PS_ROW_W - PRINT_QR_HINT_W - PS_GAP - 2 * PS_PAPER_PAD)
 // The first screen's room under the print row: the whole label shows without
 // a scroll, scaled down with grey edges where it is larger (Nikolai, 21.10.2026).
 #define PS_THUMB_MAX_H    176
+// The arrangement arrows at the edges, beside the picture: the label stays
+// in sight and full size while stepping (Nikolai, 08.12.2026). Narrow, but
+// as tall as the picture's room, so they are easy to hit.
+#define PS_ARROW_W         40
+#define PS_ARROW_H        (PS_THUMB_MAX_H + 2 * PS_PAPER_PAD)
+#define PS_ARROW_ROOM     (2 * (PS_ARROW_W + PS_GAP))   // what the two take from the picture
+#define PS_COUNT_INSET      8   // the count above the arrow's lower edge
 #define PS_MSG_W          300
 #define PS_MSG_H          120
 #define PS_POLL_MS        500   // how often a server label still on its way is asked for
 
 // What a tap asked for, carried out by the next loop pass.
 enum SheetAction : uint8_t {
-  PS_NONE, PS_KIND_SPOOL, PS_KIND_FILAMENT, PS_NEXT_PRESET, PS_TURN, PS_NEXT_MEDIA
+  PS_NONE, PS_KIND_SPOOL, PS_KIND_FILAMENT, PS_NEXT_PRESET, PS_PREV_PRESET, PS_TURN, PS_NEXT_MEDIA
 };
 
 static lv_obj_t* s_scr = nullptr;
 static lv_obj_t* s_kind_btn[LABEL_KIND_COUNT] = {};
 static lv_obj_t* s_img = nullptr;
+static lv_obj_t* s_paper_row = nullptr;   // the picture, and the QR note beside it
+static lv_obj_t* s_qr_hint = nullptr;
+static lv_obj_t* s_arrow[2] = {};        // back and forward through the arrangements
+static lv_obj_t* s_count[2] = {};        // "3/7" on each
 static lv_obj_t* s_msg = nullptr;
 static lv_obj_t* s_row_preset = nullptr;
 static lv_obj_t* s_row_turn = nullptr;
@@ -128,8 +144,33 @@ static void previewFromServer(const LabelPrinterConfig& c, int spool_id) {
   }
 }
 
+static bool arrowsShown() { return !lv_obj_has_flag(s_arrow[0], LV_OBJ_FLAG_HIDDEN); }
+
+// The note beside the picture when the label goes without its QR code, and
+// the picture alone in the middle when it does not. The arrows hold the edges.
+static void showQrHint(bool left_off) {
+  lv_obj_set_flex_align(s_paper_row,
+                        left_off || arrowsShown() ? LV_FLEX_ALIGN_SPACE_BETWEEN : LV_FLEX_ALIGN_CENTER,
+                        LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  if (!left_off) { printQrHintHide(s_qr_hint); return; }
+  SpoolLabelData spool{};
+  labelSpoolLast(&spool);
+  const LabelPrinterConfig c = labelPrinterLoadConfig();
+  const LabelQrFix fix = labelQrFix(c, labelLayoutLoad(s_kind), spool, s_kind);
+  char note[LABEL_QR_NOTE_LEN];
+  labelQrNote(c, fix, " ", note, sizeof(note));
+  printQrHintShow(s_qr_hint, note, (lv_coord_t)(s_dsc.header.h + 2 * PS_PAPER_PAD));
+}
+
+// The picture's width: less beside the QR note and between the arrows.
+static uint16_t thumbMaxW(bool left_off) {
+  const int w = left_off ? PS_THUMB_HINT_W : PS_THUMB_MAX_W;
+  return (uint16_t)(arrowsShown() ? w - PS_ARROW_ROOM : w);
+}
+
 // The label as it will print, from the spool the More info card is about.
 static void renderPreview() {
+  showQrHint(false);
   SpoolLabelData spool{};
   if (!labelSpoolLast(&spool)) { showMessage(T(STR_PRN_ERR_NO_SPOOL)); return; }
   const LabelPrinterConfig c = labelPrinterLoadConfig();
@@ -141,12 +182,15 @@ static void renderPreview() {
   LabelRaster r{};
   const bool ok = s_kind == LABEL_KIND_FILAMENT ? labelRenderFilament(c, layout, spool, &r)
                                                : labelRenderSpool(c, layout, spool, &r);
+  const bool left_off = ok && r.qr_left_off;
   if (ok) showPicture(r, LabelThumbSpec{ labelPrinterContentX(c), r.content_width,
                                          labelLayoutOption(layout, LO_PORTRAIT) ||
                                              labelPrinterIsTape(c.model),
-                                         PS_THUMB_MAX_W, PS_THUMB_MAX_H });
+                                         thumbMaxW(left_off), PS_THUMB_MAX_H });
   else showMessage(T(STR_W_L_PREVIEW_FAIL));
   labelRasterFree(&r);
+  // Only beside a picture: without PSRAM for it the message stands alone.
+  if (left_off && s_px) showQrHint(true);
 }
 
 // The two kind buttons, the chosen one green, as on the backend screen.
@@ -158,9 +202,9 @@ static void styleKind(lv_obj_t* b, bool on) {
   if (l) lv_obj_set_style_text_color(l, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_OFF_TEXT), 0);
 }
 
-// The rows that change our layout: the arrangement and upright or flat.
+// What changes our layout: the arrangement arrows and rows, upright or flat.
 static void showLayoutRows(bool show) {
-  lv_obj_t* const rows[] = { s_row_preset, s_row_turn };
+  lv_obj_t* const rows[] = { s_arrow[0], s_arrow[1], s_row_preset, s_row_turn };
   for (lv_obj_t* r : rows) {
     if (show) lv_obj_clear_flag(r, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(r, LV_OBJ_FLAG_HIDDEN);
@@ -183,6 +227,9 @@ static void refresh() {
   lv_label_set_text(s_sub_preset, T(presetCaption(l.preset)));
   lv_label_set_text(s_sub_turn, T(labelLayoutOption(l, LO_PORTRAIT) ? STR_W_L_UPRIGHT : STR_W_L_FLAT));
   char buf[64];
+  snprintf(buf, sizeof(buf), "%u/%u", (unsigned)labelPresetPlace(l.preset, s_kind),
+           (unsigned)labelPresetCountFor(s_kind));
+  for (lv_obj_t* count : s_count) lv_label_set_text(count, buf);
   printerMediaText(buf, sizeof(buf), c.media_width_mm, c.media_length_mm);
   lv_label_set_text(s_sub_media, buf);
   snprintf(buf, sizeof(buf), "%s %s  \xE2\x80\xA2  %u dpi", p.brand, p.name, (unsigned)p.dpi);
@@ -204,10 +251,10 @@ static void applyAction() {
     if (!labelPrinterSaveConfig(c)) logSD("Print sheet: label stock NOT saved");
     return;
   }
-  if (a != PS_NEXT_PRESET && a != PS_TURN) return;
+  if (a != PS_NEXT_PRESET && a != PS_PREV_PRESET && a != PS_TURN) return;
   LabelLayout l = labelLayoutLoad(s_kind);
-  if (a == PS_NEXT_PRESET) l.preset = (uint8_t)((l.preset + 1) % LABEL_PRESET_COUNT);
-  else l.options ^= 1u << LO_PORTRAIT;
+  if (a == PS_TURN) l.options ^= 1u << LO_PORTRAIT;
+  else l.preset = labelPresetStep(l.preset, s_kind, a == PS_NEXT_PRESET);
   if (!labelLayoutSave(l, s_kind)) logSD("Print sheet: layout NOT saved");
 }
 
@@ -262,10 +309,45 @@ static void buildTopRow(lv_obj_t* list) {
   }, LV_EVENT_CLICKED, NULL);
 }
 
+// One arrow at the edge of the picture's room, the count under its symbol:
+// a mistap is undone with one tap back, and the count says how far the
+// arrangement wanted is.
+static lv_obj_t* edgeArrow(lv_obj_t* row, const char* sym, SheetAction action, lv_obj_t** count) {
+  lv_obj_t* b = lv_btn_create(row);
+  lv_obj_set_size(b, PS_ARROW_W, PS_ARROW_H);
+  lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_pad_all(b, 0, 0);
+  lv_obj_t* l = lv_label_create(b);
+  lv_label_set_text(l, sym);
+  lv_obj_set_style_text_font(l, UI_FONT_TITLE, 0);
+  lv_obj_center(l);
+  *count = lv_label_create(b);
+  lv_obj_set_style_text_font(*count, UI_FONT_CAPTION, 0);
+  lv_obj_align(*count, LV_ALIGN_BOTTOM_MID, 0, -PS_COUNT_INSET);
+  uiBtnRole(b, BTN_NEUTRAL);
+  lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_ACCENT), 0);
+  lv_obj_add_event_cb(b, [](lv_event_t* e) {
+    const SheetAction a = (SheetAction)(intptr_t)lv_event_get_user_data(e);
+    logSD(a == PS_NEXT_PRESET ? "BTN: Print sheet -> next arrangement"
+                              : "BTN: Print sheet -> previous arrangement");
+    park(a);
+  }, LV_EVENT_CLICKED, (void*)(intptr_t)action);
+  return b;
+}
+
 // The label on white, as it comes off the roll: black is the coverage map,
 // recoloured, so a scaled-down picture keeps its strokes as grey.
 static void buildPaper(lv_obj_t* list) {
-  lv_obj_t* paper = lv_obj_create(list);
+  s_paper_row = lv_obj_create(list);
+  lv_obj_set_size(s_paper_row, PS_ROW_W, LV_SIZE_CONTENT);
+  lv_obj_set_style_bg_opa(s_paper_row, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(s_paper_row, 0, 0);
+  lv_obj_set_style_pad_all(s_paper_row, 0, 0);
+  lv_obj_set_flex_flow(s_paper_row, LV_FLEX_FLOW_ROW);
+  lv_obj_clear_flag(s_paper_row, LV_OBJ_FLAG_SCROLLABLE);
+  s_arrow[0] = edgeArrow(s_paper_row, LV_SYMBOL_LEFT, PS_PREV_PRESET, &s_count[0]);
+  lv_obj_t* paper = lv_obj_create(s_paper_row);
   lv_obj_set_size(paper, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_style_bg_color(paper, lv_color_hex(UI_COL_QR_LIGHT), 0);
   lv_obj_set_style_border_width(paper, 0, 0);
@@ -282,6 +364,8 @@ static void buildPaper(lv_obj_t* list) {
   lv_obj_set_style_text_color(s_msg, lv_color_hex(UI_COL_QR_DARK), 0);
   lv_obj_set_style_text_font(s_msg, UI_FONT_BODY, 0);
   lv_obj_add_flag(s_msg, LV_OBJ_FLAG_HIDDEN);
+  s_qr_hint = printQrHintCreate(s_paper_row);
+  s_arrow[1] = edgeArrow(s_paper_row, LV_SYMBOL_RIGHT, PS_NEXT_PRESET, &s_count[1]);
 }
 
 // Under the rows: what the scale leaves to the browser, and where it is.
@@ -347,7 +431,7 @@ static void buildSheet() {
     lv_obj_clear_flag(s_row_server, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t* arrow = lv_obj_get_child(s_row_server, -1);   // the chevron, built last
     if (arrow) lv_obj_add_flag(arrow, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_move_to_index(s_row_server, 2); }
+    lv_obj_move_to_index(s_row_server, (int32_t)lv_obj_get_index(s_row_preset)); }
   buildWebHint(list);
   refresh();
   lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_HIDDEN);
@@ -358,7 +442,8 @@ void closePrintSheet() {
   // screen then goes at the end of this LVGL pass, whoever called.
   freePicture();
   releaseScreen(&s_scr);
-  s_img = s_msg = nullptr;
+  s_img = s_msg = s_paper_row = s_qr_hint = nullptr;
+  s_arrow[0] = s_arrow[1] = s_count[0] = s_count[1] = nullptr;
   s_row_preset = s_row_turn = s_row_server = nullptr;
   s_sub_preset = s_sub_turn = s_sub_media = s_sub_printer = nullptr;
   s_kind_btn[LABEL_KIND_SPOOL] = s_kind_btn[LABEL_KIND_FILAMENT] = nullptr;

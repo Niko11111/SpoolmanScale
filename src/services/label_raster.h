@@ -29,6 +29,9 @@ struct LabelRaster {
   uint8_t* pixels;
   size_t   length;
   uint16_t content_width;
+  // The layout wanted a QR code and it fit nowhere beside the text, so the
+  // label went without it: the print sheet and the print card say so.
+  bool     qr_left_off;
 };
 
 inline bool labelRasterShapeValid(uint16_t width, uint16_t height,

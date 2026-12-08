@@ -173,18 +173,51 @@ static void addOwnLayoutButton() {
   uiBtnRole(btn, BTN_CONFIRM);
 }
 
-void printCardResult(LabelPrintResult result, const char* detail, bool offer_own_layout) {
+// The house countdown (ui/info_popup.cpp) on the OK button: a lighter fill
+// behind the label that hangs from the right edge, its left edge travelling
+// with the reading direction; empty, it closes the card as OK does.
+// Closing itself stays with printCardLoop().
+static void addCountdown(lv_obj_t* btn) {
+  const lv_coord_t btn_w = UI_POPUP_W - 2 * UI_CARD_ROW_X;
+  lv_obj_t* fill = lv_obj_create(btn);
+  lv_obj_remove_style_all(fill);
+  lv_obj_set_size(fill, btn_w, UI_POPUP_BTN_H);
+  lv_obj_set_pos(fill, 0, 0);
+  lv_obj_set_style_bg_color(fill, lv_color_hex(UI_COL_OK_BG_PRESSED), 0);
+  lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(fill, UI_RADIUS_BTN, 0);
+  lv_obj_clear_flag(fill, LV_OBJ_FLAG_CLICKABLE);
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, fill);
+  lv_anim_set_values(&a, btn_w, 0);
+  lv_anim_set_time(&a, PC_AUTOCLOSE_MS);
+  lv_anim_set_exec_cb(&a, [](void* obj, int32_t v) {
+    lv_obj_t* fill = (lv_obj_t*)obj;
+    lv_obj_set_width(fill, (lv_coord_t)v);
+    lv_obj_set_x(fill, lv_obj_get_content_width(lv_obj_get_parent(fill)) - (lv_coord_t)v);
+  });
+  lv_anim_set_ready_cb(&a, [](lv_anim_t*) { s_close_req = true; });
+  lv_anim_start(&a);
+}
+
+void printCardResult(LabelPrintResult result, const char* detail, bool offer_own_layout,
+                     const char* no_qr) {
   if (!s_scr) printCardShow();
   if (s_arc) { lv_obj_del(s_arc); s_arc = nullptr; }
 
-  const bool ok = (result == LP_OK);
+  const bool printed = (result == LP_OK);
+  // Printed without its QR code: amber, and it waits for OK, so the note on
+  // what brings the code back is read (Nikolai, 07.12.2026).
+  const bool no_code = printed && no_qr && no_qr[0];
+  const bool ok = printed && !no_code;
   const bool unconfirmed = (result == LP_SENT_UNCONFIRMED);
   // Unconfirmed counts as printed: the label went out, only the printer's
   // answer did not come back.
-  soundPlay(ok || unconfirmed ? SND_PRINT_OK : SND_PRINT_FAIL);
+  soundPlay(printed || unconfirmed ? SND_PRINT_OK : SND_PRINT_FAIL);
   const char* symbol = ok ? LV_SYMBOL_OK : LV_SYMBOL_WARNING;
-  const uint32_t tone = ok ? UI_COL_GOOD : (unconfirmed ? UI_COL_WARN : UI_COL_BAD);
-  const int title = ok ? STR_PRN_DONE_TITLE
+  const uint32_t tone = ok ? UI_COL_GOOD : (unconfirmed || no_code ? UI_COL_WARN : UI_COL_BAD);
+  const int title = ok ? STR_PRN_DONE_TITLE : no_code ? STR_PRN_DONE_NO_QR
                   : unconfirmed ? STR_PRN_UNCONF_TITLE : STR_PRN_FAIL_TITLE;
   // A label that went onto thermal paper gets the one thing to know about
   // it: the dryer blackens it (Nikolai, 30.09.2026). "The printer confirmed"
@@ -213,7 +246,7 @@ void printCardResult(LabelPrintResult result, const char* detail, bool offer_own
     snprintf(both, sizeof(both), "%s\n%s", T(text), cut);
     lv_label_set_text(s_text, both);
   } else {
-    lv_label_set_text(s_text, T(text));
+    lv_label_set_text(s_text, no_code ? no_qr : T(text));
   }
   lv_obj_set_style_text_color(s_text, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_align(s_text, LV_ALIGN_TOP_MID, 0, UI_CARD_TEXT_Y);
@@ -232,33 +265,7 @@ void printCardResult(LabelPrintResult result, const char* detail, bool offer_own
   lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(btn, [](lv_event_t*) { s_close_req = true; }, LV_EVENT_CLICKED, NULL);
 
-  if (ok) {
-    // The house countdown (ui/info_popup.cpp): a lighter fill behind the
-    // label that hangs from the right edge, its left edge travelling with the
-    // reading direction; empty, it closes the card as OK does.
-    // Closing itself stays with printCardLoop().
-    const lv_coord_t btn_w = UI_POPUP_W - 2 * UI_CARD_ROW_X;
-    lv_obj_t* fill = lv_obj_create(btn);
-    lv_obj_remove_style_all(fill);
-    lv_obj_set_size(fill, btn_w, UI_POPUP_BTN_H);
-    lv_obj_set_pos(fill, 0, 0);
-    lv_obj_set_style_bg_color(fill, lv_color_hex(UI_COL_OK_BG_PRESSED), 0);
-    lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(fill, UI_RADIUS_BTN, 0);
-    lv_obj_clear_flag(fill, LV_OBJ_FLAG_CLICKABLE);
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, fill);
-    lv_anim_set_values(&a, btn_w, 0);
-    lv_anim_set_time(&a, PC_AUTOCLOSE_MS);
-    lv_anim_set_exec_cb(&a, [](void* obj, int32_t v) {
-      lv_obj_t* fill = (lv_obj_t*)obj;
-      lv_obj_set_width(fill, (lv_coord_t)v);
-      lv_obj_set_x(fill, lv_obj_get_content_width(lv_obj_get_parent(fill)) - (lv_coord_t)v);
-    });
-    lv_anim_set_ready_cb(&a, [](lv_anim_t*) { s_close_req = true; });
-    lv_anim_start(&a);
-  }
+  if (ok) addCountdown(btn);
 
   s_btn_l = lv_label_create(btn);
   lv_label_set_text(s_btn_l, T(STR_BTN_OK));

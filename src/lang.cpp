@@ -4940,6 +4940,20 @@ const char* const STRINGS[][3] = {
   { "Die Waage startet neu in den Farben von %s.",
     "The scale restarts in the colours of %s.",
     "La balance redémarre aux couleurs de %s." },  // STR_SETUP_DONE_COLOURS
+  { "Ohne QR-Code", "No QR code",
+    "Sans code QR" },  // STR_QR_OFF_TITLE
+  { "Passt nicht auf %s.", "Too large for %s.",
+    "Dépasse %s." },  // STR_QR_OFF_STOCK
+  { "Mit Anordnung %s passt er.", "It fits with the %s arrangement.",
+    "Tient avec la disposition %s." },  // STR_QR_FIX_PRESET
+  { "Hochkant passt er.", "It fits in portrait.",
+    "Tient en portrait." },  // STR_QR_FIX_UPRIGHT
+  { "Quer passt er.", "It fits in landscape.",
+    "Tient en paysage." },  // STR_QR_FIX_FLAT
+  { "Dafür braucht es ein größeres Etikett.", "It needs a larger label.",
+    "Il faut une étiquette plus grande." },  // STR_QR_FIX_LARGER
+  { "Gedruckt, ohne QR-Code", "Printed without QR code",
+    "Imprimé sans code QR" },  // STR_PRN_DONE_NO_QR
 };
 
 StringID tagWriteResultString(uint8_t code) {

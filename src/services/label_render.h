@@ -95,3 +95,9 @@ bool labelRenderFilament(const LabelPrinterConfig& printer, const LabelLayout& l
                          const SpoolLabelData& spool, LabelRaster* out);
 // The filament's page, empty when there is none to open.
 void labelQrForFilament(const SpoolLabelData& spool, char* out, size_t n);
+
+// Whether the label of this kind keeps its QR code with this layout on the
+// printer's loaded stock, measured, nothing drawn. True as well where there
+// is no code to keep: a layout without one, a tape, no page to link to.
+bool labelCodeDrawn(const LabelPrinterConfig& printer, const LabelLayout& layout,
+                    const SpoolLabelData& spool, LabelKind kind);

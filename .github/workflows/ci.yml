@@ -57,6 +57,10 @@ jobs:
         run: python3 test/test_server_name.py
       - name: Test spool link
         run: python3 test/test_spool_link.py
+      - name: Test what brings a left-off QR code back
+        run: python3 test/test_qr_fit_rules.py
+      - name: Test the arrangement arrows of the print sheet
+        run: python3 test/test_label_preset_steps.py
       - name: Test link by number judges the article number
         run: python3 test/test_link_number_article.py
       - name: Test copy list keeps tagged spools
