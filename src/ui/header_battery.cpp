@@ -4,6 +4,8 @@
 #include <cstring>
 
 #include "app/app_state.h"
+#include "app/deferred_actions.h"
+#include "app_config.h"
 #include "hardware/fuel_gauge.h"
 #include "hardware/lvgl_mem.h"
 #include "hardware/sd_logger.h"
@@ -51,8 +53,6 @@ static void areaAt(lv_area_t *a, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_co
   a->y2 = y + h - 1;
 }
 
-static uint32_t levelColour(int pct);
-
 static void drawShell(lv_draw_ctx_t *ctx, const lv_area_t *box) {
   lv_draw_rect_dsc_t dsc;
   lv_draw_rect_dsc_init(&dsc);
@@ -77,7 +77,7 @@ static void drawFill(lv_draw_ctx_t *ctx, const lv_area_t *inner) {
   if (w <= 0) return;
   lv_draw_rect_dsc_t dsc;
   lv_draw_rect_dsc_init(&dsc);
-  dsc.bg_color = lv_color_hex(levelColour(s_pct));
+  dsc.bg_color = lv_color_hex(headerBatteryColour(s_pct));
   dsc.bg_opa = (s_text[0] && s_pct >= BAT_YELLOW_PCT) ? BAT_FILL_OPA_UNDER_TEXT : LV_OPA_COVER;
   dsc.radius = UI_RADIUS_GAUGE_INNER;
   lv_area_t a;
@@ -113,8 +113,10 @@ static void batteryDrawCb(lv_event_t *e) {
   drawText(ctx, &inner);
 }
 
-// A bare object: no theme styles and not clickable, so it reads as a status
-// and never as one of the bordered chips that are buttons.
+// A bare object with no theme styles: it still reads as a status, not as one
+// of the bordered chips. A tap on it opens the battery popup; the drawing is
+// 38 x 16, so the touch pad of NFC and AMS grows it to 54 x 32. Nothing
+// tappable sits within reach: the backend badge left of it is a label.
 static void buildBattery(lv_obj_t *parent) {
   const LvMemStats before = lvMemStats();
   lv_style_init(&s_st_box);
@@ -124,14 +126,18 @@ static void buildBattery(lv_obj_t *parent) {
   lv_obj_remove_style_all(lbl_hdr_bat);
   lv_obj_add_style(lbl_hdr_bat, &s_st_box, 0);
   lv_obj_clear_flag(lbl_hdr_bat, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_clear_flag(lbl_hdr_bat, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(lbl_hdr_bat, HDR_AMS_TOUCH_PAD);
   lv_obj_add_event_cb(lbl_hdr_bat, batteryDrawCb, LV_EVENT_DRAW_MAIN, nullptr);
+  lv_obj_add_event_cb(lbl_hdr_bat, [](lv_event_t *) {
+    logSD("UI: Header battery -> popup");
+    show_battery_pending = true;
+  }, LV_EVENT_CLICKED, nullptr);
   const LvMemStats after = lvMemStats();
   logSDf("Fuel gauge: header battery built, LVGL +%d bytes, +%d blocks",
          (int)(after.int_used - before.int_used), (int)(after.blocks - before.blocks));
 }
 
-static uint32_t levelColour(int pct) {
+uint32_t headerBatteryColour(int pct) {
   if (pct >= BAT_GREEN_PCT)  return UI_COL_GOOD;
   if (pct >= BAT_YELLOW_PCT) return UI_COL_WARN;
   return UI_COL_BAD;

@@ -16,3 +16,7 @@
 // then shows or hides it and draws level, colour and text. Called from
 // updateHeaderStatus(), before the chips are packed.
 void headerBatteryUpdate(lv_obj_t *parent);
+
+// The fill colour for a level in percent: green, yellow below 45, red below
+// 20. The battery popup's bar uses it too.
+uint32_t headerBatteryColour(int pct);

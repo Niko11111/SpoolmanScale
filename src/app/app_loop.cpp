@@ -29,6 +29,7 @@
 #include "bambu/bambu_tag.h"
 #include "hardware/display_power.h"
 #include "hardware/climate_sensor.h"
+#include "ui/battery_popup.h"
 #include "ui/climate_screen.h"
 #include "ui/header_climate.h"
 #include "hardware/fuel_gauge.h"
@@ -930,6 +931,12 @@ void appLoop() {
     climate_back_pending = false;
     climateScreenBack();
   }
+  // Built here, not in the battery's tap: a popup is a screen's worth of
+  // objects, and the tap runs inside LVGL's event dispatch.
+  if (show_battery_pending) {
+    show_battery_pending = false;
+    showBatteryPopup();
+  }
   if (show_drying_reminder_pending) {
     show_drying_reminder_pending = false;
     numPadDropParked();   // the threshold pad, if it led back here
@@ -1250,6 +1257,7 @@ void appLoop() {
   // typed in takes the entry down unsaved first, and is asked about after.
   tareEntryTick();
   weightPopupTick();
+  batteryPopupTick();
   tareMissingTick();
   newSpoolDoneTick();
   spoolIdPadTick();

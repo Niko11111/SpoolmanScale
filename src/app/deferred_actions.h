@@ -125,6 +125,8 @@ extern bool show_drying_reminder_pending;
 // and Back on it. The loop replaces the drying reminder in the same pass.
 extern uint8_t show_climate_pending;
 extern bool climate_back_pending;
+// The battery popup, from a tap on the header battery.
+extern bool show_battery_pending;
 // The numpads of the drying thresholds and of the AMS window. Opened from the
 // loop, which deletes the screen they replace in the same pass: built in the
 // row's callback, a pad stood in the pool next to its screen and pushed LVGL

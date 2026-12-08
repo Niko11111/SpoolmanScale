@@ -22,6 +22,7 @@
 #include "services/user_options.h"
 #include "ui/weight_format.h"
 #include "web/web_access.h"
+#include "web/web_battery.h"
 #include "web/web_climate.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
@@ -104,6 +105,7 @@ static String statusJson() {
   j += ",\"nfc_chip\":\"" + String(nfcChipName()) + "\"";
   j += ",\"i2c\":\"" + jsonEsc(i2cScanLast()) + "\"";
   j += ",\"climate\":" + climateJson();
+  j += ",\"battery\":" + webBatteryJson();
   {
     // Two forms on purpose. "diag" is the code, always English, for whoever is
     // reading a paste of this JSON in a support thread; "diagText" is what the
@@ -191,8 +193,11 @@ static String signalBars() {
 
 static String body() {
   String h;
-  h.reserve(6600);
-  h += F("<div class='grid g3'>");
+  h.reserve(7400);
+  // Two columns at every width above a phone. Three made the cards 277 px
+  // wide: the I2C row and the backend address broke over two lines, and the
+  // hardware card stood twice as tall as its neighbours.
+  h += F("<div class='grid'>");
 
   // ---- network ----------------------------------------------------------
   h += F("<div class='card'><h2>");
@@ -269,10 +274,23 @@ static String body() {
     h += (dc == DIAG_NONE) ? String(T(STR_W_S_DIAG_OK)) : String(T(diagTitleString(dc)));
     h += F("</span></div>");
   }
+  // The rescan holds the I2C bus for a moment, so it sits behind the config
+  // gate now; the button is only offered where the request would get through.
+  if (webGateOpen(GATE_CONFIG)) {
+    h += F("<button class='quiet' id='i2cbtn' data-ic='re'>");
+    h += T(STR_W_RESCAN);
+    h += F("</button>");
+  }
+  h += F("</div></div>");
+
+  // ---- storage ----------------------------------------------------------
+  // The SD card and the flash, in plain words: whether this device still runs
+  // on the old partition table. A card of its own so the hardware card is no
+  // longer twice as tall as the network card beside it.
+  h += F("<div class='card'><h2>");
+  h += T(STR_W_C_STORAGE);
+  h += F("</h2><div class='rows'>");
   h += row(T(STR_W_R_SD),    pill(sd_available, STR_W_S_READY, STR_W_S_MISSING, true));
-  // The flash, in plain words: whether this device still runs on the old
-  // partition table. Rows in this card rather than a card of their own, which
-  // would leave one card alone in the second row on a three column screen.
   {
     const PartitionLayout &pl = partitionLayout();
     char a[64], b[16], c[16];
@@ -298,8 +316,7 @@ static String body() {
     }
     h += row(T(STR_W_R_COREDUMP), pill(pl.has_coredump, STR_W_S_YES, STR_W_S_NO));
     if (!pl.current && FLASHER_HAS_CURRENT_LAYOUT) {
-      // A block of its own with air around it: inline, it sat on the last row
-      // and on the rescan button below.
+      // A block of its own with air around it: inline, it sat on the last row.
       h += F("<p class='hint' style='margin:14px 0 18px;line-height:1.6'>");
       h += T(STR_W_S_LAYOUT_OLD_HINT);
       h += F(" <a href='" FLASHER_URL "' target='_blank' rel='noopener' style='color:var(--accent)'>");
@@ -307,17 +324,10 @@ static String body() {
       h += F(" &#8599;</a></p>");
     }
   }
-  // The rescan holds the I2C bus for a moment, so it sits behind the config
-  // gate now; the button is only offered where the request would get through.
-  if (webGateOpen(GATE_CONFIG)) {
-    h += F("<button class='quiet' id='i2cbtn' data-ic='re'>");
-    h += T(STR_W_RESCAN);
-    h += F("</button>");
-  }
   h += F("</div></div>");
 
   // ---- inventory --------------------------------------------------------
-  h += F("<div class='card w2'><h2>");
+  h += F("<div class='card'><h2>");
   h += T(STR_W_C_INVENTORY);
   h += F("</h2><div class='rows'>");
   h += row(T(STR_W_R_BACKEND), backendNameWithLink());
@@ -326,10 +336,17 @@ static String body() {
   h += row(T(STR_W_R_SCANS), String(scan_count));
   h += F("</div></div>");
 
+  // ---- battery ----------------------------------------------------------
+  // Only with a fuel gauge. It takes the left half of the row below the four
+  // cards above, and the access card the right half; without one the access
+  // card spans the row alone.
+  const String battery = webBatteryCard();
+  h += battery;
+
   // ---- access -----------------------------------------------------------
   // Not a second navigation - the tabs already do that. This says which
   // sections are actually being served, which the tabs cannot show.
-  h += F("<div class='card wide'><h2>");
+  h += battery.length() ? F("<div class='card'><h2>") : F("<div class='card wide'><h2>");
   h += T(STR_W_C_ACCESS);
   h += F("</h2><div class='rows'>");
   h += row(T(STR_W_NAV_SETTINGS), pill(webConfigEnabled(), STR_W_S_ON, STR_W_S_OFF, true));
