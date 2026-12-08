@@ -57,6 +57,7 @@ bool show_info_pending = false;
 bool show_drying_reminder_pending = false;
 uint8_t show_climate_pending = 0;
 bool climate_back_pending = false;
+bool show_battery_pending = false;
 int8_t dry_pad_pending = -1;
 bool   ams_window_pad_pending = false;
 bool  reactivate_pending   = false;

@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION "v0.9.2-beta.251"
+#define FW_VERSION "v0.9.2-beta.254"
 #define DONATION_URL "ko-fi.com/formfollowsfunction"
 
 // Backlight PWM duty on GPIO45, 8 bit, straight through to LovyanGFX. Not a
@@ -82,13 +82,16 @@
 
 // The chips on I2C_EXT. Named because a bare 0x2A stood in three files and
 // meant nothing to anyone reading a bus scan. The fuel gauge is optional:
-// a scale without one simply has no answer at 0x36.
+// a scale without one simply has no answer at 0x36 or 0x55.
 #define I2C_ADDR_PN532      0x24
 #define I2C_ADDR_NAU7802    0x2A
 // The PN7160's factory address. Its solder pads also offer 0x29-0x2B, and 0x2A
 // would collide with the NAU7802: never move it there.
 #define I2C_ADDR_PN7160     0x28
 #define I2C_ADDR_MAX17048   0x36
+// TI BQ27Z746 (PN Labs Battery Pal). 0x55 is also inside the 24Cxx EEPROM
+// range (0x50-0x57), so an answer there is checked before it is believed.
+#define I2C_ADDR_BQ27Z746   0x55
 // An SHT4x climate sensor. Sensirion ships the same chip at three addresses
 // (AD1B, BD1B, CD1B); Adafruit uses 0x44, other boards need not.
 #define I2C_ADDR_SHT4X_FIRST 0x44
