@@ -343,6 +343,41 @@ static void onStatusNotify(NimBLERemoteCharacteristic*, uint8_t* data, size_t le
   s_note_count++;
 }
 
+static void talkLogServices(NimBLEClient* client);
+
+// The service by UUID first: NimBLE asks for it with Find By Type Value,
+// one short request. Some printer chips do not answer that request although
+// a full discovery (Read By Group Type) lists the very same service: a
+// Phomemo M110 whose ff00/ff02 a phone saw as writable was turned away here
+// as "not a Phomemo printer" (Discord, 06.12.2026). So a lookup that comes
+// back empty discovers every service once and looks again; the bleTalk path
+// below has always fallen back to the full list.
+static NimBLERemoteCharacteristic* writableIn(NimBLEClient* client, uint16_t service_uuid,
+                                              uint16_t char_uuid,
+                                              NimBLERemoteService** service_out) {
+  const NimBLEUUID service_id(service_uuid);
+  const NimBLEUUID char_id(char_uuid);
+  NimBLERemoteService* service = client->getService(service_id);
+  if (!service) {
+    for (NimBLERemoteService* s : client->getServices(true)) {
+      if (s->getUUID() == service_id) { service = s; break; }
+    }
+    if (service) logSDf("BLE: %04x found only by a full discovery", service_uuid);
+  }
+  NimBLERemoteCharacteristic* chr = nullptr;
+  if (service) {
+    chr = service->getCharacteristic(char_id);
+    if (!chr) {
+      for (NimBLERemoteCharacteristic* c : service->getCharacteristics(true)) {
+        if (c->getUUID() == char_id) { chr = c; break; }
+      }
+      if (chr) logSDf("BLE: %04x found only by a full discovery", char_uuid);
+    }
+  }
+  *service_out = service;
+  return chr;
+}
+
 BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
                               uint16_t char_uuid, const BleBlock* blocks,
                               int count, BleProgressFn progress,
@@ -409,10 +444,16 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
       break;
     }
     crumbSet("ble services");
-    NimBLERemoteService* service = client->getService(NimBLEUUID(service_uuid));
-    NimBLERemoteCharacteristic* chr = service ? service->getCharacteristic(NimBLEUUID(char_uuid)) : nullptr;
+    NimBLERemoteService* service = nullptr;
+    NimBLERemoteCharacteristic* chr = writableIn(client, service_uuid, char_uuid, &service);
     if (!chr || (!chr->canWrite() && !chr->canWriteNoResponse())) {
-      logSDf("BLE: %s has no writable %04x/%04x", address, service_uuid, char_uuid);
+      // The link and NimBLE's last error too: a printer that drops the link
+      // during discovery looks the same as one without the service.
+      logSDf("BLE: %s has no writable %04x/%04x, connected=%u rc=%d", address, service_uuid,
+             char_uuid, (unsigned)client->isConnected(), client->getLastError());
+      // What the device does offer, as the bleTalk path logs it: what a
+      // tester sends back, and what tells a wrong UUID from a wrong device.
+      talkLogServices(client);
       result = BLE_WRITE_NO_CHARACTERISTIC;
       break;
     }

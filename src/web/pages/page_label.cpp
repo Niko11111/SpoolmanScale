@@ -35,6 +35,7 @@
 #include "services/label_gaps.h"
 #include "services/label_layout.h"
 #include "services/label_printer.h"
+#include "services/label_qr_fix.h"
 #include "services/label_render.h"
 #include "ui/date_display.h"
 #include "ui/printer_screen.h"
@@ -199,6 +200,20 @@ static void layoutJson(String& j, LabelKind kind, const LabelPrinterConfig& c, b
   j += fil_page ? F("true") : F("false");
 }
 
+// What brings a left-off QR code back, as the scale's print sheet says it;
+// empty when the label keeps its code or a FilaMan preset draws it.
+static void qrOffJson(String& j, LabelKind kind, const LabelPrinterConfig& c,
+                      const SpoolLabelData& s) {
+  char note[LABEL_QR_NOTE_LEN] = "";
+  if (!(kind == LABEL_KIND_SPOOL && labelServerInUse())) {
+    const LabelQrFix fix = labelQrFixMeasured(c, labelLayoutLoad(kind), s, kind);
+    labelQrNote(c, fix, " ", note, sizeof(note));
+  }
+  j += F(",\"qrOff\":\"");
+  j += jsonEsc(note);
+  j += '"';
+}
+
 static String stateJson(LabelKind kind) {
   const LabelPrinterConfig c = labelPrinterLoadConfig();
   SpoolLabelData s{};
@@ -263,6 +278,7 @@ static String stateJson(LabelKind kind) {
   j += F(",\"lastReason\":\"");
   if (last == STR_PRN_ERR_SERVER_LABEL) j += jsonEsc(labelServerLastReason());
   j += '"';
+  qrOffJson(j, kind, c, s);
   // FilaMan's presets draw a spool's label; the filament's is the scale's own.
   if (kind == LABEL_KIND_SPOOL) serverJson(j, c, have ? s.id : 0);
   else j += F(",\"source\":0,\"fm\":\"absent\",\"presets\":[]");
@@ -398,6 +414,9 @@ static void previewCard(String& h) {
   h += T(STR_W_TAG_PREVIEW);
   h += F("</h2><div class='lb-paper'><img id='lp' alt=''></div>"
          "<span class='msg bad' id='lp-s'></span>"
+         "<div class='lb-qr wr' id='lqr' hidden><b>");
+  h += T(STR_QR_OFF_TITLE);
+  h += F("</b> <span id='lqr-t'></span></div>"
          "<div class='row'><span class='k'>");
   h += T(STR_W_L_SPOOL);
   h += F("</span><span class='v' id='lsp'></span></div>");
@@ -431,6 +450,9 @@ static void styles(String& h) {
          "box-sizing:border-box}"
          ".lb-paper img{max-width:100%;height:auto;display:block;image-rendering:pixelated}"
          ".lb-paper img:not([src]){visibility:hidden}"
+         // A label that prints without its QR code says so under the picture.
+         ".lb-qr{border:1px solid;border-radius:8px;padding:10px 12px;margin:0 0 16px}"
+         ".lb-qr span{color:var(--ink-soft)}"
          ".lb-sw{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}"
          ".lb-sw .check+.check{margin-top:0}"
          ".lb-note{margin-top:12px}"
@@ -625,6 +647,7 @@ static void scriptFunctions(String& h) {
          "o.disabled=!p.fit&&p.id!==d.source;"
          "b.appendChild(o);});b.value=String(d.source);}"
          "function paint(d){S=d;srcRow(d);tiles(d);"
+         "$('lqr').hidden=!d.qrOff||srv(d);$('lqr-t').textContent=d.qrOff||'';"
          "setMask('lf',d.fields);setMask('lo',d.options);capRow(d);"
          "if(document.activeElement!==$('ltx'))$('ltx').value=d.text;"
          "$('lsp').textContent=d.spool?(d.spool.text+' \u00b7 #'+d.spool.id+(d.spool.on?'':' '+L.offPad)):'-';"

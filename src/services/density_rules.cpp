@@ -32,8 +32,30 @@ bool densityPlausible(float d) {
   return d >= DENSITY_MIN_G_CM3 && d <= DENSITY_MAX_G_CM3;
 }
 
+// True when the name is the product name, or the product name, a blank and
+// more text (a colour word). A longer word is another product.
+static bool nameIsProduct(const char* name, size_t nlen, const char* product, size_t plen) {
+  if (nlen < plen || !sameFolded(name, product, plen)) return false;
+  return nlen == plen || name[plen] == ' ';
+}
+
+// True when the product name is the entry's material, a blank and more, and
+// the name is that more: "TPU for AMS" filed as TPU, "For AMS Gray".
+static bool nameIsFiledProduct(const char* name, size_t nlen, const char* material,
+                               const char* product, size_t plen) {
+  if (!material) return false;
+  const char* mat;
+  const size_t mlen = trimmedSpan(material, &mat);
+  if (mlen == 0 || plen <= mlen + 1 || !sameFolded(product, mat, mlen) || product[mlen] != ' ')
+    return false;
+  size_t skip = mlen + 1;
+  while (skip < plen && product[skip] == ' ') skip++;
+  return nameIsProduct(name, nlen, product + skip, plen - skip);
+}
+
 bool densityEntryIsProduct(const char* entry_vendor, const char* entry_name,
-                           int entry_weight_g, const DensityProduct& want) {
+                           const char* entry_material, int entry_weight_g,
+                           const DensityProduct& want) {
   if (!entry_vendor || !entry_name || !want.vendor || !want.product) return false;
 
   const char* vendor;
@@ -47,11 +69,11 @@ bool densityEntryIsProduct(const char* entry_vendor, const char* entry_name,
   const size_t plen = trimmedSpan(want.product, &product);
   if (plen == 0) return false;
 
-  // The product name, or the product name, a blank and more text.
   const char* name;
   const size_t nlen = trimmedSpan(entry_name, &name);
-  if (nlen < plen || !sameFolded(name, product, plen)) return false;
-  if (nlen > plen && name[plen] != ' ') return false;
+  if (!nameIsProduct(name, nlen, product, plen) &&
+      !nameIsFiledProduct(name, nlen, entry_material, product, plen))
+    return false;
 
   // The net weight counts only where both name one.
   if (entry_weight_g > 0 && want.net_weight_g > 0 && entry_weight_g != want.net_weight_g) return false;
@@ -75,6 +97,24 @@ const char* densitySupportBase(const char* tag_material) {
     if (len == strlen(s.code) && sameFolded(tag_material, s.code, len)) return s.base;
   }
   return nullptr;
+}
+
+bool densityFiledMaterial(const char* tag_material, const char* product,
+                          char* out, size_t out_size) {
+  if (!tag_material || !product || !out) return false;
+  const char* word;
+  const size_t plen = trimmedSpan(product, &word);
+  size_t wlen = 0;
+  while (wlen < plen && word[wlen] != ' ') wlen++;
+  // One word only: the product is the material itself, nothing is filed.
+  if (wlen == plen || wlen + 1 > out_size) return false;
+  const char* tag;
+  const size_t tlen = trimmedSpan(tag_material, &tag);
+  if (tlen <= wlen + 1 || !sameFolded(tag, word, wlen) || tag[wlen] != '-')
+    return false;
+  memcpy(out, word, wlen);
+  out[wlen] = '\0';
+  return true;
 }
 
 // The median density of each material across SpoolmanDB, every maker

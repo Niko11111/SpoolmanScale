@@ -2258,6 +2258,34 @@ enum StringID {
   STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
   STR_W_SEC_THEME_SUB,       // Web settings: the theme row, what the theme covers
   STR_SETUP_DONE_COLOURS,    // Setup summary: Start restarts into %s = the backend's colours
+  STR_QR_OFF_TITLE,          // Print sheet and browser: the label goes without its QR code
+  STR_QR_OFF_STOCK,          // QR note: %s = the label stock, "40 x 30 mm", too small for the code
+  STR_QR_FIX_PRESET,         // QR note: %s = the arrangement whose code fits, "Compact"
+  STR_QR_FIX_UPRIGHT,        // QR note: the code fits with the label upright
+  STR_QR_FIX_FLAT,           // QR note: the code fits with the label flat
+  STR_QR_FIX_LARGER,         // QR note: no arrangement fits, a larger label is needed
+  STR_PRN_DONE_NO_QR,        // Print card title: printed, but without the QR code
+  // Fuel gauge: the status page's battery card and the battery popup
+  STR_W_C_BATTERY,            // Web status: the battery card's title
+  STR_W_R_BAT_CHIP,           // Web status battery: which fuel gauge chip
+  STR_W_R_BAT_CHARGE,         // Web status battery: charge in percent and what the cell does
+  STR_W_S_BAT_RESTING,        // Web status battery: neither charging nor discharging
+  STR_W_S_BAT_CHARGING,       // Web status battery: charging
+  STR_W_S_BAT_DISCHARGING,    // Web status battery: discharging
+  STR_W_S_BAT_FULL,           // Web status battery: fully charged
+  STR_W_R_BAT_VOLTAGE,        // Web status battery: cell voltage
+  STR_W_R_BAT_CURRENT,        // Web status battery: the gauge's averaged current
+  STR_W_R_BAT_RATE,           // Web status battery: MAX17048 charge rate in %/h
+  STR_W_R_BAT_TEMP,           // Web status battery: cell temperature
+  STR_W_R_BAT_TO_EMPTY,       // Web status battery: estimated time until empty
+  STR_W_R_BAT_TO_FULL,        // Web status battery: estimated time until full
+  STR_W_R_BAT_REMAINING,      // Web status battery: charge left in mAh
+  STR_W_S_BAT_MAH_OF,         // Web status battery: %d mAh left, %d mAh full capacity
+  STR_W_R_BAT_HEALTH,         // Web status battery: state of health
+  STR_W_S_BAT_HEALTH,         // Web status battery: %d health percent, %d charge cycles
+  STR_W_BAT_LEARN_NOTE,       // Web status battery: BQ27Z746 learns the cell over one full cycle
+  STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
+  STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
   STR_COUNT
 };
 

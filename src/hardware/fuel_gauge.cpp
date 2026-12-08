@@ -5,9 +5,15 @@
 #include <math.h>
 
 #include "app/app_state.h"
+#include "hardware/fuel_bq27z746.h"
 #include "hardware/i2c_scan.h"
 #include "hardware/sd_logger.h"
+#include "services/fuel_rules.h"
 #include "services/prefs_store.h"
+
+// This file is the MAX17048's driver and the switch between the two chips
+// fuel_gauge.h covers. A BQ27Z746 (fuel_bq27z746.cpp) is looked for only
+// while no MAX17048 answers, and once it has answered the poll is its alone.
 
 // MAX17048 registers. SOC is 1/256 of a percent per LSB. CRATE is a signed
 // rate in 0.208 %/hour per LSB: positive while the cell is taking charge,
@@ -143,9 +149,20 @@ static float s_full_soc = FUEL_LEARN_MAX_PCT;
 static bool s_prefs_loaded = false;
 static bool s_seen = false;
 
-bool fuelGaugePresent() { return s_present; }
-int fuelGaugePercent() { return s_percent; }
-FuelGaugeFlow fuelGaugeFlow() { return s_flow; }
+bool fuelGaugePresent() { return s_present || bqGaugePresent(); }
+int fuelGaugePercent() { return bqGaugePresent() ? bqGaugePercent() : s_percent; }
+FuelGaugeFlow fuelGaugeFlow() { return bqGaugePresent() ? bqGaugeFlow() : s_flow; }
+
+FuelGaugeChip fuelGaugeChip() {
+  if (bqGaugePresent()) return FUEL_CHIP_BQ27Z746;
+  return s_present ? FUEL_CHIP_MAX17048 : FUEL_CHIP_NONE;
+}
+
+const char *fuelGaugeChipName(FuelGaugeChip chip) {
+  if (chip == FUEL_CHIP_MAX17048) return "MAX17048";
+  if (chip == FUEL_CHIP_BQ27Z746) return "BQ27Z746";
+  return "";
+}
 
 static bool readReg(uint8_t reg, uint16_t *out) {
   I2C_EXT.beginTransmission(I2C_ADDR_MAX17048);
@@ -456,9 +473,20 @@ bool fuelGaugeSeen() {
   return s_seen;
 }
 
+// The other chip's turn: it answers for itself, and an answer counts as
+// having seen a gauge just like the MAX17048's.
+static bool pollBq(bool force) {
+  const bool changed = bqGaugePoll(force);
+  if (bqGaugePresent()) noteSeen();
+  return changed;
+}
+
+// The last good MAX17048 reading, for fuelGaugeDetail().
+static FuelSample s_last_sample = {};
+
 bool fuelGaugePoll(bool force) {
   const uint32_t now = millis();
-  const uint32_t gap = s_present ? FUEL_POLL_PRESENT_MS : FUEL_POLL_ABSENT_MS;
+  const uint32_t gap = (s_present || bqGaugePresent()) ? FUEL_POLL_PRESENT_MS : FUEL_POLL_ABSENT_MS;
   if (!force && s_last_ms != 0 && (uint32_t)(now - s_last_ms) < gap) return false;
   s_last_ms = now;
 
@@ -466,11 +494,13 @@ bool fuelGaugePoll(bool force) {
   // An address probe only while it is missing, and outside boot and rescan
   // only on a scale that has had a gauge. Once it has answered, the register
   // read is the probe: three misses and the icon goes away.
-  if (!s_present && !force && !s_seen) return false;
-  if (!s_present && !i2cPresent(I2C_EXT, I2C_ADDR_MAX17048)) return false;
+  if (!s_present && !force && !s_seen && !bqGaugePresent()) return false;
+  if (bqGaugePresent()) return pollBq(force);
+  if (!s_present && !i2cPresent(I2C_EXT, I2C_ADDR_MAX17048)) return pollBq(force);
 
   FuelSample sample;
   if (!readSample(&sample)) return countMiss();
+  s_last_sample = sample;
   s_misses = 0;
   noteSeen();
   keepAwake();
@@ -492,4 +522,37 @@ bool fuelGaugePoll(bool force) {
   s_percent = sample.percent;
   s_flow = flow;
   return changed;
+}
+
+// The MAX17048 has no current, temperature or capacity. Its time to empty
+// comes from the smoothed rate, and only while the header says discharging:
+// at rest the rate is noise around zero.
+static void maxDetail(FuelGaugeDetail *out) {
+  out->chip = FUEL_CHIP_MAX17048;
+  out->flow = s_flow;
+  out->percent = s_percent;
+  out->chip_percent = s_last_sample.soc;
+  out->volts = s_last_sample.volts;
+  out->current_ma = NAN;
+  out->avg_current_ma = NAN;
+  out->rate_pct_h = s_rate_avg;
+  out->temp_c = NAN;
+  out->to_empty_min = (s_flow == FUEL_FLOW_DISCHARGING)
+      ? fuelMinutesFromRate((float)s_percent, s_rate_avg, FUEL_RATE_ENTER_PCT_H) : -1;
+  out->to_full_min = -1;
+  out->remaining_mah = -1;
+  out->full_mah = -1;
+  out->design_mah = -1;
+  out->cycles = -1;
+  out->health_pct = -1;
+}
+
+bool fuelGaugeDetail(FuelGaugeDetail *out) {
+  if (bqGaugePresent()) {
+    bqGaugeDetail(out);
+    return true;
+  }
+  if (!s_present) return false;
+  maxDetail(out);
+  return true;
 }

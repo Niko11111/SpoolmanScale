@@ -28,6 +28,10 @@
 //                "Support for PLA White"), and its net weight is the same
 //                where both name one. A longer word is another product:
 //                "Support for PLA/PETG Black" is not "Support for PLA".
+//                SpoolmanDB files most products under their material and
+//                leaves it out of the name: "TPU for AMS" is TPU, "For AMS
+//                Gray". So the name may also be the product name without
+//                its first word, when that word is the entry's material.
 //
 //    typical     A material's median density across SpoolmanDB, when every
 //                source above came back empty: offered on the card, taken
@@ -35,8 +39,10 @@
 //
 //    support     The light form of the database has no word search, only
 //                the maker's list of one material. For the three support
-//                codes the base material to list is known; any other
-//                material is listed as it is and needs no help.
+//                codes the base material to list is known. A variant code
+//                such as TPU-AMS is listed under the product name's first
+//                word ("TPU for AMS"), when the code begins with that word
+//                and a dash; any other material is listed as it is.
 // ============================================================
 
 #define DENSITY_MIN_G_CM3 0.50f
@@ -53,15 +59,24 @@ struct DensityProduct {
 // True when d is a plausible density, see above.
 bool densityPlausible(float d);
 
-// True when the database entry is the product, see above. Vendor and name
-// are compared without case (ASCII only) and with the blanks at both ends
-// ignored. A null vendor or name, and an empty product name, never match.
+// True when the database entry is the product, see above. Vendor, name and
+// material are compared without case (ASCII only) and with the blanks at
+// both ends ignored. A null vendor or name, and an empty product name, never
+// match; a null material only drops the match without the material.
 bool densityEntryIsProduct(const char* entry_vendor, const char* entry_name,
-                           int entry_weight_g, const DensityProduct& want);
+                           const char* entry_material, int entry_weight_g,
+                           const DensityProduct& want);
 
 // The material the database lists a Bambu support code under ("ABS-S" ->
 // "ABS"), in any case of letters; nullptr for every other material.
 const char* densitySupportBase(const char* tag_material);
+
+// The material a variant code is listed under in the light form: the
+// product name's first word, when the tag's material is that word, a dash
+// and more ("TPU-AMS", "TPU for AMS" -> "TPU"). False, out untouched, for
+// anything else and when the word does not fit into out.
+bool densityFiledMaterial(const char* tag_material, const char* product,
+                          char* out, size_t out_size);
 
 // The typical density of a material, offered when no source had one: the
 // median across SpoolmanDB, for the exact material name in any case of

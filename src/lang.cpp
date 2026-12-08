@@ -4940,6 +4940,80 @@ const char* const STRINGS[][3] = {
   { "Die Waage startet neu in den Farben von %s.",
     "The scale restarts in the colours of %s.",
     "La balance redémarre aux couleurs de %s." },  // STR_SETUP_DONE_COLOURS
+  { "Ohne QR-Code", "No QR code",
+    "Sans code QR" },  // STR_QR_OFF_TITLE
+  { "Passt nicht auf %s.", "Too large for %s.",
+    "Dépasse %s." },  // STR_QR_OFF_STOCK
+  { "Mit Anordnung %s passt er.", "It fits with the %s arrangement.",
+    "Tient avec la disposition %s." },  // STR_QR_FIX_PRESET
+  { "Hochkant passt er.", "It fits in portrait.",
+    "Tient en portrait." },  // STR_QR_FIX_UPRIGHT
+  { "Quer passt er.", "It fits in landscape.",
+    "Tient en paysage." },  // STR_QR_FIX_FLAT
+  { "Dafür braucht es ein größeres Etikett.", "It needs a larger label.",
+    "Il faut une étiquette plus grande." },  // STR_QR_FIX_LARGER
+  { "Gedruckt, ohne QR-Code", "Printed without QR code",
+    "Imprimé sans code QR" },  // STR_PRN_DONE_NO_QR
+  { "Akku",
+    "Battery",
+    "Batterie" },  // STR_W_C_BATTERY
+  { "Akkuwächter",
+    "Fuel gauge",
+    "Jauge de batterie" },  // STR_W_R_BAT_CHIP
+  { "Ladestand",
+    "Charge",
+    "Charge" },  // STR_W_R_BAT_CHARGE
+  { "ruht",
+    "resting",
+    "au repos" },  // STR_W_S_BAT_RESTING
+  { "lädt",
+    "charging",
+    "en charge" },  // STR_W_S_BAT_CHARGING
+  { "entlädt",
+    "discharging",
+    "en décharge" },  // STR_W_S_BAT_DISCHARGING
+  { "voll",
+    "full",
+    "pleine" },  // STR_W_S_BAT_FULL
+  { "Spannung",
+    "Voltage",
+    "Tension" },  // STR_W_R_BAT_VOLTAGE
+  { "Strom",
+    "Current",
+    "Courant" },  // STR_W_R_BAT_CURRENT
+  { "Änderungsrate",
+    "Rate of change",
+    "Taux de variation" },  // STR_W_R_BAT_RATE
+  { "Temperatur",
+    "Temperature",
+    "Température" },  // STR_W_R_BAT_TEMP
+  { "Restlaufzeit",
+    "Time left",
+    "Autonomie" },  // STR_W_R_BAT_TO_EMPTY
+  { "Voll in",
+    "Full in",
+    "Pleine dans" },  // STR_W_R_BAT_TO_FULL
+  { "Restladung",
+    "Charge left",
+    "Charge restante" },  // STR_W_R_BAT_REMAINING
+  { "%d von %d mAh",
+    "%d of %d mAh",
+    "%d sur %d mAh" },  // STR_W_S_BAT_MAH_OF
+  { "Zustand",
+    "Health",
+    "État" },  // STR_W_R_BAT_HEALTH
+  { "%d %%, %d Zyklen",
+    "%d %%, %d cycles",
+    "%d %%, %d cycles" },  // STR_W_S_BAT_HEALTH
+  { "Schätzwerte bis zum ersten vollen Lade- und Entladezyklus, danach kennt der Akkuwächter die Zelle.",
+    "Estimates until the first full charge and discharge, after that the fuel gauge knows the cell.",
+    "Valeurs estimées jusqu'au premier cycle complet de charge et de décharge, ensuite la jauge connaît la cellule." },  // STR_W_BAT_LEARN_NOTE
+  { "Dieser Akkuwächter misst keinen Strom. Die Restlaufzeit folgt der Änderungsrate und schwankt deshalb.",
+    "This fuel gauge measures no current. The time left follows the charge rate and therefore varies.",
+    "Cette jauge ne mesure pas le courant. L'autonomie suit le taux de charge et varie donc." },  // STR_W_BAT_RATE_NOTE
+  { "Speicher",
+    "Storage",
+    "Stockage" },  // STR_W_C_STORAGE
 };
 
 StringID tagWriteResultString(uint8_t code) {

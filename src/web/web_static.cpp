@@ -182,9 +182,6 @@ static const char APP_CSS[] PROGMEM =
       ".card{background:var(--surface);border:1px solid var(--line-soft);"
       "border-radius:14px;padding:18px 20px 20px}"
       ".card.wide{grid-column:1/-1}"
-      // Spans both columns like .wide, but takes a column of its own once the
-      // grid has three - the status page's inventory card.
-      ".card.w2{grid-column:1/-1}"
       ".card h2{font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;"
       "color:var(--ink-3);margin-bottom:14px}"
       // A backend's mark in front of its name, in a heading or on a tab.
@@ -407,10 +404,6 @@ static const char APP_CSS[] PROGMEM =
       // Was --ink-4, which is 1.91:1 against the page - the last line still
       // carrying the fault the hints and notes were moved off in beta.38.
       ".foot{font-size:11.5px;color:var(--ink-soft);text-align:center;line-height:1.6}"
-      // Three columns for the status page on a wide screen: two cards in a
-      // 860 px column left two thirds of a 1440 px window empty.
-      "@media(min-width:1100px){.g3{grid-template-columns:repeat(3,1fr)}"
-      ".g3 .card.w2{grid-column:auto}}"
       "@media(max-width:700px){.grid{grid-template-columns:1fr}"
       ".links{grid-template-columns:1fr 1fr}"
       // The mark follows its column: a 52 px image in a 44 px cell pushed the
