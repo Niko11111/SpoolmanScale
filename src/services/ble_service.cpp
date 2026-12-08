@@ -447,7 +447,10 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
     NimBLERemoteService* service = nullptr;
     NimBLERemoteCharacteristic* chr = writableIn(client, service_uuid, char_uuid, &service);
     if (!chr || (!chr->canWrite() && !chr->canWriteNoResponse())) {
-      logSDf("BLE: %s has no writable %04x/%04x", address, service_uuid, char_uuid);
+      // The link and NimBLE's last error too: a printer that drops the link
+      // during discovery looks the same as one without the service.
+      logSDf("BLE: %s has no writable %04x/%04x, connected=%u rc=%d", address, service_uuid,
+             char_uuid, (unsigned)client->isConnected(), client->getLastError());
       // What the device does offer, as the bleTalk path logs it: what a
       // tester sends back, and what tells a wrong UUID from a wrong device.
       talkLogServices(client);
