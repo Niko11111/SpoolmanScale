@@ -2840,6 +2840,8 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
   const float gross = linkListGross();
   int weight_hits = 0;
   int count = 0;
+  LvListRows rows;
+  lvListRowsBegin(&rows, "FilteredSpoolList");
   for (int k = 0; k < LINK_ROW_RANKS * link_spool_count; k++) {
     const int rank = LINK_ROW_RANKS - 1 - k / link_spool_count;
     const int i = k % link_spool_count;
@@ -2851,15 +2853,9 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
     const bool weight_hit = linkWeightHit(s, gross);
     if (linkRowRank(s.article_hit, weight_hit) != rank) continue;
 
-    // A row is five objects. LVGL 8.3 answers an exhausted pool with NULL and
-    // asserts nothing, and every widget constructor writes through that pointer
-    // one line later - so running out here is a panic reboot, not the freeze the
-    // assert handler suggests. Asked before the row rather than after each of its
-    // objects, because the pool ran out between the second and the third.
-    if (!lvPoolHasRoomForRow()) {
-      logSDf("FilteredSpoolList: LVGL pool low, list cut at %d rows", count);
-      break;
-    }
+    // Past the internal reserve the row is built in PSRAM, see
+    // lvListRowFits(); it stops only when PSRAM runs short.
+    if (!lvListRowFits(&rows, count)) break;
     lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 56);
     if (!row) { logSDf("FilteredSpoolList: no room for a row, list cut at %d", count); break; }
     // Counted once the row exists, so a cut at the very first candidate leaves
@@ -2927,7 +2923,7 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
     lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, -20);
-  } else if (count >= spool_list_limit) {
+  } else if (count >= spool_list_limit || rows.cut) {
     addListMoreInfo(list, STR_LIST_MORE_SPOOLS);
   }
 }
@@ -3139,16 +3135,12 @@ void showMaterialList(const char* vendor_name) {
     }
   }
 
+  LvListRows rows;
+  lvListRowsBegin(&rows, "MaterialList");
   for (int m = 0; m < seen_count; m++) {
-    // A row is five objects. LVGL 8.3 answers an exhausted pool with NULL and
-    // asserts nothing, and every widget constructor writes through that pointer
-    // one line later - so running out here is a panic reboot, not the freeze the
-    // assert handler suggests. Asked before the row rather than after each of its
-    // objects, because the pool ran out between the second and the third.
-    if (!lvPoolHasRoomForRow()) {
-      logSDf("MaterialList: LVGL pool low, list cut at %d rows", m);
-      break;
-    }
+    // Past the internal reserve the row is built in PSRAM, see
+    // lvListRowFits(); it stops only when PSRAM runs short.
+    if (!lvListRowFits(&rows, m)) break;
     lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 50);
     if (!row) { logSDf("MaterialList: no room for a row, list cut at %d", m); break; }
 
@@ -3176,7 +3168,7 @@ void showMaterialList(const char* vendor_name) {
     lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, -20);
-  } else if (mat_limit_hit) {
+  } else if (mat_limit_hit || rows.cut) {
     addListMoreInfo(list, STR_LIST_MORE_MATS);
   }
 
@@ -3299,17 +3291,13 @@ void showMaterialSubList(const char* vendor_name, const char* material_prefix) {
   lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   logLvMem("matsublist/pre", 0);
+  LvListRows rows;
+  lvListRowsBegin(&rows, "MaterialSubList");
 
   for (int m = 0; m < full_seen_count; m++) {
-    // A row is five objects. LVGL 8.3 answers an exhausted pool with NULL and
-    // asserts nothing, and every widget constructor writes through that pointer
-    // one line later - so running out here is a panic reboot, not the freeze the
-    // assert handler suggests. Asked before the row rather than after each of its
-    // objects, because the pool ran out between the second and the third.
-    if (!lvPoolHasRoomForRow()) {
-      logSDf("MaterialSubList: LVGL pool low, list cut at %d rows", m);
-      break;
-    }
+    // Past the internal reserve the row is built in PSRAM, see
+    // lvListRowFits(); it stops only when PSRAM runs short.
+    if (!lvListRowFits(&rows, m)) break;
     lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 50);
     if (!row) { logSDf("MaterialSubList: no room for a row, list cut at %d", m); break; }
 
@@ -3337,7 +3325,7 @@ void showMaterialSubList(const char* vendor_name, const char* material_prefix) {
     lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, -20);
-  } else if (full_limit_hit) {
+  } else if (full_limit_hit || rows.cut) {
     addListMoreInfo(list, STR_LIST_MORE_MATS);
   }
 }
@@ -3448,16 +3436,12 @@ void showVendorList() {
     }
   }
 
+  LvListRows rows;
+  lvListRowsBegin(&rows, "VendorList");
   for (int v = 0; v < seen_v; v++) {
-    // A row is five objects. LVGL 8.3 answers an exhausted pool with NULL and
-    // asserts nothing, and every widget constructor writes through that pointer
-    // one line later - so running out here is a panic reboot, not the freeze the
-    // assert handler suggests. Asked before the row rather than after each of its
-    // objects, because the pool ran out between the second and the third.
-    if (!lvPoolHasRoomForRow()) {
-      logSDf("VendorList: LVGL pool low, list cut at %d rows", v);
-      break;
-    }
+    // Past the internal reserve the row is built in PSRAM, see
+    // lvListRowFits(); it stops only when PSRAM runs short.
+    if (!lvListRowFits(&rows, v)) break;
     lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 50);
     if (!row) { logSDf("VendorList: no room for a row, list cut at %d", v); break; }
 
@@ -3486,7 +3470,7 @@ void showVendorList() {
     lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, -20);
-  } else if (vendor_limit_hit) {
+  } else if (vendor_limit_hit || rows.cut) {
     addListMoreInfo(list, STR_LIST_MORE_VENDORS);
   }
 

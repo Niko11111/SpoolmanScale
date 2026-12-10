@@ -473,17 +473,13 @@ void showCopySpoolList() {
   if (link_spool_count > spool_list_limit) {
     logSDf("CopySpoolList: limit %d applied, showing %d of %d", spool_list_limit, copy_display_count, link_spool_count);
   }
+  LvListRows rows;
+  lvListRowsBegin(&rows, "CopySpoolList");
   for (int i = 0; i < copy_display_count; i++) {
     UnlinkedSpool &s = link_spools[i];
-    // A row is five objects. LVGL 8.3 answers an exhausted pool with NULL and
-    // asserts nothing, and every widget constructor writes through that pointer
-    // one line later - so running out here is a panic reboot, not the freeze the
-    // assert handler suggests. Asked before the row rather than after each of its
-    // objects, because the pool ran out between the second and the third.
-    if (!lvPoolHasRoomForRow()) {
-      logSDf("CopySpoolList: LVGL pool low, list cut at %d rows", i);
-      break;
-    }
+    // Past the internal reserve the row is built in PSRAM, see
+    // lvListRowFits(); it stops only when PSRAM runs short.
+    if (!lvListRowFits(&rows, i)) break;
     lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 56);
     if (!row) { logSDf("CopySpoolList: no room for a row, list cut at %d", i); break; }
 
@@ -527,7 +523,7 @@ void showCopySpoolList() {
     }, LV_EVENT_CLICKED, NULL);
   }
   logLvMem("copylist/post", copy_display_count);
-  if (link_spool_count > spool_list_limit) {
+  if (link_spool_count > spool_list_limit || rows.cut) {
     addListMoreInfo(list, STR_LIST_MORE_SPOOLS);
   }
 }
