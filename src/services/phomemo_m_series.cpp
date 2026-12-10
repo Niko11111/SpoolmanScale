@@ -30,7 +30,7 @@ static const uint8_t M110_FOOT_B[]  = { 0x1f, 0xf0, 0x03, 0x00 };
 static const uint8_t PHOMEMO_DONE[] = { 0x1a, 0x0f, 0x0c };
 #define PHOMEMO_DONE_WAIT_MS 15000
 static const BleDone PHOMEMO_AWAIT = {
-  PHOMEMO_STATUS_UUID, PHOMEMO_DONE, sizeof(PHOMEMO_DONE), PHOMEMO_DONE_WAIT_MS
+  PHOMEMO_STATUS_UUID, PHOMEMO_DONE, sizeof(PHOMEMO_DONE), PHOMEMO_DONE_WAIT_MS, PHOMEMO_DONE_UUID
 };
 
 BleWriteResult phomemoMSeriesPrint(PhomemoModel model, const char* address,

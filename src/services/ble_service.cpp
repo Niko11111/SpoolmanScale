@@ -321,9 +321,11 @@ static size_t chunkFor(uint16_t mtu) {
 // Set from the host task when the awaited notification comes in; read on
 // the loop task. A plain flag, the payload is compared in the callback.
 static volatile bool s_done_seen = false;
+// Whether it came on the second channel (BleDone::also_uuid), for the log.
+static volatile bool s_done_on_also = false;
 static const BleDone* s_done = nullptr;
 
-// Anything else the device says on that characteristic is kept for the log:
+// Anything else the device says on those characteristics is kept for the log:
 // the M-series report more than "done" there (paper, cover), and the codes are
 // not documented, so the log is how they get learned.
 #define BLE_NOTE_KEEP 8
@@ -331,9 +333,10 @@ static volatile uint8_t s_note[BLE_NOTE_KEEP];
 static volatile uint8_t s_note_len = 0;
 static volatile uint16_t s_note_count = 0;
 
-static void onStatusNotify(NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
+static void onStatusNotify(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bool) {
   const BleDone* d = s_done;
   if (d && len >= d->len && memcmp(data, d->bytes, d->len) == 0) {
+    s_done_on_also = chr && d->also_uuid && chr->getUUID() == NimBLEUUID(d->also_uuid);
     s_done_seen = true;
     return;
   }
@@ -344,6 +347,15 @@ static void onStatusNotify(NimBLERemoteCharacteristic*, uint8_t* data, size_t le
 }
 
 static void talkLogServices(NimBLEClient* client);
+
+// Subscribes to one status characteristic of the service. A device without
+// it is logged and left out; the print goes on without that channel.
+static bool subscribeStatus(NimBLERemoteService* service, uint16_t uuid, const char* address) {
+  NimBLERemoteCharacteristic* chr = service->getCharacteristic(NimBLEUUID(uuid));
+  if (chr && chr->canNotify() && chr->subscribe(true, onStatusNotify)) return true;
+  logSDf("BLE: %s: no status notifications on %04x", address, uuid);
+  return false;
+}
 
 // The service by UUID first: NimBLE asks for it with Find By Type Value,
 // one short request. Some printer chips do not answer that request although
@@ -457,18 +469,14 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
       result = BLE_WRITE_NO_CHARACTERISTIC;
       break;
     }
-    NimBLERemoteCharacteristic* status = nullptr;
+    bool listening = false;
     s_done_seen = false;
+    s_done_on_also = false;
     s_note_len = 0;
     s_note_count = 0;
     s_done = done;
-    if (done && done->notify_uuid) {
-      status = service->getCharacteristic(NimBLEUUID(done->notify_uuid));
-      if (!status || !status->canNotify() || !status->subscribe(true, onStatusNotify)) {
-        logSDf("BLE: %s: no status notifications on %04x", address, done->notify_uuid);
-        status = nullptr;
-      }
-    }
+    if (done && done->notify_uuid) listening = subscribeStatus(service, done->notify_uuid, address);
+    if (done && done->also_uuid && subscribeStatus(service, done->also_uuid, address)) listening = true;
     const size_t chunk = chunkFor(client->getMTU());
     const bool response = !chr->canWriteNoResponse();
     size_t total = 0;
@@ -521,7 +529,8 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
         delay(BLE_DONE_POLL_MS);
         if (progress) progress();
       }
-      if (s_done_seen) logSDf("BLE: device done after %u ms", (unsigned)(millis() - wait_from));
+      if (s_done_seen) logSDf("BLE: device done after %u ms on %04x", (unsigned)(millis() - wait_from),
+                              s_done_on_also ? done->also_uuid : done->notify_uuid);
       else logSDf("BLE: no done signal within %u ms", (unsigned)done->wait_ms);
     }
     if (s_note_count) {
@@ -531,7 +540,7 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
       logSDf("BLE: %u other status note(s), last: %s", (unsigned)s_note_count, hex);
     }
     if (!ok) result = BLE_WRITE_FAILED;
-    else if (done && status && !s_done_seen) result = BLE_WRITE_SENT_UNCONFIRMED;
+    else if (done && listening && !s_done_seen) result = BLE_WRITE_SENT_UNCONFIRMED;
     else result = BLE_WRITE_OK;
   } while (false);
 
