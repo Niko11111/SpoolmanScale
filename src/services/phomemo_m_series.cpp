@@ -29,8 +29,14 @@ static const uint8_t M110_FOOT_B[]  = { 0x1f, 0xf0, 0x03, 0x00 };
 // the last byte; the wait covers the longest roll with room to spare.
 static const uint8_t PHOMEMO_DONE[] = { 0x1a, 0x0f, 0x0c };
 #define PHOMEMO_DONE_WAIT_MS 15000
+// The M220 family says done on ff03 and closes nothing early; whether it also
+// sends the bytes on ff01, and when, nobody has measured, so it listens on
+// ff03 alone as before. The M110 family says done on ff01 only.
 static const BleDone PHOMEMO_AWAIT = {
-  PHOMEMO_STATUS_UUID, PHOMEMO_DONE, sizeof(PHOMEMO_DONE), PHOMEMO_DONE_WAIT_MS
+  PHOMEMO_STATUS_UUID, PHOMEMO_DONE, sizeof(PHOMEMO_DONE), PHOMEMO_DONE_WAIT_MS, 0
+};
+static const BleDone PHOMEMO_AWAIT_M110 = {
+  PHOMEMO_STATUS_UUID, PHOMEMO_DONE, sizeof(PHOMEMO_DONE), PHOMEMO_DONE_WAIT_MS, PHOMEMO_DONE_UUID
 };
 
 BleWriteResult phomemoMSeriesPrint(PhomemoModel model, const char* address,
@@ -63,5 +69,5 @@ BleWriteResult phomemoMSeriesPrint(PhomemoModel model, const char* address,
     { M110_FOOT_B, sizeof(M110_FOOT_B) },
   };
   return bleWriteBlocks(address, PHOMEMO_SERVICE_UUID, PHOMEMO_WRITE_UUID,
-                        blocks, sizeof(blocks) / sizeof(blocks[0]), progress, &PHOMEMO_AWAIT);
+                        blocks, sizeof(blocks) / sizeof(blocks[0]), progress, &PHOMEMO_AWAIT_M110);
 }

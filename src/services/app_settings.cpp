@@ -67,7 +67,7 @@ void loadPrefs() {
   // the release notes say.
   bag_weight_g = prefsGetFloat("bag_weight", 0.0f);
 
-  spool_list_limit = (int)prefsGetUChar("list_limit", 30);
+  spool_list_limit = (int)prefsGetUChar("list_limit", SPOOL_LIST_LIMIT_DEFAULT);
   if (spool_list_limit < 5) spool_list_limit = 5;
   if (spool_list_limit > 100) spool_list_limit = 100;
   location_list_limit = (int)prefsGetUChar("loc_limit", 30);

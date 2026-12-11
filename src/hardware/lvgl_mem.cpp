@@ -12,12 +12,13 @@
 //
 // The pool's virtue is kept by the budget and the reserve in lvgl_mem.h. What
 // happens past them:
-// - A list stops, as it did at the end of the pool: lvPoolHasRoomForRow()
-//   asks lvMemInternalRoom(), so a list row is built in PSRAM only where a
-//   list chooses not to ask (the location picker, the one-box popups, the
-//   choice grid, a page of Bluetooth devices). Rows in
-//   PSRAM are what made scrolling stutter when the whole pool lived there
-//   (24.09.2026, ui_max 141 to 320 ms against 13 to 21 ms).
+// - A list with an upper bound goes on in PSRAM past the reserve, the rows
+//   before it stay inside (lvListRowFits(), ui_common.h): a row left out
+//   cannot be chosen. Only the filament database picker, whose lists have no
+//   bound, still stops at lvPoolHasRoomForRow(). Rows in PSRAM are what made
+//   scrolling stutter when the whole pool lived there (24.09.2026, ui_max
+//   141 to 320 ms against 13 to 21 ms), so a list keeps as many as it can
+//   inside.
 // - Anything else - a popup, a draw buffer, a label's text - goes to PSRAM,
 //   where the pool used to answer NULL and the device froze or panicked.
 //

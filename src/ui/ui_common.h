@@ -72,10 +72,10 @@ void logLvMem(const char* tag, int rows);
 // Whether internal RAM can still take one more list row. Asked before a row is
 // built rather than after each object in it: a row is five objects, and
 // running out between the second and the third was the crash above. Since
-// LVGL can fall back to PSRAM that crash is gone, but a list still stops
-// here: rows in PSRAM scroll with a stutter, so a list is no longer than the
-// old pool allowed. The location picker does not ask: a location it leaves
-// out cannot be chosen at all (more_info_screen.cpp).
+// LVGL can fall back to PSRAM that crash is gone, but a list that asks here
+// still stops: only the filament database picker does, whose lists have no
+// upper bound of their own. Every other list goes on in PSRAM, see
+// lvListRowFits() below.
 //
 // The reserve scales with the pointer width, so the same number covers the
 // device and the 64 bit host the simulator runs on, where every object is
@@ -85,6 +85,29 @@ void logLvMem(const char* tag, int rows);
 // while the low lasts; the line counts the refusals it stands for.
 #define LV_ROW_REFUSAL_LOG_MS 10000u
 bool lvPoolHasRoomForRow();
+
+// A list that goes on past the internal reserve instead of stopping there.
+//
+// A row past the reserve is built in PSRAM by the allocator (lvgl_mem.cpp),
+// only those rows: the ones before it stay in internal RAM. PSRAM rows draw
+// slower, so scrolling down to them may stutter, but a row that is left out
+// cannot be chosen at all - issue #125 lost the one new spool that way, as
+// row 14 of a list cut at 10. Only for a list with an upper bound of its own
+// (spool_list_limit, LINK_GROUP_MAX, location_list_limit): this gate does not
+// limit the length, it only stops when PSRAM itself runs short.
+//
+// One LvListRows per list build, begun before the first row. `cut_at` then
+// names the row that was refused, for the hint that the list is incomplete.
+#define LV_LIST_PSRAM_FLOOR_BYTES  (128u * 1024u)
+struct LvListRows {
+  const char* name;        // for the log, e.g. "FilteredSpoolList"
+  int         psram_from;  // first row built past the reserve, -1: none
+  int         cut_at;      // row the list stopped at, -1: complete
+};
+void lvListRowsBegin(LvListRows* rows, const char* name);
+// Asked before row `row` (0 based) is built. Logs once where the list moves
+// to PSRAM; false only when PSRAM is below LV_LIST_PSRAM_FLOOR_BYTES.
+bool lvListRowFits(LvListRows* rows, int row);
 
 // A list that lvPoolHasRoomForRow() cut short is often cut by a passing low,
 // not by a full pool: a transfer's WiFi buffers hold some 25 kB of the

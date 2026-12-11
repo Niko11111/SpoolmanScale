@@ -667,8 +667,6 @@ const char* const STRINGS[][3] = {
     "Redémarrer l'appareil" },  // STR_BTN_REBOOT_SUB
   { "Ganze Gramm", "Whole grams",
     "Grammes entiers" },  // STR_WHOLE_GRAM
-  { "Mehr Spulen gefunden - nicht gelistet? Per Spool-ID verknüpfen", "More spools found - not listed? Use Spool-ID",
-    "Liste incomplète - bobine absente ? Liez-la par son ID" },  // STR_LIST_MORE_SPOOLS
   { "Mehr Hersteller gefunden - nicht gelistet? Per Spool-ID verknüpfen", "More vendors found - not listed? Use Spool-ID",
     "Liste incomplète - fabricant absent ? Liez par l'ID de bobine" },  // STR_LIST_MORE_VENDORS
   { "Mehr Materialien gefunden - nicht gelistet? Per Spool-ID verknüpfen", "More materials found - not listed? Use Spool-ID",
@@ -5014,6 +5012,9 @@ const char* const STRINGS[][3] = {
   { "Speicher",
     "Storage",
     "Stockage" },  // STR_W_C_STORAGE
+  { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
+    "%d of %d spools shown - missing one? Use Spool-ID",
+    "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
 };
 
 StringID tagWriteResultString(uint8_t code) {

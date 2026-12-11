@@ -383,6 +383,30 @@ bool lvPoolHasRoomForRow() {
   return false;
 }
 
+void lvListRowsBegin(LvListRows* rows, const char* name) {
+  rows->name       = name;
+  rows->psram_from = -1;
+  rows->cut_at     = -1;
+}
+
+bool lvListRowFits(LvListRows* rows, int row) {
+  // Probed without logging a refusal. A row that still fits internal RAM is
+  // built whatever PSRAM holds: checking the floor first left a list empty
+  // on a scale whose PSRAM was short while internal RAM had room.
+  if (lvMemInternalRoom(LV_ROW_RESERVE_BYTES)) return true;
+  if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < LV_LIST_PSRAM_FLOOR_BYTES) {
+    logSDf("%s: PSRAM low, list cut at %d rows", rows->name, row);
+    rows->cut_at = row;
+    return false;
+  }
+  if (rows->psram_from < 0) {
+    rows->psram_from = row;
+    logSDf("%s: internal RAM at its reserve, rows from %d on go to PSRAM",
+           rows->name, row);
+  }
+  return true;
+}
+
 bool lvRoomForRowNoted(LvCutRetry* r) {
   if (lvPoolHasRoomForRow()) return true;
   if (!r->cut_ms) r->cut_ms = lv_tick_get() | 1u;   // never 0, which means "none cut"

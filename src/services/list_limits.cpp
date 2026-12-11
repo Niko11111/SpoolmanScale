@@ -11,5 +11,9 @@
 //
 // A location row costs 716 bytes, which is why its limit is the same 30 for
 // less than a third of the memory.
-int spool_list_limit = 30;
+//
+// The spool list went to 50 in 0.9.3, once its rows past the internal reserve
+// moved to PSRAM: by 0.9.2 the internal heap stood at its reserve when a list
+// opened, and the 30 rows above were no longer what decided the length.
+int spool_list_limit = SPOOL_LIST_LIMIT_DEFAULT;
 int location_list_limit = 30;

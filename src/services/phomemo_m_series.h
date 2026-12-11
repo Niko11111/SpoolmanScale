@@ -24,8 +24,12 @@ enum PhomemoModel : uint8_t { PHOMEMO_NONE = 0, PHOMEMO_M220 = 1, PHOMEMO_M110 =
 #define PHOMEMO_SERVICE_UUID 0xff00
 #define PHOMEMO_WRITE_UUID   0xff02
 // Status from the printer: "01 01" per chunk taken, "1A 0F 0C" when a job
-// has printed (read off the M220, 24.09.2026).
+// has printed (read off the M220, 24.09.2026). An M110 sends only the "01 01"
+// there and its "1A 0F 0C" on ff01, 2.7 s after the last byte (a user's capture of
+// all its channels, 10.12.2026), so an M110 session listens on both; the
+// M220 family stays on ff03 alone until a capture shows when it uses ff01.
 #define PHOMEMO_STATUS_UUID  0xff03
+#define PHOMEMO_DONE_UUID    0xff01
 
 // Sends one raster. The raster must already fit the head; the printer
 // service checks that. Returns the transport's verdict.

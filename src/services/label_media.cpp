@@ -3,17 +3,27 @@
 // Checked: measured in the simulator and printed on paper. 40 x 30 and 50 x 30
 // on the M220 for 0.8.0 (Nikolai, 26.09.2026); 60 x 30 for the 3 inch heads
 // (M220, M200, M221, PM245-BT), asked for on Discord (13.11.2026). 12 x 40 is
-// the D110's tape, which only it takes.
+// the D110's tape, which only it takes. 40 x 20 printed on a B1 in every
+// arrangement, nothing cut off (issue #108, 10.12.2026).
 const LabelMediaSize LABEL_MEDIA_SIZES[] = {
-  {40, 30}, {50, 30}, {60, 30}, {12, 40},
+  {40, 30}, {50, 30}, {60, 30}, {40, 20}, {12, 40},
 };
 const int LABEL_MEDIA_SIZE_COUNT = sizeof(LABEL_MEDIA_SIZES) / sizeof(LABEL_MEDIA_SIZES[0]);
+
+// Checked sizes the simulator's table does not hold, since it was measured on
+// 30 mm stock: their budget is measured on the scale, as it was when they
+// were printed and checked.
+static const LabelMediaSize LABEL_MEDIA_CHECKED_MEASURED[] = {
+  {40, 20},
+};
+static const int LABEL_MEDIA_CHECKED_MEASURED_COUNT =
+    sizeof(LABEL_MEDIA_CHECKED_MEASURED) / sizeof(LABEL_MEDIA_CHECKED_MEASURED[0]);
 
 // Rolls sold for the M220, the B1 and the M2 that nobody has printed on yet.
 // 60 x 40 and 70 x 80 come with the M220 kit (issue #92); a printer that
 // cannot take one does not show it.
 const LabelMediaSize LABEL_MEDIA_SUGGESTED[] = {
-  {40, 20}, {50, 50}, {60, 40}, {70, 80},
+  {50, 50}, {60, 40}, {70, 80},
 };
 const int LABEL_MEDIA_SUGGESTED_COUNT = sizeof(LABEL_MEDIA_SUGGESTED) / sizeof(LABEL_MEDIA_SUGGESTED[0]);
 
@@ -38,6 +48,11 @@ static bool inList(const LabelMediaSize* list, int count, uint16_t width_mm, uin
 
 bool labelMediaChecked(uint16_t width_mm, uint16_t length_mm) {
   return inList(LABEL_MEDIA_SIZES, LABEL_MEDIA_SIZE_COUNT, width_mm, length_mm);
+}
+
+bool labelMediaTableBudget(uint16_t width_mm, uint16_t length_mm) {
+  return labelMediaChecked(width_mm, length_mm) &&
+         !inList(LABEL_MEDIA_CHECKED_MEASURED, LABEL_MEDIA_CHECKED_MEASURED_COUNT, width_mm, length_mm);
 }
 
 bool labelMediaSuggested(uint16_t width_mm, uint16_t length_mm) {

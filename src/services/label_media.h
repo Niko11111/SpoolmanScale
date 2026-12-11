@@ -6,8 +6,8 @@
 //  WHICH LABEL SIZES THE SCALE PRINTS
 //
 //  Any size the printer takes prints, as long as its canvas fits
-//  the memory set aside for it. A size someone measured in the
-//  simulator and printed on paper is checked; every other one is
+//  the memory set aside for it. A size someone printed on paper in
+//  every arrangement is checked; every other one is
 //  unchecked: it prints, its line budget is computed, and the
 //  pages say to look at the preview first. The sizes are millimetres
 //  as printed on the roll: width across the head, length along the
@@ -26,7 +26,7 @@ extern const LabelMediaSize LABEL_MEDIA_SUGGESTED[];
 extern const int LABEL_MEDIA_SUGGESTED_COUNT;
 
 enum LabelMediaStatus : uint8_t {
-  LABEL_MEDIA_CHECKED = 0,     // measured in the simulator and printed on paper
+  LABEL_MEDIA_CHECKED = 0,     // printed on paper in every arrangement
   LABEL_MEDIA_UNCHECKED,       // the printer takes it; its line budget is computed
   LABEL_MEDIA_OUT_OF_RANGE,    // narrower, wider, shorter or longer than the printer takes
   LABEL_MEDIA_TOO_LARGE,       // its canvas would not fit the memory set aside for it
@@ -56,6 +56,9 @@ uint16_t labelMediaDots(uint16_t dpi, uint16_t mm);
 uint32_t labelMediaCanvasBytes(const LabelMediaRange& range, uint16_t width_mm, uint16_t length_mm);
 // Whether the size is one of the checked ones.
 bool labelMediaChecked(uint16_t width_mm, uint16_t length_mm);
+// Whether the size is checked and its line budget is the simulator's table;
+// a checked size off that table has its budget measured like an unchecked one.
+bool labelMediaTableBudget(uint16_t width_mm, uint16_t length_mm);
 // Whether the size is one of the suggested rolls.
 bool labelMediaSuggested(uint16_t width_mm, uint16_t length_mm);
 // What the scale makes of this size on this printer. TOO_SMALL is not decided
