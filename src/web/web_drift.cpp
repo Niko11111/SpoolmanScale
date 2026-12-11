@@ -14,30 +14,34 @@
 // How far a bar is scaled, in grams: everything is drawn against this ceiling
 // so a single large correction does not flatten the rest into a line.
 #define DRIFT_SCALE_G 5.0f
+// The zero line's y and how far a full-scale bar reaches above and below it.
+#define DRIFT_ZERO_Y 85.0f
+#define DRIFT_HALF   60.0f
 
 // One correction as a vertical bar from the zero line. Positive up, negative
 // down; the width is the step minus a hair so neighbours do not touch.
-static void bar(String &s, float x, float w, float zero_y, float half, float g) {
-  const float y1 = zero_y - (g / DRIFT_SCALE_G) * half;
+static void bar(String &s, float x, float w, float g) {
+  const float y1 = DRIFT_ZERO_Y - (g / DRIFT_SCALE_G) * DRIFT_HALF;
   char b[48];
   snprintf(b, sizeof(b), "<rect x='%.1f' y='%.1f' width='%.1f' height='%.1f'/>",
-           x, y1 < zero_y ? y1 : zero_y, w, fabsf(zero_y - y1));
+           x, y1 < DRIFT_ZERO_Y ? y1 : DRIFT_ZERO_Y, w, fabsf(DRIFT_ZERO_Y - y1));
   s += b;
 }
 
 static String driftSvg(const DriftRec *recs, uint16_t n) {
-  const float W = 600.0f, H = 150.0f;
-  const float left = 40.0f, right = 580.0f, zero_y = 85.0f, half = 60.0f;
+  const float left = 40.0f, right = 580.0f;
   const float span = n > 1 ? (float)(n - 1) : 1.0f;
   const float step = (right - left) / span;
-  const float bar_w = step * 0.62f;
+  float bar_w = step * 0.62f;
+  if (bar_w > 24.0f) bar_w = 24.0f;   // one record stays a thin bar, not a block
+  if (bar_w < 2.0f)  bar_w = 2.0f;
 
   String s;
   s.reserve(96 + n * 56);
   s += F("<svg viewBox='0 0 600 150' role='img' aria-label='");
   s += T(STR_W_C_DRIFT);
   s += F("'>");
-  // The zero line and the scale's top mark.
+  // The zero line and the scale's top and bottom marks.
   s += F("<line x1='40' y1='85' x2='580' y2='85' stroke='var(--line)' stroke-width='1'/>");
   char m[40];
   snprintf(m, sizeof(m), "<text x='6' y='30' class='drt'>+%d g</text>",
@@ -49,7 +53,8 @@ static String driftSvg(const DriftRec *recs, uint16_t n) {
   s += m;
   for (uint16_t i = 0; i < n; i++) {
     const float g = (float)recs[i].amount_cg / 100.0f;
-    bar(s, left + i * step - bar_w / 2.0f, bar_w, zero_y, half, g);
+    const float cx = (n == 1) ? (left + right) / 2.0f : left + i * step;
+    bar(s, cx - bar_w / 2.0f, bar_w, g);
   }
   s += F("</svg>");
   return s;
@@ -60,7 +65,7 @@ String webDriftCard() {
   const DriftRec *recs = driftWatchMirror(&n);
 
   String h;
-  h.reserve(3600);
+  h.reserve(8400);   // up to 128 bars, ~55 bytes each in the SVG
   h += F("<div class='card wide'><h2>");
   h += T(STR_W_C_DRIFT);
   h += F("</h2>");
@@ -72,12 +77,13 @@ String webDriftCard() {
   } else {
     // The verdict is a pill like the rest of the status page: green while
     // quiet, amber once the zero wanders.
+    const bool hint = driftWatchHint();
     h += F("<div class='row'><span class='k'>");
     h += T(STR_W_DRIFT_KEY);
     h += F("</span><span class='v'>");
     h += F("<span class='pill ");
-    h += driftWatchHint() ? F("wr'>") : F("ok'>");
-    h += driftWatchHint() ? T(STR_W_DRIFT_HINT) : T(STR_W_DRIFT_OK);
+    h += hint ? F("wr'>") : F("ok'>");
+    h += hint ? T(STR_W_DRIFT_HINT) : T(STR_W_DRIFT_OK);
     h += F("</span>");
     h += F("</span></div>");
     h += F("<style>.drt{font-size:10px;fill:var(--ink-soft)}</style>");

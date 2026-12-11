@@ -40,15 +40,7 @@ void driftWatchRecord(float amount_g);
 // there are too few records to judge. Cheap: the mirror, not the flash.
 bool driftWatchHint();
 
-// The kept records, oldest first, for the web page. Reads the flash; *complete
-// is false when part of it could not be read. Returns how many were filled.
-uint16_t driftWatchRead(DriftRec *out, uint16_t cap, bool *complete);
-
 // The in-RAM mirror, oldest first, and its count. Read-only, for the web page;
 // the same task that serves the page also writes the mirror, so it cannot be
 // torn. Valid after driftWatchBegin().
 const DriftRec *driftWatchMirror(uint16_t *count);
-
-// The number of records in the mirror, for a log or a page that only needs the
-// count.
-uint16_t driftWatchCount();

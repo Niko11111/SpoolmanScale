@@ -147,17 +147,7 @@ bool driftWatchHint() {
   return driftVerdict(s_mem, s_mem_n) == DRIFT_HINT;
 }
 
-uint16_t driftWatchRead(DriftRec *out, uint16_t cap, bool *complete) {
-  *complete = false;
-  if (!out || !ring()) return 0;
-  return driftRingRead(&s_ring, out, cap, complete);
-}
-
 const DriftRec *driftWatchMirror(uint16_t *count) {
   *count = s_mem_n;
   return s_mem;
-}
-
-uint16_t driftWatchCount() {
-  return s_mem_n;
 }

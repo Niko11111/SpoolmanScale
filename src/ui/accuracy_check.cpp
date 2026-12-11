@@ -128,14 +128,12 @@ static lv_obj_t *mkLabel(lv_obj_t *parent, int y, const lv_font_t *font, uint32_
   return l;
 }
 
-static lv_obj_t *mkButton(lv_obj_t *parent, int x, int w, int str_id, bool primary,
-                          lv_event_cb_t cb) {
+static lv_obj_t *mkButton(lv_obj_t *parent, int x, int w, int str_id, lv_event_cb_t cb) {
   lv_obj_t *btn = lv_btn_create(parent);
   lv_obj_set_size(btn, w, ACC_BTN_H);
   lv_obj_set_pos(btn, x, ACC_BTN_Y);
   lv_obj_set_style_radius(btn, UI_RADIUS_BTN, 0);
   lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
-  uiBtnRole(btn, primary ? BTN_CONFIRM : BTN_NEUTRAL);
   lv_obj_t *l = lv_label_create(btn);
   char b[40];
   copyT(b, sizeof(b), str_id);
@@ -159,8 +157,8 @@ static void buildResult(lv_obj_t *parent) {
   lbl_spread  = mkLabel(result_box, ACC_RESULT_SPREAD_Y, UI_FONT_BODY, UI_COL_INK_2, true);
   lbl_zero    = mkLabel(result_box, ACC_RESULT_ZERO_Y, UI_FONT_BODY, UI_COL_INK_2, true);
 
-  mkButton(result_box, 12, 212, STR_ACC_AGAIN, false, onAgain);
-  mkButton(result_box, 236, 232, STR_BTN_OK, true, onBack);
+  uiBtnRole(mkButton(result_box, 12, 212, STR_ACC_AGAIN, onAgain), BTN_NEUTRAL);
+  uiBtnRole(mkButton(result_box, 236, 232, STR_BTN_OK, onBack), BTN_CONFIRM);
 
   lv_obj_add_flag(result_box, LV_OBJ_FLAG_HIDDEN);
 }

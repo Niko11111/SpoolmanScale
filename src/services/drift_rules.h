@@ -244,18 +244,23 @@ inline float driftAbsG(const DriftRec &r) {
 
 // The absolute total, in grams, of the records inside [end_day - days + 1,
 // end_day], and how many of them hit the limit.
-inline void driftWindow(const DriftRec *recs, uint16_t n, uint16_t end_day, uint16_t days,
-                        float *total, uint16_t *hits) {
-  *total = 0.0f;
-  *hits = 0;
-  if (end_day < days - 1) return;
+struct DriftWindowSum {
+  float    total;
+  uint16_t hits;
+};
+
+inline DriftWindowSum driftWindow(const DriftRec *recs, uint16_t n, uint16_t end_day,
+                                  uint16_t days) {
+  DriftWindowSum out = { 0.0f, 0 };
+  if (end_day < days - 1) return out;
   const uint16_t first = (uint16_t)(end_day - days + 1);
   for (uint16_t i = 0; i < n; i++) {
     if (recs[i].day < first || recs[i].day > end_day) continue;
     const float g = driftAbsG(recs[i]);
-    *total += g;
-    if (g >= DRIFT_LIMIT_G) (*hits)++;
+    out.total += g;
+    if (g >= DRIFT_LIMIT_G) out.hits++;
   }
+  return out;
 }
 
 // A correction much larger than the temperature change can explain: the room
@@ -281,12 +286,11 @@ inline bool driftJumpWithoutTemp(const DriftRec *recs, uint16_t n) {
 inline DriftVerdict driftVerdict(const DriftRec *recs, uint16_t n) {
   if (n < DRIFT_MIN_RECORDS) return DRIFT_OK;
   const uint16_t end_day = recs[n - 1].day;
-  float total = 0, prev = 0;
-  uint16_t hits = 0;
-  driftWindow(recs, n, end_day, DRIFT_WINDOW_DAYS, &total, &hits);
-  if (hits >= DRIFT_LIMIT_HITS) return DRIFT_HINT;
-  driftWindow(recs, n, (uint16_t)(end_day - DRIFT_WINDOW_DAYS), DRIFT_WINDOW_DAYS, &prev, &hits);
-  if (total - prev >= DRIFT_GROW_G) return DRIFT_HINT;
+  const DriftWindowSum now = driftWindow(recs, n, end_day, DRIFT_WINDOW_DAYS);
+  if (now.hits >= DRIFT_LIMIT_HITS) return DRIFT_HINT;
+  const DriftWindowSum prev =
+      driftWindow(recs, n, (uint16_t)(end_day - DRIFT_WINDOW_DAYS), DRIFT_WINDOW_DAYS);
+  if (now.total - prev.total >= DRIFT_GROW_G) return DRIFT_HINT;
   if (driftJumpWithoutTemp(recs, n)) return DRIFT_HINT;
   return DRIFT_OK;
 }
