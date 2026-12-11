@@ -184,6 +184,14 @@ static void buildAccuracyCheck() {
   lbl_weight  = mkLabel(scr_accuracy_check, ACC_WEIGHT_Y, UI_FONT_BIG_NUMBER, UI_COL_ACCENT, true);
   lbl_progress = mkLabel(scr_accuracy_check, ACC_PROGRESS_Y, UI_FONT_CAPTION, UI_COL_INK_SOFT, true);
 
+  // Set once so the screen reads from the first frame, even if the ADC is not
+  // answering yet; the loop then keeps them current.
+  lv_label_set_text(lbl_prompt, T(STR_ACC_PUT_ON));
+  lv_label_set_text(lbl_weight, "-- g");
+  char p[24];
+  snprintf(p, sizeof(p), T(STR_ACC_PROGRESS), 0, (int)ACCURACY_CYCLES);
+  lv_label_set_text(lbl_progress, p);
+
   buildResult(scr_accuracy_check);
 }
 
