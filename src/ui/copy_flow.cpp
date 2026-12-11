@@ -85,6 +85,9 @@ static bool  copy_create_pending     = false;   // copy confirm OK
 static int   copy_create_sid = 0, copy_create_fid = 0;
 static float copy_create_ini = 0.0f, copy_create_spw = 0.0f, copy_create_price = 0.0f;
 static int   copy_row_refresh_pending = -1;
+// Spools that matched the copy filter, all of them: link_spool_count holds
+// only the spool_list_limit loaded, so the "x of y" hint needs this one.
+static int   copy_match_count = 0;
 static bool  copy_reload_pending      = false;  // "Reload" under the copy list
 // The list on screen is the one the cache holds, so it gets the strip.
 static bool  s_cf_list_cached         = false;
@@ -245,8 +248,8 @@ static bool copyListBuild(JsonDocument& doc, bool archived, const char* material
       }
     }
     count++;
-    if (count >= spool_list_limit + 1) break;
   }
+  copy_match_count = count;
 
   { char buf[48];
     snprintf(buf, sizeof(buf), T(STR_LOADING_FILTER), count);
@@ -481,7 +484,11 @@ void showCopySpoolList() {
     // lvListRowFits(); it stops only when PSRAM runs short.
     if (!lvListRowFits(&rows, i)) break;
     lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 56);
-    if (!row) { logSDf("CopySpoolList: no room for a row, list cut at %d", i); break; }
+    if (!row) {
+      logSDf("CopySpoolList: no room for a row, list cut at %d", i);
+      rows.cut_at = i;
+      break;
+    }
 
     char id_buf[10]; snprintf(id_buf, sizeof(id_buf), "%d", s.id);
     lv_obj_t *lbl_id = listRowLabel(row, LR_TEXT_ID, id_buf);
@@ -524,9 +531,9 @@ void showCopySpoolList() {
   }
   logLvMem("copylist/post", copy_display_count);
   const int shown = rows.cut_at >= 0 ? rows.cut_at : copy_display_count;
-  if (shown < link_spool_count) {
+  if (shown < copy_match_count) {
     char hint[96];
-    snprintf(hint, sizeof(hint), T(STR_LIST_SHOWN_OF), shown, link_spool_count);
+    snprintf(hint, sizeof(hint), T(STR_LIST_SHOWN_OF), shown, copy_match_count);
     addListMoreInfoText(list, hint);
   }
 }
