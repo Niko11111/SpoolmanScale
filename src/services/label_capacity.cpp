@@ -116,7 +116,7 @@ static int cachedMeasure(const LabelPrinterConfig& printer, const LabelLayout& l
   const int capacity = labelFactCapacityMeasured(printer, layout);
   s_cache[s_cache_next] = CapacityEntry{ key, capacity, true };
   s_cache_next = (s_cache_next + 1) % CAPACITY_CACHE_SIZE;
-  logSDf("Label: %ux%u mm unchecked, preset %u options %02x code %d: %d fact lines measured",
+  logSDf("Label: %ux%u mm off the table, preset %u options %02x code %d: %d fact lines measured",
          (unsigned)printer.media_width_mm, (unsigned)printer.media_length_mm,
          (unsigned)layout.preset, (unsigned)layout.options, key.code ? 1 : 0, capacity);
   return capacity;
@@ -124,7 +124,7 @@ static int cachedMeasure(const LabelPrinterConfig& printer, const LabelLayout& l
 
 int labelFactCapacityFor(const LabelPrinterConfig& printer, const LabelLayout& layout) {
   if (labelPrinterIsTape(printer.model) ||
-      labelMediaChecked(printer.media_width_mm, printer.media_length_mm))
+      labelMediaTableBudget(printer.media_width_mm, printer.media_length_mm))
     return labelFactCapacity(layout, printer.media_width_mm, printer.media_length_mm);
   return cachedMeasure(printer, layout);
 }

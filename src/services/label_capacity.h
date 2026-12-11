@@ -9,9 +9,9 @@
 // ============================================================
 //  HOW MANY FACT LINES A LABEL HOLDS
 //
-//  On a checked size the table measured in the simulator
-//  (labelFactCapacity() in label_layout.cpp), unchanged. On any
-//  other size the renderer lays a reference spool's label out
+//  On a checked size of the 30 mm stock the table measured in the
+//  simulator (labelFactCapacity() in label_layout.cpp), unchanged
+//  (labelMediaTableBudget()). On any other size the renderer lays a reference spool's label out
 //  without drawing it, six lines down to one, and the first count
 //  whose lines fit the height, with the code at a readable size, is
 //  the budget. A line too long for the width is cut, as on the

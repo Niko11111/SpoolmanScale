@@ -65,6 +65,13 @@ int main() {
   }
   assert(!labelMediaSuggested(40, 30));
   assert(labelMediaSuggested(60, 40) && !labelMediaSuggested(40, 60));
+
+  // 40 x 20 is checked (issue #108), but the table holds 30 mm stock only,
+  // so its budget stays measured; the 30 mm sizes keep the table.
+  assert(labelMediaChecked(40, 20) && !labelMediaSuggested(40, 20));
+  assert(!labelMediaTableBudget(40, 20));
+  assert(labelMediaTableBudget(40, 30) && labelMediaTableBudget(50, 30) && labelMediaTableBudget(60, 30));
+  assert(!labelMediaTableBudget(60, 40));
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
