@@ -5019,7 +5019,7 @@ const char* const STRINGS[][3] = {
   // Accuracy self-test: the repeatability check in the scale menu.
   { "Genauigkeit prüfen",
     "Check accuracy",
-    "Contrôle de précision" },  // STR_ACC_CHECK
+    "Test de précision" },  // STR_ACC_CHECK
   { "Gegenstand auf die Waage legen",
     "Put any object on the pad",
     "Posez un objet sur le plateau" },  // STR_ACC_PUT_ON
@@ -5034,7 +5034,7 @@ const char* const STRINGS[][3] = {
     "Écart : %.1f g" },  // STR_ACC_SPREAD_FMT
   { "Nullpunkt: %.1f g",
     "Zero return: %.1f g",
-    "Retour à zéro : %.1f g" },  // STR_ACC_ZERO_FMT
+    "Zéro : %.1f g" },  // STR_ACC_ZERO_FMT
   { "Die Waage wiederholt gut.",
     "Scale repeats well.",
     "La balance se répète bien." },  // STR_ACC_GOOD
@@ -5046,7 +5046,7 @@ const char* const STRINGS[][3] = {
     "Grand écart. Vérifiez les vis, le jeu de la cellule et le câble." },  // STR_ACC_LARGE
   { "Nochmal",
     "Again",
-    "Recommencer" },  // STR_ACC_AGAIN
+    "Refaire" },  // STR_ACC_AGAIN
 
   // Self diagnosis: the auto-tare drift watch.
   { "Nullpunkt driftet mehr als üblich - Kabel und Stecker prüfen",
