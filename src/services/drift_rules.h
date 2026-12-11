@@ -75,7 +75,6 @@ constexpr uint8_t  DRIFT_RING_MAGIC[4]      = { 'D', 'R', 'F', 'T' };
 constexpr uint8_t  DRIFT_RING_LAYOUT        = 1;
 constexpr uint8_t  DRIFT_RING_LAYOUT_AT     = 4;
 constexpr uint8_t  DRIFT_RING_SEQ_AT        = 5;
-constexpr uint8_t  DRIFT_RING_HEADER_READS  = 2;
 
 static_assert(DRIFT_RING_SECTOR_BYTES % DRIFT_REC_BYTES == 0, "a sector is whole records");
 
@@ -133,12 +132,11 @@ inline bool driftRingSlotErased(const uint8_t *slot) {
 inline bool driftRingScan(DriftRing *r) {
   if (r->scanned) return true;
   uint8_t h[DRIFT_REC_BYTES];
-  bool ok = false;
-  for (uint8_t attempt = 0; attempt < DRIFT_RING_HEADER_READS && !ok; attempt++) {
-    if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(0), h, sizeof(h))) return false;
-    ok = driftRingHeaderDecode(h, &r->seq);
-  }
-  if (!ok) r->seq = 0;
+  if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(0), h, sizeof(h))) return false;
+  // A header that does not decode (a torn write, a foreign sector) means "no
+  // header yet": seq stays 0 and the next append formats the sector. NOR reads
+  // are deterministic, so there is nothing a second read would change.
+  if (!driftRingHeaderDecode(h, &r->seq)) r->seq = 0;
   // The next record goes after the last non-erased slot. A record torn by a
   // power loss still counts as used, so it is never written twice.
   uint8_t buf[DRIFT_REC_BYTES];
@@ -243,21 +241,25 @@ inline float driftAbsG(const DriftRec &r) {
 }
 
 // The absolute total, in grams, of the records inside [end_day - days + 1,
-// end_day], and how many of them hit the limit.
+// end_day], how many of them hit the limit, and how many records that window
+// held at all. The count is what tells "no corrections that week" (a healthy
+// quiet cell) from "corrections summing to zero" (not a thing that happens).
 struct DriftWindowSum {
   float    total;
   uint16_t hits;
+  uint16_t count;
 };
 
 inline DriftWindowSum driftWindow(const DriftRec *recs, uint16_t n, uint16_t end_day,
                                   uint16_t days) {
-  DriftWindowSum out = { 0.0f, 0 };
+  DriftWindowSum out = { 0.0f, 0, 0 };
   if (end_day < days - 1) return out;
   const uint16_t first = (uint16_t)(end_day - days + 1);
   for (uint16_t i = 0; i < n; i++) {
     if (recs[i].day < first || recs[i].day > end_day) continue;
     const float g = driftAbsG(recs[i]);
     out.total += g;
+    out.count++;
     if (g >= DRIFT_LIMIT_G) out.hits++;
   }
   return out;
@@ -288,9 +290,11 @@ inline DriftVerdict driftVerdict(const DriftRec *recs, uint16_t n) {
   const uint16_t end_day = recs[n - 1].day;
   const DriftWindowSum now = driftWindow(recs, n, end_day, DRIFT_WINDOW_DAYS);
   if (now.hits >= DRIFT_LIMIT_HITS) return DRIFT_HINT;
+  // The growth signal needs a baseline: only compare against a week that
+  // actually had corrections, or a quiet first week reads as "grew".
   const DriftWindowSum prev =
       driftWindow(recs, n, (uint16_t)(end_day - DRIFT_WINDOW_DAYS), DRIFT_WINDOW_DAYS);
-  if (now.total - prev.total >= DRIFT_GROW_G) return DRIFT_HINT;
+  if (prev.count > 0 && now.total - prev.total >= DRIFT_GROW_G) return DRIFT_HINT;
   if (driftJumpWithoutTemp(recs, n)) return DRIFT_HINT;
   return DRIFT_OK;
 }

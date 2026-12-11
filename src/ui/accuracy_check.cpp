@@ -9,12 +9,14 @@
 
 #include "hardware/display_power.h"
 #include "hardware/sd_logger.h"
-#include "lang.h"
 #include "scale_menu.h"
 #include "services/accuracy_rules.h"
 #include "theme.h"
 #include "ui_common.h"
 #include "weight_format.h"
+// Last on purpose: T() is a macro and ArduinoJson uses T as a template
+// parameter, so lang.h has to come after anything that pulls it in.
+#include "lang.h"
 
 // ---- the flow ------------------------------------------------------------
 //
@@ -91,11 +93,13 @@ void accuracyCheckClose() {
 
 // Cancels and frees the screen without rebuilding the menu, for the global
 // navigation that is already rebuilding everything (showMainScreen /
-// showSettingsScreen).
+// showSettingsScreen). Through releaseScreen(), because the close X on the
+// screen leads here from its own callback, and deleting the screen a button
+// sits on straight from that callback is the one thing the house rules forbid.
 void accuracyCheckForget() {
   cancel();
   dropPointers();
-  if (scr_accuracy_check) { lv_obj_del(scr_accuracy_check); scr_accuracy_check = nullptr; }
+  releaseScreen(&scr_accuracy_check);
 }
 
 static void onBack(lv_event_t *e) {

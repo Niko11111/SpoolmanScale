@@ -168,6 +168,13 @@ int main() {
     assert(driftVerdict(r, 10) == DRIFT_HINT);                    // grew by 8 g >= 5 g
   }
 
+  // ---- verdict: a first week with no baseline is not "growth" ----
+  {
+    DriftRec r[6];
+    for (int i = 0; i < 6; i++) r[i] = rec(200 + i, 120, 2100);   // 7.2 g this week alone
+    assert(driftVerdict(r, 6) == DRIFT_OK);   // no prior week to compare against
+  }
+
   // ---- verdict: a jump the temperature does not explain ----
   {
     DriftRec r[4] = {
