@@ -523,8 +523,11 @@ void showCopySpoolList() {
     }, LV_EVENT_CLICKED, NULL);
   }
   logLvMem("copylist/post", copy_display_count);
-  if (link_spool_count > spool_list_limit || rows.cut) {
-    addListMoreInfo(list, STR_LIST_MORE_SPOOLS);
+  const int shown = rows.cut_at >= 0 ? rows.cut_at : copy_display_count;
+  if (shown < link_spool_count) {
+    char hint[96];
+    snprintf(hint, sizeof(hint), T(STR_LIST_SHOWN_OF), shown, link_spool_count);
+    addListMoreInfoText(list, hint);
   }
 }
 

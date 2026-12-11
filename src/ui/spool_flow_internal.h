@@ -99,6 +99,8 @@ extern CopyLook copy_confirm_look;
 void copyLookFromRow(CopyLook& look, const UnlinkedSpool& s);
 
 void addListMoreInfo(lv_obj_t* list, StringID str_id);
+// The same row with a text already formatted, e.g. "30 of 35 spools shown".
+void addListMoreInfoText(lv_obj_t* list, const char* text);
 void linkPickerReset();
 void linkPickerForCopy(bool archived);
 void linkPickerClose();

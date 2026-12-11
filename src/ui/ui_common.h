@@ -96,13 +96,13 @@ bool lvPoolHasRoomForRow();
 // (spool_list_limit, LINK_GROUP_MAX, location_list_limit): this gate does not
 // limit the length, it only stops when PSRAM itself runs short.
 //
-// One LvListRows per list build, begun before the first row. `cut` is then
-// set when a row was refused, for the hint that the list is incomplete.
+// One LvListRows per list build, begun before the first row. `cut_at` then
+// names the row that was refused, for the hint that the list is incomplete.
 #define LV_LIST_PSRAM_FLOOR_BYTES  (128u * 1024u)
 struct LvListRows {
   const char* name;        // for the log, e.g. "FilteredSpoolList"
   int         psram_from;  // first row built past the reserve, -1: none
-  bool        cut;         // a row was refused, the list is incomplete
+  int         cut_at;      // row the list stopped at, -1: complete
 };
 void lvListRowsBegin(LvListRows* rows, const char* name);
 // Asked before row `row` (0 based) is built. Logs once where the list moves

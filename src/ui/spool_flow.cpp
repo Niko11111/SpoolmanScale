@@ -2334,7 +2334,10 @@ void closeIdInputPopup() {
 void addListMoreInfo(lv_obj_t* list, StringID str_id) {
   char buf[96];
   copyT(buf, sizeof(buf), str_id);
+  addListMoreInfoText(list, buf);
+}
 
+void addListMoreInfoText(lv_obj_t* list, const char* text) {
   lv_obj_t *row = lv_obj_create(list);
   lv_obj_set_size(row, 452, 48);
   lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_AMBER_ROW), 0);
@@ -2345,7 +2348,7 @@ void addListMoreInfo(lv_obj_t* list, StringID str_id) {
   lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
   lv_obj_t *lbl = lv_label_create(row);
-  lv_label_set_text(lbl, buf);
+  lv_label_set_text(lbl, text);
   lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_WARN), 0);
   lv_obj_set_style_text_font(lbl, &lv_font_montserrat_ext_12, 0);
   lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
@@ -2923,8 +2926,12 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
     lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, -20);
-  } else if (count >= spool_list_limit || rows.cut) {
-    addListMoreInfo(list, STR_LIST_MORE_SPOOLS);
+  } else if (count < display_count) {
+    // Cut by the list limit or by PSRAM: either way the number says how much
+    // is missing, which "more spools" alone did not.
+    char hint[96];
+    snprintf(hint, sizeof(hint), T(STR_LIST_SHOWN_OF), count, display_count);
+    addListMoreInfoText(list, hint);
   }
 }
 
@@ -3168,7 +3175,7 @@ void showMaterialList(const char* vendor_name) {
     lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, -20);
-  } else if (mat_limit_hit || rows.cut) {
+  } else if (mat_limit_hit || rows.cut_at >= 0) {
     addListMoreInfo(list, STR_LIST_MORE_MATS);
   }
 
@@ -3325,7 +3332,7 @@ void showMaterialSubList(const char* vendor_name, const char* material_prefix) {
     lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, -20);
-  } else if (full_limit_hit || rows.cut) {
+  } else if (full_limit_hit || rows.cut_at >= 0) {
     addListMoreInfo(list, STR_LIST_MORE_MATS);
   }
 }
@@ -3470,7 +3477,7 @@ void showVendorList() {
     lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
     lv_obj_set_style_text_align(lbl_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, -20);
-  } else if (vendor_limit_hit || rows.cut) {
+  } else if (vendor_limit_hit || rows.cut_at >= 0) {
     addListMoreInfo(list, STR_LIST_MORE_VENDORS);
   }
 

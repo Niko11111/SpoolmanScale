@@ -378,7 +378,6 @@ enum StringID {
   STR_WHOLE_GRAM,
 
   // List limit info items
-  STR_LIST_MORE_SPOOLS,
   STR_LIST_MORE_VENDORS,
   STR_LIST_MORE_MATS,
 
@@ -2286,6 +2285,7 @@ enum StringID {
   STR_W_BAT_LEARN_NOTE,       // Web status battery: BQ27Z746 learns the cell over one full cycle
   STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
   STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
+  STR_LIST_SHOWN_OF,          // Link/copy list hint: %d rows shown of %d matching spools
   STR_COUNT
 };
 

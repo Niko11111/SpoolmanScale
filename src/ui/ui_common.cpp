@@ -386,13 +386,13 @@ bool lvPoolHasRoomForRow() {
 void lvListRowsBegin(LvListRows* rows, const char* name) {
   rows->name       = name;
   rows->psram_from = -1;
-  rows->cut        = false;
+  rows->cut_at     = -1;
 }
 
 bool lvListRowFits(LvListRows* rows, int row) {
   if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < LV_LIST_PSRAM_FLOOR_BYTES) {
     logSDf("%s: PSRAM low, list cut at %d rows", rows->name, row);
-    rows->cut = true;
+    rows->cut_at = row;
     return false;
   }
   // Probed without logging a refusal: the row is built all the same.
