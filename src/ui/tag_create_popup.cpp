@@ -32,6 +32,7 @@
 #include "ui/new_spool_done_popup.h"
 #include "ui/theme.h"
 #include "ui/ui_common.h"
+#include "hardware/scale_state.h"
 
 // The lines of the card, as on the copy confirmation.
 #define TCP_LINE_H   26
@@ -131,7 +132,7 @@ static SpoolStart startValues() {
   TareQuality q = TARE_Q_NONE;
   const int tare = spoolChoiceTare(s_choice, tagCreateTare(s_in, s_plan, &s_tare_from, &q),
                                    &s_tare_from, &q);
-  const float gross = (g_scale_fitted && scale_ready) ? scale_weight_g : 0.0f;
+  const float gross = (g_scale_fitted && scale_ready) ? scaleSnapshotG() : 0.0f;
   return spoolStartValues(gross, tare, q, s_label_weight);
 }
 
@@ -151,7 +152,7 @@ static int labelWeight() {
   TareQuality q = TARE_Q_NONE;
   const int tare = spoolChoiceTare(s_choice, tagCreateTare(s_in, s_plan, nullptr, nullptr), &from, &q);
   const bool weighed = g_scale_fitted && scale_ready && tare > 0;
-  const float net = weighed ? scale_weight_g - (float)tare : -1.0f;
+  const float net = weighed ? scaleSnapshotG() - (float)tare : -1.0f;
   s_label_from_reading = net >= START_MIN_NET_G;
   return spoolAssumedLabelG(net);
 }
@@ -671,7 +672,7 @@ static void runCreate() {
   TagCreateResult r;
   const SpoolStart start = startValues();
   logSDf("TagCreate: start %s gross=%.0f tare=%d (%s%s) label=%d%s -> initial=%d remaining=%.0f",
-         spoolStartVerdictName(start.verdict), scale_weight_g, start.tare_g,
+         spoolStartVerdictName(start.verdict), scaleSnapshotG(), start.tare_g,
          tareSourceName(s_tare_from), spoolChoiceActive(s_choice) ? ", picked" : "",
          s_label_weight, s_label_assumed ? " (assumed)" : (s_label_typed_g > 0 ? " (typed)" : ""),
          start.initial_g, start.remaining_g);

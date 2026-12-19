@@ -5040,6 +5040,13 @@ const char* const STRINGS[][3] = {
     "%d sur %d affichés - retour, puis une couleur pour le reste" },  // STR_DBPICK_SHOWN_OF
   { "Der Originalinhalt geht verloren", "The original content is lost",
     "L'original sera perdu" },  // STR_TW_MISM_LOSS
+  { "Das Backend ist gewechselt. Neu starten\nmuss die Waage nur für seine Farben.\nAbschaltbar im Browser unter Theme:\nFarben folgen dem Backend.",
+    "The backend has changed. The scale only\nneeds a restart for its colours.\nTurn this off in the browser under Theme:\nColours follow the backend.",
+    "Le backend a changé. La balance\nne redémarre que pour ses couleurs.\nDésactivable dans le navigateur, Thème :\nLes couleurs suivent le backend." },  // STR_REBOOT_MSG_THEME
+  { "Warte auf ruhiges Gewicht ...", "Waiting for a steady weight ...",
+    "Attente d'un poids stable ..." },  // STR_CAL_SETTLING
+  { "Gewicht war unruhig, bitte prüfen", "The weight was not steady, please check",
+    "Poids instable, veuillez vérifier" },  // STR_CAL_UNSETTLED
 };
 
 StringID tagWriteResultString(uint8_t code) {

@@ -19,6 +19,7 @@
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
 #include "lang.h"
+#include "hardware/scale_state.h"
 
 // How often the page asks for the weight on the pad, and how many readings in
 // a row have to agree within SP_STEADY_G before one is taken.
@@ -178,7 +179,7 @@ static void routes(WebServer& srv) {
     String j = "{\"ready\":";
     j += ready ? "true" : "false";
     j += ",\"g\":";
-    j += String(ready ? scale_weight_g : 0.0f, 1);
+    j += String(ready ? scaleSnapshotG() : 0.0f, 1);
     j += "}";
     srv.send(200, "application/json", j);
   });

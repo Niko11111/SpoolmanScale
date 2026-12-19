@@ -20,6 +20,7 @@
 #include "lang.h"
 #include "theme.h"
 #include "ui_common.h"
+#include "hardware/scale_state.h"
 
 // Redesign of 26.10.2026 (mock-ups on the canvas "Gewicht-Popup Redesign").
 // The popup it replaces gave seven buttons nearly the same weight; sending
@@ -352,7 +353,7 @@ static void wpBuildBottom(lv_obj_t *box, int y) {
 // and the bag switch the user had set.
 static void wpOpenLevel1(bool fresh) {
   if (fresh) {
-    s_gross_g = scale_weight_g;
+    s_gross_g = scaleSnapshotG();
     s_bag_on = false;
     s_spool_id = sm_id;
   }
@@ -369,7 +370,7 @@ static void wpOpenLevel1(bool fresh) {
 }
 
 void showWeightPopup() {
-  logSDf("SHOW: WeightPopup (spool %d, %.0f g on the pad)", sm_id, scale_weight_g);
+  logSDf("SHOW: WeightPopup (spool %d, %.0f g on the pad)", sm_id, scaleSnapshotG());
   wpOpenLevel1(true);
 }
 
@@ -446,12 +447,12 @@ static void wpBuildOptionRows(lv_obj_t *box, bool tare) {
   // behind Spoolman.
   if (!tare) return;
 
-  snprintf(sub, sizeof(sub), T(STR_WP_WEIGH_EMPTY_SUB), scale_weight_g);
+  snprintf(sub, sizeof(sub), T(STR_WP_WEIGH_EMPTY_SUB), scaleSnapshotG());
   lv_obj_t *weigh = wpOptionRow(box, WP_OPT_ROW_Y0 + WP_OPT_ROW_STEP, LV_SYMBOL_DOWNLOAD,
                                 STR_WP_WEIGH_EMPTY, sub);
   lv_obj_add_event_cb(weigh, [](lv_event_t *e) {
     // The reading at the moment of the press.
-    const float g = scale_weight_g;
+    const float g = scaleSnapshotG();
     closeWeightPopups();
     showSpoolWeightScope(g, true);
   }, LV_EVENT_CLICKED, NULL);

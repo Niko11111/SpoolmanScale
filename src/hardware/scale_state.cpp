@@ -8,6 +8,10 @@
 #include "services/prefs_store.h"
 #include "services/user_options.h"
 #include "services/auto_weight_state.h"
+#include "hardware/scale.h"
+#include "hardware/scale_filter.h"
+#include "hardware/scale_settle.h"
+#include "hardware/scale_record.h"
 #include "hardware/sd_logger.h"
 #include "services/diagnostics.h"
 #include "services/zero_check.h"
@@ -33,6 +37,7 @@ void saveTareOffset(int32_t offset, const char *source) {
   g_spool_offset_g = 0.0f;
   zero_offset = offset;
   prefsPutInt("zero_offset", offset);
+  scaleRecordMark(SCALE_MARK_ZERO_SAVED, offset);
   Serial.printf("zero_offset saved: %d\n", offset);
 
   // Before this line a zero that held a spool could not be traced: the boot
@@ -49,10 +54,58 @@ void saveTareOffset(int32_t offset, const char *source) {
   diagnosticsNoteZeroSaved();
 }
 
+static ScaleFastStrand s_fast;
+static RawRing s_settle_ring;
+static uint32_t s_settle_fed = 0;
+
+static void scaleSettleFeed(int32_t raw) {
+  rawRingAdd(s_settle_ring, raw, millis());
+  s_settle_fed++;
+}
+
+const RawRing &scaleSettleRing() { return s_settle_ring; }
+uint32_t scaleSettleFed() { return s_settle_fed; }
+
 void resetScaleFilter() {
+  scaleRecordMark(SCALE_MARK_FILTER_RESET, 0);
   memset(scale_filter_buf, 0, sizeof(scale_filter_buf));
   scale_filter_idx = 0;
   scale_filter_full = false;
+  // Its grams were computed with the old zero or factor.
+  scaleFastReset(s_fast);
+}
+
+// Uncalibrated, a reading is counts, not grams, and every one of them would
+// count as a jump: the display keeps the moving average then. An RS485 cell
+// reads milligrams, grams with the default factor already.
+static bool fastStrandUsable() {
+  if (!scaleHardwareFastStrand() || fabsf(cal_factor) < CAL_FACTOR_MIN) return false;
+  return cal_factor != CAL_FACTOR_DEFAULT || !scaleHardwareNeedsFactor();
+}
+
+bool scaleFastTick() {
+  if (!scale_ready) return false;
+  int32_t raw = 0;
+  if (!scaleHardwareTakeConversion(&raw)) return false;
+  scaleSettleFeed(raw);   // calibrated or not: the calibration needs it most
+  scaleFastAdd(s_fast, (float)(raw - zero_offset) / cal_factor);
+  // Written with every conversion, changed or not, as the moving average
+  // did with every reading: the labels also show the spool's data, which
+  // arrives without the weight moving.
+  return fastStrandUsable();
+}
+
+bool scaleFastShows() {
+  return fastStrandUsable() && scaleFastHasValue(s_fast);
+}
+
+float scaleShownWeightG() {
+  return scaleFastShows() ? scaleFastShown(s_fast) : scale_weight_g;
+}
+
+float scaleSnapshotG() {
+  // The held value, so the popup carries the number on the display.
+  return (scaleFastShows() && scaleFastSettled(s_fast)) ? scaleFastShown(s_fast) : scale_weight_g;
 }
 
 void scaleAutoTareTick(bool allowed, float spread_g) {

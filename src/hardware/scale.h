@@ -32,6 +32,32 @@ bool scaleHardwarePowerDown();
 uint32_t scaleHardwareSampleMs();
 uint8_t scaleHardwareFilterSize();
 
+// The fast display strand (scale_filter.h): a NAU7802 and an RS485 cell. An
+// HX711 keeps showing the moving average, as before.
+bool scaleHardwareFastStrand();
+// False for an RS485 cell, which reads milligrams: grams with the default
+// factor, calibrated or not.
+bool scaleHardwareNeedsFactor();
+// Every conversion of a NAU7802, once, polled no sooner than 80 ms after the
+// last read, or every fresh reading of an RS485 cell. The moving average takes
+// the latest on its own clock through scaleHardwareReadRaw(). False when none
+// is new, and always for an HX711.
+bool scaleHardwareTakeConversion(int32_t* raw);
+// The newest raw reading for a report on the side (BamBuddy): a NAU7802's
+// latest conversion without touching the chip, which would take a conversion
+// from the strands. Another ADC is read as before.
+int32_t scaleHardwareLatestRaw();
+// Tare and calibration wait for a steady pad (hardware/scale_settle.h): a
+// NAU7802 and an RS485 cell. An HX711 keeps its single reading until its
+// noise has been measured.
+bool scaleHardwareSettles();
+// The spread of SCALE_SETTLE_READINGS raw readings on a still pad stays
+// under this: NAU7802 counts, RS485 milligrams.
+int32_t scaleHardwareSettleLimit();
+// How old the readings may be: SCALE_SETTLE_MAX_AGE_MS, more for an RS485 cell
+// whose pace was slowed on the web page (8 readings span 7 intervals).
+uint32_t scaleHardwareSettleMaxAgeMs();
+
 // Every loop pass. Only an RS485 cell does anything here: its requests and
 // answers run from this call alone. The other ADCs are left alone.
 void scaleHardwareTick();

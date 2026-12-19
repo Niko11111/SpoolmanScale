@@ -14,7 +14,7 @@ static RebootCommitFn s_commit     = nullptr;
 
 void closeRebootPopup() { releaseScreen(&s_reboot_pop); s_commit = nullptr; }
 
-void showRebootPopup(RebootCommitFn commit) {
+void showRebootPopup(RebootCommitFn commit, int msg_id) {
   logSD("SHOW: RebootPopup");
   logSD("UI: Screen -> RebootPopup");
   releaseScreen(&s_reboot_pop);
@@ -46,7 +46,7 @@ void showRebootPopup(RebootCommitFn commit) {
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 16);
 
   lv_obj_t *m = lv_label_create(box);
-  lv_label_set_text(m, T(STR_REBOOT_MSG));
+  lv_label_set_text(m, T(msg_id >= 0 ? msg_id : STR_REBOOT_MSG));
   lv_obj_set_style_text_color(m, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(m, &lv_font_montserrat_ext_14, 0);
   lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_CENTER, 0);

@@ -8,6 +8,7 @@
 #include "hardware/scale.h"
 #include "hardware/scale_state.h"
 #include "hardware/sd_logger.h"
+#include "app/tare_settle.h"
 #include "services/auto_weight_state.h"
 #include "services/bambuddy_api.h"
 #include "services/bb_weight_report.h"
@@ -54,6 +55,32 @@ static void declineCommand(const char* base, const char* key, const char* cmd) {
   logSDf("BamBuddy: declined command '%s'", cmd);
 }
 
+// Set when the TARE button took over a server tare still waiting: that
+// answer comes inside the button's event, so the server hears it from the
+// next tick instead, as the house rule wants no HTTP in an event handler.
+static bool s_tare_replaced_pending = false;
+
+// The server's tare, once the pad is steady (app/tare_settle.h). Answered
+// from the loop, where this file's other calls to the server run as well.
+static void applyServerTare(int32_t raw, TareSettleEnd how) {
+  if (how == TARE_SETTLE_REPLACED) { s_tare_replaced_pending = true; return; }
+  if (!backendIsBamBuddy()) return;   // switched away while the pad settled
+  const char* base = backendBaseUrl();
+  const char* key = bambuddyApiKey();
+  if (how == TARE_SETTLE_LOST) {
+    bbCommandResult(base, key, "tare", false, "Scale not ready");
+    logSD("BamBuddy: tare cancelled, the scale stopped answering");
+    return;
+  }
+  // Same three steps the tare button on the main screen performs. The
+  // display picks the new value up on the next updateDisplay().
+  saveTareOffset(raw, "BamBuddy server");
+  scale_weight_g = 0.0f;
+  resetScaleFilter();
+  bbSetTare(base, key, raw);
+  logSDf("BamBuddy: tare from the server applied (raw=%d)", (int)raw);
+}
+
 static void handleCommand(const char* base, const char* key, const char* cmd,
                           int write_spool_id) {
   if (strcmp(cmd, "tare") == 0) {
@@ -62,14 +89,7 @@ static void handleCommand(const char* base, const char* key, const char* cmd,
       logSD("BamBuddy: tare requested but the scale is not ready");
       return;
     }
-    // Same three steps the tare button on the main screen performs. The
-    // display picks the new value up on the next updateDisplay().
-    int32_t raw = scaleHardwareReadRaw();
-    saveTareOffset(raw, "BamBuddy server");
-    scale_weight_g = 0.0f;
-    resetScaleFilter();
-    bbSetTare(base, key, raw);
-    logSDf("BamBuddy: tare from the server applied (raw=%d)", (int)raw);
+    tareSettleRequest(applyServerTare, "BamBuddy server", false);
     return;
   }
 
@@ -123,6 +143,11 @@ void bambuddyDeviceTick() {
   const char* base = backendBaseUrl();
   if (strlen(base) <= 7) return;            // longer than "http://"
   const char* key = bambuddyApiKey();
+
+  if (s_tare_replaced_pending) {
+    s_tare_replaced_pending = false;
+    bbCommandResult(base, key, "tare", false, "Tared on the device meanwhile");
+  }
 
   // --- registration -------------------------------------------
   if (!s_registered) {
@@ -204,7 +229,7 @@ void bambuddyDeviceTick() {
       // is lying still.
       const bool stable = (s_win_max - s_win_min) < AUTO_WEIGHT_THRESH_G;
       if (bbWeightReportDue(scale_weight_g, s_last_weight_g, stable, s_last_stable)) {
-        bbScaleReading(base, key, scale_weight_g, stable, scaleHardwareReadRaw());
+        bbScaleReading(base, key, scale_weight_g, stable, scaleHardwareLatestRaw());
         s_last_weight_g = scale_weight_g;
         s_last_stable   = stable;
       }

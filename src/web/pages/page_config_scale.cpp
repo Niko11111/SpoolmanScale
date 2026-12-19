@@ -8,6 +8,7 @@
 // alone shows (SIDES_DEVICE: drying, which has a tab of its own) is left out.
 #include "web/pages/page_config_scale.h"
 #include "web/pages/page_scale_rs485.h"
+#include "web/pages/page_scale_record.h"
 
 #include <Arduino.h>
 #include <WebServer.h>
@@ -356,4 +357,5 @@ void configScaleRoutes(WebServer& srv) {
     postLastUsed(srv);
   });
   scaleRs485Routes(srv);
+  scaleRecordRoutes(srv);
 }

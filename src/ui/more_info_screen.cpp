@@ -12,6 +12,7 @@
 #include <esp_heap_caps.h>
 
 #include "bambu/bambu_tag.h"
+#include "hardware/scale_record.h"
 #include "hardware/sd_logger.h"
 #include "services/list_limits.h"
 #include "services/location_state.h"
@@ -219,6 +220,7 @@ void requestLocationPicker(bool from_popup) {
   g_loc_picker_from_popup = from_popup;
   g_loc_picker_by_tap = false;
   show_location_picker_pending = true;
+  scaleRecordMark(SCALE_MARK_LOC_ASKED, from_popup ? 1 : 0);
 }
 
 void tapLocationButton(bool from_popup) {
@@ -296,6 +298,7 @@ void handleMoreInfoDeferredActions() {
   }
   if (show_location_picker_pending) {
     show_location_picker_pending = false;
+    scaleRecordMark(SCALE_MARK_LOC_SHOWN, sm_id);
     logSDf("[verbose] LOC: show_location_picker_pending fired from_popup=%d id=%d", (int)g_loc_picker_from_popup, sm_id);
     showLocationPicker();
   }

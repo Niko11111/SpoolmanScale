@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app/app_state.h"
+#include "hardware/scale_record.h"
 #include "hardware/sd_logger.h"
 #include "services/auto_weight_state.h"
 #include "services/backend.h"
@@ -200,6 +201,7 @@ static void openPicker() {
 
 void amsPickShow() {
   if (!s_pending.active) return;
+  scaleRecordMark(SCALE_MARK_PICK_SHOWN, sm_id);
   // A note taken under one backend can be asked about under another only if
   // that one can assign bays too, and the option is still on.
   if (!amsPickActive()) {

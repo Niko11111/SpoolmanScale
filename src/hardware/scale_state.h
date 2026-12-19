@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "hardware/scale_settle.h"
+
 void saveCalFactor(float factor);
 // The bag is entered in whole grams below this, on the device's pad and in
 // the browser alike: every row that shows the bag rounds to whole grams.
@@ -11,7 +13,30 @@ void saveBagWeight(float weight);
 // button") and the grams it takes away, so a zero that holds a spool can be
 // traced to the moment it was set (Issue #102).
 void saveTareOffset(int32_t offset, const char *source);
+// Empties the moving average and the fast strand. Its callers zero
+// scale_weight_g themselves, as before.
 void resetScaleFilter();
+
+// The fast strand for the display (hardware/scale_filter.h), a calibrated
+// NAU7802 only. Every rule keeps reading scale_weight_g, the moving average.
+// Every loop pass: takes a new conversion if the chip has one. True when the
+// labels are to be written with it.
+bool scaleFastTick();
+// The last raw readings for tare and calibration (hardware/scale_settle.h),
+// fed by scaleFastTick() with every conversion of a NAU7802 and every reading
+// of an RS485 cell.
+const RawRing &scaleSettleRing();
+// Readings fed since boot, to count the fresh ones after a tap.
+uint32_t scaleSettleFed();
+// The labels show the fast strand, not scale_weight_g.
+bool scaleFastShows();
+// What the labels show: the fast strand, or scale_weight_g where it does not
+// show.
+float scaleShownWeightG();
+// A weight taken in the moment, to be shown in a popup and written as shown:
+// the fast strand once the pad has settled, otherwise scale_weight_g. Never
+// worse than before, where it was always scale_weight_g.
+float scaleSnapshotG();
 
 // Drift correction for an empty pad. Call once per new sample, after
 // scale_weight_g has been updated. `allowed` is false whenever something other

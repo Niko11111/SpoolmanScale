@@ -41,6 +41,7 @@
 #include "ui/copy_tagless.h"
 #include "ui/new_spool_done_popup.h"
 #include "app/id_spool.h"
+#include "hardware/scale_state.h"
 
 // From ui/spool_flow.cpp, see the same line in spoolman_lookup.cpp: what counts
 // as bound, for the spool cache a download here fills.
@@ -160,11 +161,11 @@ void doCopySpoolCreate(int template_spool_id, int template_filament_id,
   // The template's empty spool is one someone stored, at whichever level
   // spoolTare() found it: the reading is weighed against it, and a full copy
   // files what it weighs as its full weight (spool_start.h).
-  const SpoolStart start = spoolStartValues(scale_weight_g, (int)lroundf(template_spool_w),
+  const SpoolStart start = spoolStartValues(scaleSnapshotG(), (int)lroundf(template_spool_w),
                                             template_spool_w > 0.0f ? TARE_Q_KNOWN : TARE_Q_NONE,
                                             (int)lroundf(template_initial));
   logSDf("Copy: start %s gross=%.0f tare=%.0f label=%.0f -> initial=%d remaining=%.0f",
-         spoolStartVerdictName(start.verdict), scale_weight_g, template_spool_w, template_initial,
+         spoolStartVerdictName(start.verdict), scaleSnapshotG(), template_spool_w, template_initial,
          start.initial_g, start.remaining_g);
 
   int new_id = 0;

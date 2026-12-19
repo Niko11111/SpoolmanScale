@@ -33,11 +33,14 @@ bool rs485CellAvailable();
 // Talks to nothing and takes nothing, so a tare from an event handler reads it
 // without costing the loop a sample.
 int32_t rs485CellReadRaw();
+// Each fresh reading once more, for the fast strand: the calm one takes it
+// through rs485CellAvailable(), independently.
+bool rs485CellTakeFresh(int32_t *mg);
 
 // How often the loop takes a reading and how many its average spans, for
 // this cell (scaleHardwareSampleMs(), scaleHardwareFilterSize()). The cell
-// filters inside the beam and answers 333 times a second; the long window a
-// NAU7802 needs only makes it slow.
+// filters inside the beam and answers 333 times a second; the eight readings
+// are the calm strand for the rules, the display takes the fast one.
 uint32_t rs485CellSampleMs();
 uint8_t rs485CellFilterSize();
 

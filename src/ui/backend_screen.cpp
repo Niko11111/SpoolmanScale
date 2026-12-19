@@ -49,6 +49,7 @@ static void applyPendingModeChange() {
   if (palette_moves) {
     logSD("Theme: the backend switch moves the palette, restart offered");
     show_reboot_pending = true;
+    show_reboot_for_theme = true;
   }
 }
 
