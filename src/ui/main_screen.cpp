@@ -32,6 +32,7 @@
 #include "ui/tare_mark.h"
 #include "ui/fair_card_hold.h"
 #include "ui/tare_offset.h"
+#include "app/tare_settle.h"
 #include "ui/live_zone.h"
 #include "ui/header_status.h"
 #include "ui/main_screen_helpers.h"
@@ -135,6 +136,30 @@ void showTagInfoOnDisplay(const TagInfo *ti) {
   logSDf("Tag: showing %s record from the tag, %s %s",
          ti->fmt, ti->brand[0] ? ti->brand : "?",
          ti->material[0] ? ti->material : "?");
+}
+
+// The TARE button, held in its pressed colour while the tare waits for a
+// steady pad: too narrow for a text, and up to 3 s without a sign read as a
+// missed tap (Nikolai, 19.12.2026).
+static lv_obj_t *s_btn_tare = nullptr;
+
+static void tareButtonWaiting(bool waiting) {
+  if (!s_btn_tare) return;
+  if (waiting) lv_obj_add_state(s_btn_tare, LV_STATE_CHECKED);
+  else         lv_obj_clear_state(s_btn_tare, LV_STATE_CHECKED);
+}
+
+// The TARE button's answer, once the pad is steady (app/tare_settle.h).
+static void applyTareButton(int32_t raw, TareSettleEnd how) {
+  tareButtonWaiting(false);
+  if (how == TARE_SETTLE_REPLACED) return;   // the newer request is logged
+  if (how == TARE_SETTLE_LOST) { logSD("TARE: scale not ready"); return; }
+  saveTareOffset(raw, "TARE button");
+  scale_weight_g = 0.0f;
+  resetScaleFilter();
+  if (lbl_scale_weight) lv_label_set_text(lbl_scale_weight, "0 g");
+  Serial.println("TARE (main)");
+  logSDf("TARE applied (raw=%d)", raw);
 }
 
 //  Zone 1: Header      y=0..25   (26px)  Name/Version | WiFi NFC
@@ -649,6 +674,9 @@ void buildUI() {
     lv_obj_set_pos(btn_tare, 416, 189);
     lv_obj_set_style_bg_color(btn_tare, lv_color_hex(UI_COL_AMBER_BG), 0);
     lv_obj_set_style_bg_color(btn_tare, lv_color_hex(UI_COL_AMBER_BG_PRESSED), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(btn_tare, lv_color_hex(UI_COL_AMBER_BG_PRESSED), LV_STATE_CHECKED);
+    s_btn_tare = btn_tare;
+    lv_obj_add_event_cb(btn_tare, [](lv_event_t *e) { s_btn_tare = nullptr; }, LV_EVENT_DELETE, NULL);
     lv_obj_set_style_border_width(btn_tare, 1, 0);
     lv_obj_set_style_border_color(btn_tare, lv_color_hex(UI_COL_AMBER_LINE), 0);
     lv_obj_set_style_radius(btn_tare, 8, 0);
@@ -663,13 +691,9 @@ void buildUI() {
       // Presence as well as scale_ready: an ADC that left the bus reads back as
       // all ones, and tare would store -1 as the zero point.
       if (scale_ready && scaleHardwarePresent()) {
-        int32_t raw = scaleHardwareReadRaw();
-        saveTareOffset(raw, "TARE button");
-        scale_weight_g = 0.0f;
-        resetScaleFilter();
-        lv_label_set_text(lbl_scale_weight, "0 g");
-        Serial.println("TARE (main)");
-        logSDf("TARE applied (raw=%d)", raw);
+        // Pressed until the answer; an answer at once clears it at once.
+        tareButtonWaiting(true);
+        tareSettleRequest(applyTareButton, "TARE button", false);
       } else {
         logSD("TARE: scale not ready");
       }

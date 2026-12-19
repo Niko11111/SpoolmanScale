@@ -6,6 +6,7 @@
 #include "scale_hx711.h"
 #include "scale_record.h"
 #include "scale_rs485.h"
+#include "scale_settle.h"
 
 static Adafruit_NAU7802 nau;
 // Kept so the address can be probed without the caller handing the bus in
@@ -171,10 +172,15 @@ int32_t scaleHardwareReadRaw() {
 }
 
 bool scaleHardwareFastStrand() {
-  return s_adc == ScaleAdc::Nau7802;
+  return s_adc == ScaleAdc::Nau7802 || s_adc == ScaleAdc::Rs485;
+}
+
+bool scaleHardwareNeedsFactor() {
+  return s_adc != ScaleAdc::Rs485;
 }
 
 bool scaleHardwareTakeConversion(int32_t* raw) {
+  if (s_adc == ScaleAdc::Rs485) return rs485CellTakeFresh(raw);
   if (s_adc != ScaleAdc::Nau7802) return false;
   if (millis() - s_last_read_ms < REC_POLL_FROM_MS) return false;
   if (!nauAcks() || !nau.available()) return false;
@@ -185,6 +191,28 @@ bool scaleHardwareTakeConversion(int32_t* raw) {
   if (scaleRecordEveryConversion()) scaleRecordSample(s_unused_raw, false);
   *raw = s_unused_raw;
   return true;
+}
+
+bool scaleHardwareSettles() {
+  return s_adc == ScaleAdc::Nau7802 || s_adc == ScaleAdc::Rs485;
+}
+
+// NAU7802: eight conversions on Gen 1 spanned up to about 270 counts at rest
+// (0.22 g at factor 1199). RS485: the cell steps in 100 mg and barely moves.
+static constexpr int32_t NAU_SETTLE_LIMIT_COUNTS = 400;
+static constexpr int32_t RS485_SETTLE_LIMIT_MG = 300;
+
+int32_t scaleHardwareSettleLimit() {
+  return s_adc == ScaleAdc::Rs485 ? RS485_SETTLE_LIMIT_MG : NAU_SETTLE_LIMIT_COUNTS;
+}
+
+// Twelve intervals: the eight readings plus room for a reading late by a few.
+static constexpr uint32_t RS485_SETTLE_AGE_INTERVALS = 12;
+
+uint32_t scaleHardwareSettleMaxAgeMs() {
+  if (s_adc != ScaleAdc::Rs485) return SCALE_SETTLE_MAX_AGE_MS;
+  const uint32_t by_pace = RS485_SETTLE_AGE_INTERVALS * rs485CellSampleMs();
+  return by_pace > SCALE_SETTLE_MAX_AGE_MS ? by_pace : SCALE_SETTLE_MAX_AGE_MS;
 }
 
 int32_t scaleHardwareLatestRaw() {

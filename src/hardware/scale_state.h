@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "hardware/scale_settle.h"
+
 void saveCalFactor(float factor);
 // The bag is entered in whole grams below this, on the device's pad and in
 // the browser alike: every row that shows the bag rounds to whole grams.
@@ -20,6 +22,12 @@ void resetScaleFilter();
 // Every loop pass: takes a new conversion if the chip has one. True when the
 // labels are to be written with it.
 bool scaleFastTick();
+// The last raw readings for tare and calibration (hardware/scale_settle.h),
+// fed by scaleFastTick() with every conversion of a NAU7802 and every reading
+// of an RS485 cell.
+const RawRing &scaleSettleRing();
+// Readings fed since boot, to count the fresh ones after a tap.
+uint32_t scaleSettleFed();
 // The labels show the fast strand, not scale_weight_g.
 bool scaleFastShows();
 // What the labels show: the fast strand, or scale_weight_g where it does not

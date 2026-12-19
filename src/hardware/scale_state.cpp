@@ -10,6 +10,7 @@
 #include "services/auto_weight_state.h"
 #include "hardware/scale.h"
 #include "hardware/scale_filter.h"
+#include "hardware/scale_settle.h"
 #include "hardware/scale_record.h"
 #include "hardware/sd_logger.h"
 #include "services/diagnostics.h"
@@ -54,6 +55,16 @@ void saveTareOffset(int32_t offset, const char *source) {
 }
 
 static ScaleFastStrand s_fast;
+static RawRing s_settle_ring;
+static uint32_t s_settle_fed = 0;
+
+static void scaleSettleFeed(int32_t raw) {
+  rawRingAdd(s_settle_ring, raw, millis());
+  s_settle_fed++;
+}
+
+const RawRing &scaleSettleRing() { return s_settle_ring; }
+uint32_t scaleSettleFed() { return s_settle_fed; }
 
 void resetScaleFilter() {
   scaleRecordMark(SCALE_MARK_FILTER_RESET, 0);
@@ -65,16 +76,18 @@ void resetScaleFilter() {
 }
 
 // Uncalibrated, a reading is counts, not grams, and every one of them would
-// count as a jump: the display keeps the moving average then.
+// count as a jump: the display keeps the moving average then. An RS485 cell
+// reads milligrams, grams with the default factor already.
 static bool fastStrandUsable() {
-  return scaleHardwareFastStrand() && cal_factor != CAL_FACTOR_DEFAULT &&
-         fabsf(cal_factor) >= CAL_FACTOR_MIN;
+  if (!scaleHardwareFastStrand() || fabsf(cal_factor) < CAL_FACTOR_MIN) return false;
+  return cal_factor != CAL_FACTOR_DEFAULT || !scaleHardwareNeedsFactor();
 }
 
 bool scaleFastTick() {
   if (!scale_ready) return false;
   int32_t raw = 0;
   if (!scaleHardwareTakeConversion(&raw)) return false;
+  scaleSettleFeed(raw);   // calibrated or not: the calibration needs it most
   scaleFastAdd(s_fast, (float)(raw - zero_offset) / cal_factor);
   // Written with every conversion, changed or not, as the moving average
   // did with every reading: the labels also show the spool's data, which

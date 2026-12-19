@@ -1,6 +1,7 @@
 #include "factor_screen.h"
 #include "navigation.h"
 #include "app/app_state.h"
+#include "app/tare_settle.h"
 #include "app/deferred_actions.h"
 
 #include <Arduino.h>
@@ -195,7 +196,39 @@ static lv_obj_t *addWeightCard(lv_obj_t *body, int x, int w, int h, int caption_
   return card;
 }
 
+// An answer from the wait for a steady pad belongs to the step that asked:
+// left or gone meanwhile, nothing is stored.
+static bool stillOnStep(CalStep step) {
+  if (scr_factor && !lv_obj_has_flag(scr_factor, LV_OBJ_FLAG_HIDDEN) && cal_step == step) return true;
+  logSD("Calibration: the step was left while the pad settled, nothing stored");
+  return false;
+}
+
 // ---- step 1: empty and zero ------------------------------------
+// Another tare asked meanwhile: the notice goes, the user taps again.
+static bool calReplaced(TareSettleEnd how) {
+  if (how != TARE_SETTLE_REPLACED) return false;
+  if (lbl_factor_result) lv_label_set_text(lbl_factor_result, "");
+  return true;
+}
+
+static void applyCalZero(int32_t raw, TareSettleEnd how) {
+  if (calReplaced(how) || !stillOnStep(CAL_STEP_EMPTY)) return;
+  if (how == TARE_SETTLE_LOST) {
+    if (lbl_factor_result) lv_label_set_text(lbl_factor_result, T(STR_TARE_NOT_READY));
+    return;
+  }
+  saveTareOffset(raw, "calibration");
+  scale_weight_g = 0.0f;
+  resetScaleFilter();
+  if (lbl_scale_weight) lv_label_set_text(lbl_scale_weight, "0 g");
+  Serial.println("Tare (calibration screen) executed");
+  goToStep(CAL_STEP_PLACE);
+  if (how == TARE_SETTLE_UNSETTLED && lbl_factor_result) {
+    lv_label_set_text(lbl_factor_result, T(STR_CAL_UNSETTLED));
+  }
+}
+
 static void onZero(lv_event_t *e) {
   // Presence asked as well as scale_ready: an ADC that left the bus reads
   // back as all ones, and tare would store -1 as the zero point.
@@ -203,13 +236,8 @@ static void onZero(lv_event_t *e) {
     if (lbl_factor_result) lv_label_set_text(lbl_factor_result, T(STR_TARE_NOT_READY));
     return;
   }
-  int32_t raw = scaleHardwareReadRaw();
-  saveTareOffset(raw, "calibration");
-  scale_weight_g = 0.0f;
-  resetScaleFilter();
-  if (lbl_scale_weight) lv_label_set_text(lbl_scale_weight, "0 g");
-  Serial.println("Tare (calibration screen) executed");
-  goToStep(CAL_STEP_PLACE);
+  if (lbl_factor_result) lv_label_set_text(lbl_factor_result, T(STR_CAL_SETTLING));
+  tareSettleRequest(applyCalZero, "calibration zero", false);
 }
 
 static void buildStepEmpty(lv_obj_t *body) {
@@ -255,6 +283,44 @@ static void onCalDelete(lv_event_t *e) {
   showFactorInput();
 }
 
+// The weight typed in, kept for the answer of the wait.
+static float s_known_g = 0.0f;
+
+static void applyCalFactor(int32_t raw, TareSettleEnd how) {
+  if (calReplaced(how) || !stillOnStep(CAL_STEP_PLACE)) return;
+  if (how == TARE_SETTLE_LOST) {
+    if (lbl_factor_result) lv_label_set_text(lbl_factor_result, T(STR_TARE_NOT_READY));
+    return;
+  }
+  const float known_g = s_known_g;
+  float factor = (float)(raw - zero_offset) / known_g;
+  // The last line of defence. A reading the bus never delivered is -1, and
+  // if tare stored -1 too the difference is zero: the factor collapses and
+  // every later weight explodes. Refusing here costs a retry; storing it
+  // costs a device that has to be re-flashed to be usable again.
+  if (!isfinite(factor) ||
+      fabsf(factor) < CAL_FACTOR_MIN || fabsf(factor) > CAL_FACTOR_MAX) {
+    Serial.printf("Calibration refused: raw=%d zero=%d known=%.1f factor=%.6f\n",
+                  raw, zero_offset, known_g, factor);
+    if (lbl_factor_result) lv_label_set_text(lbl_factor_result, T(STR_CAL_IMPLAUSIBLE));
+    return;
+  }
+  saveCalFactor(calFactorFromMeasured(factor));
+  // The filter still holds readings in the old factor's units; step 3
+  // would show them settling for a second and a half, on the one screen
+  // whose job is to check the reading.
+  resetScaleFilter();
+  scale_weight_g = 0.0f;
+  goToStep(CAL_STEP_CHECK);
+  if (how == TARE_SETTLE_UNSETTLED && lbl_factor_result) {
+    // Next to the new factor, not instead of it: that line is what step 3 is for.
+    char line[128];
+    snprintf(line, sizeof(line), "%s - %s", lv_label_get_text(lbl_factor_result), T(STR_CAL_UNSETTLED));
+    lv_label_set_text(lbl_factor_result, line);
+    lv_obj_set_style_text_color(lbl_factor_result, lv_color_hex(UI_COL_WARN), 0);
+  }
+}
+
 static void onCalculate(lv_event_t *e) {
   if (!lbl_factor_result) return;
   float known_g = atof(factor_input);
@@ -265,26 +331,9 @@ static void onCalculate(lv_event_t *e) {
   } else if (known_g < CAL_KNOWN_MIN_G || known_g > CAL_KNOWN_MAX_G) {
     lv_label_set_text(lbl_factor_result, T(STR_CAL_RANGE_ERR));
   } else {
-    int32_t raw = scaleHardwareReadRaw();
-    float factor = (float)(raw - zero_offset) / known_g;
-    // The last line of defence. A reading the bus never delivered is -1, and
-    // if tare stored -1 too the difference is zero: the factor collapses and
-    // every later weight explodes. Refusing here costs a retry; storing it
-    // costs a device that has to be re-flashed to be usable again.
-    if (!isfinite(factor) ||
-        fabsf(factor) < CAL_FACTOR_MIN || fabsf(factor) > CAL_FACTOR_MAX) {
-      Serial.printf("Calibration refused: raw=%d zero=%d known=%.1f factor=%.6f\n",
-                    raw, zero_offset, known_g, factor);
-      lv_label_set_text(lbl_factor_result, T(STR_CAL_IMPLAUSIBLE));
-    } else {
-      saveCalFactor(calFactorFromMeasured(factor));
-      // The filter still holds readings in the old factor's units; step 3
-      // would show them settling for a second and a half, on the one screen
-      // whose job is to check the reading.
-      resetScaleFilter();
-      scale_weight_g = 0.0f;
-      goToStep(CAL_STEP_CHECK);
-    }
+    s_known_g = known_g;
+    lv_label_set_text(lbl_factor_result, T(STR_CAL_SETTLING));
+    tareSettleRequest(applyCalFactor, "calibration factor", true);
   }
 }
 

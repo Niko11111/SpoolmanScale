@@ -59,6 +59,7 @@
 #include "ui/tare_mark.h"
 #include "ui/weight_button.h"
 #include "app/weight_labels.h"
+#include "app/tare_settle.h"
 #include "services/ota_state.h"
 #include "services/update_check.h"
 #include "ui/ota_browser.h"
@@ -1555,6 +1556,7 @@ void appLoop() {
   perfSection("scale");
   scaleHardwareTick();
   if (scaleFastTick()) weightLabelsRefresh(scaleShownWeightG());
+  tareSettleTick();
   if (scale_ready && millis() - last_scale_ms >= scaleHardwareSampleMs() && !scaleHardwarePresent()) {
     last_scale_ms = millis();
     scale_ready = false;
@@ -1712,9 +1714,13 @@ void appLoop() {
       if (auto_weight_stable_ms == 0 || fabsf(cur - auto_weight_last_val) > AUTO_WEIGHT_BAND_G) {
         // First look, or still moving: the window starts again, and a
         // countdown already on the button goes back to the waiting look.
+        // Not while the pad is still too light for the spool: "spool
+        // missing" stays up then. Reset on every moving reading, it took
+        // turns with the next still one and flickered at 5 Hz while a
+        // spool tared on the pad was lifted (19.12.2026).
         auto_weight_last_val = cur;
         auto_weight_stable_ms = now;
-        weightButtonIdleIfWaiting();
+        if (!autoWeightPadTooLight(cur, (float)sm_spool_weight)) weightButtonIdleIfWaiting();
       } else if (autoWeightPadTooLight(cur, (float)sm_spool_weight)) {
         // A tag held to the reader without its spool - a loose sticker, a
         // spool tilted off the pad - reads as present over an empty pad, and

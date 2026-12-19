@@ -45,10 +45,12 @@ static constexpr bool     RS485_UNIT_IS_KG = true;
 // In the verbose log, one line per this many readings.
 static constexpr uint32_t RS485_VERBOSE_EVERY = 25;
 static constexpr uint32_t RS485_GRAVITY_SCALE = 10000;  // 9.7946 is sent as 97946
-// The loop's pace for this cell until measured otherwise: a reading every
-// 100 ms, averaged over three, a window of 0.3 s against the NAU7802's 1.6 s.
+// The loop's pace for this cell: a reading every 100 ms, averaged over
+// eight, the calm strand every rule reads (0.8 s, Nikolai F6 18.12.2026).
+// The display follows the fast strand (hardware/scale_filter.h), which
+// takes every reading on its own.
 static constexpr uint32_t RS485_SAMPLE_MS_DEFAULT = 100;
-static constexpr uint8_t  RS485_FILTER_DEFAULT = 3;
+static constexpr uint8_t  RS485_FILTER_DEFAULT = 8;
 static constexpr uint32_t RS485_SAMPLE_MS_MIN = 20;
 static constexpr uint32_t RS485_SAMPLE_MS_MAX = 1000;
 // The UART hands each byte over as it arrives, so the survey's latency is
@@ -86,6 +88,7 @@ static size_t      s_rx_len = 0;
 static bool        s_waiting = false;
 static uint32_t    s_sent_ms = 0;
 static bool        s_fresh = false;
+static bool        s_fresh_fast = false;   // the same reading, for the fast strand
 static uint32_t    s_last_good_ms = 0;
 static uint32_t    s_misses = 0;
 static CellReading s_last = {};
@@ -219,6 +222,7 @@ static void resetState() {
   s_cnt = {};
   s_waiting = false;
   s_fresh = false;
+  s_fresh_fast = false;
   s_rx_len = 0;
   s_frame_len = 0;
   s_last = {};
@@ -260,6 +264,7 @@ static void noteReading(const CellReading &r, bool fresh) {
   s_last = r;
   s_last_mg = cellMicroToMg(r.micro, RS485_UNIT_IS_KG);
   s_fresh = fresh;
+  s_fresh_fast = fresh;
   s_last_good_ms = millis();
   s_misses = 0;
   s_cnt.ok++;
@@ -344,6 +349,13 @@ bool rs485CellAvailable() {
 }
 
 int32_t rs485CellReadRaw() { return s_last_mg; }
+
+bool rs485CellTakeFresh(int32_t *mg) {
+  if (!s_fresh_fast) return false;
+  s_fresh_fast = false;
+  *mg = s_last_mg;
+  return true;
+}
 
 uint32_t rs485CellSampleMs() { return s_sample_ms; }
 uint8_t rs485CellFilterSize() { return s_filter_n; }

@@ -1,12 +1,12 @@
 {
   "created": "2026-12-19",
-  "commit": "837d375",
+  "commit": "7fd25bc",
   "metrics": {
     "german_comment_lines": 50,
     "http_in_handler": 0,
     "inline_color_hex": 0,
     "label_literal_captions": 13,
-    "lines:src/app/app_loop.cpp": 1985,
+    "lines:src/app/app_loop.cpp": 1991,
     "lines:src/services/backend_api.cpp": 1815,
     "lines:src/services/bambuddy_api.cpp": 2053,
     "lines:src/services/filaman_api.cpp": 2226,
