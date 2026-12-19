@@ -32,6 +32,19 @@ bool scaleHardwarePowerDown();
 uint32_t scaleHardwareSampleMs();
 uint8_t scaleHardwareFilterSize();
 
+// The fast display strand (scale_filter.h): a NAU7802 only. An HX711 and an
+// RS485 cell keep showing the moving average, as before.
+bool scaleHardwareFastStrand();
+// Every conversion of a NAU7802, once, polled no sooner than 80 ms after the
+// last read. The moving average takes the latest of them on its own clock
+// through scaleHardwareReadRaw(). False when none is new, and always for
+// another ADC.
+bool scaleHardwareTakeConversion(int32_t* raw);
+// The newest raw reading for a report on the side (BamBuddy): a NAU7802's
+// latest conversion without touching the chip, which would take a conversion
+// from the strands. Another ADC is read as before.
+int32_t scaleHardwareLatestRaw();
+
 // Every loop pass. Only an RS485 cell does anything here: its requests and
 // answers run from this call alone. The other ADCs are left alone.
 void scaleHardwareTick();

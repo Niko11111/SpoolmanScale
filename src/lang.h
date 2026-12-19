@@ -2297,6 +2297,7 @@ enum StringID {
   STR_PRN_MODEL_FIX,          // printer screen: the model row once a printer is set up
   STR_DBPICK_SHOWN_OF,        // database picker: the hint under a list that shows only some of its rows
   STR_TW_MISM_LOSS,           // tag disagrees, a maker's original: under the two rows, in one line
+  STR_REBOOT_MSG_THEME,       // restart popup after a backend switch that moves the colours, 4 lines
 
   STR_COUNT
 };

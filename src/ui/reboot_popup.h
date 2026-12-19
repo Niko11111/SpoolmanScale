@@ -5,6 +5,8 @@
 // earlier, a cancelled change was on the next boot anyway.
 typedef void (*RebootCommitFn)();
 
-void showRebootPopup(RebootCommitFn commit = nullptr);
+// msg_id: the line under the title, STR_REBOOT_MSG unless the restart has a
+// reason of its own (STR_REBOOT_MSG_THEME).
+void showRebootPopup(RebootCommitFn commit = nullptr, int msg_id = -1);
 // For the navigation: a reboot question under another screen is void.
 void closeRebootPopup();

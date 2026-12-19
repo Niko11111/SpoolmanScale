@@ -58,6 +58,7 @@
 #include "ui/ota_github.h"
 #include "ui/tare_mark.h"
 #include "ui/weight_button.h"
+#include "app/weight_labels.h"
 #include "services/ota_state.h"
 #include "services/update_check.h"
 #include "ui/ota_browser.h"
@@ -180,6 +181,10 @@ constexpr unsigned long LOC_DEBOUNCE_FAST_MS = 500;
 // already be off the scale and the reference would have followed it down.
 float apploop::loc_weight_ref   = 0.0f;
 static bool  loc_weight_valid = false;
+// The pad stood still when the reference was last taken. Not so for a tag read
+// while the spool is still in the hand or landing: the PN532 answers an NTAG
+// about 0.4 s before the spool touches the pad (measured 19.12.2026).
+static bool  loc_ref_still    = false;
 
 // Set on the first sample of a new tag presence, cleared when the tag is
 // gone. Only used to know when a fresh spool has arrived.
@@ -218,6 +223,28 @@ bool apploop::weightSaysSpoolStayed() {
 bool apploop::weightSaysSpoolGone() {
   if (!weightSpeaks()) return false;
   return (loc_weight_ref - scale_weight_g) > loc_weight_ref * LOC_WEIGHT_GONE_FRACTION;
+}
+
+// Peak to peak of the filter window up to which the pad counts as still.
+// A spool lying there scatters 0.1 to 0.3 g, one landing by hundreds.
+constexpr float LOC_STILL_SPREAD_G = 2.0f;
+
+// The tag went silent before the reference ever saw the spool lie still: it
+// was read in mid-air, then lost on the pad (an NTAG close to the reader).
+// The reference then held the empty pad or a value on the way up, so the
+// lost tag asked the questions with the spool lying there, and its real lift
+// later went unnoticed (19.12.2026, spool 99). The still load on the pad
+// stands in, as if the tag had been read on it. Called only while the tag is
+// not being read; a read takes the reference over again.
+static void adoptLandedSpool(float spread_g) {
+  if (weightSpeaks() && loc_ref_still) return;
+  if (!scale_filter_full || spread_g > LOC_STILL_SPREAD_G) return;
+  if (scale_weight_g < LOC_WEIGHT_MIN_G) return;
+  logSDf("LOC: the tag was read before the spool lay still (%.0fg), the pad's %.0fg is the reference now",
+         loc_weight_ref, scale_weight_g);
+  loc_weight_ref   = scale_weight_g;
+  loc_weight_valid = true;
+  loc_ref_still    = true;
 }
 
 namespace {
@@ -454,6 +481,7 @@ static void idSpoolLiftQuestions() {
   // The block cross-checks the lift against what the pad carried, as for a tag.
   loc_weight_ref   = load_g;
   loc_weight_valid = true;
+  loc_ref_still    = true;    // the largest load, not a passing value
   loc_kept         = false;
   if (g_auto_loc_popup && g_loc_popup_shown_for_id != sm_id) loc_popup_pending_id = sm_id;
   if (amsAskActive() && amsHasPending() && amsPendingSpoolId() == sm_id) {
@@ -919,7 +947,8 @@ void appLoop() {
   // After the rebuild above, never before it: that one hides every overlay.
   if (show_reboot_pending) {
     show_reboot_pending = false;
-    showRebootPopup();
+    showRebootPopup(nullptr, show_reboot_for_theme ? STR_REBOOT_MSG_THEME : STR_REBOOT_MSG);
+    show_reboot_for_theme = false;
   }
   // Asked before a weight lands that BamBuddy would clamp. Built here because
   // the write path that noticed it must not create a screen.
@@ -1001,6 +1030,7 @@ void appLoop() {
     if (palette_moves) {
       logSD("Theme: the backend switch moves the palette, restart offered");
       show_reboot_pending = true;
+      show_reboot_for_theme = true;
     }
   }
   // The same for the server set: the backend screen shows the new address.
@@ -1524,6 +1554,7 @@ void appLoop() {
   // that and the nonsense is stored for good.
   perfSection("scale");
   scaleHardwareTick();
+  if (scaleFastTick()) weightLabelsRefresh(scaleShownWeightG());
   if (scale_ready && millis() - last_scale_ms >= scaleHardwareSampleMs() && !scaleHardwarePresent()) {
     last_scale_ms = millis();
     scale_ready = false;
@@ -1605,6 +1636,7 @@ void appLoop() {
       }
       loc_weight_ref   = scale_weight_g;
       loc_weight_valid = scale_filter_full;   // only once the average is filled
+      loc_ref_still    = scale_filter_full && (hi - lo) <= LOC_STILL_SPREAD_G;
 
       // Kept up to date for as long as the pad stays still, so the stored
       // value is always the most recent settled one. The moment the spool is
@@ -1633,94 +1665,11 @@ void appLoop() {
       // this pass: the removal is declared further down in the same one.
       loc_weight_since_ms = 0;
     }
+    // Not for a Creality tag held by weight, whose reference stays frozen.
+    if (!(tag_present && nfc_fast_polls == 0) && !tag_kept_by_weight) adoptLandedSpool(hi - lo);
 
-    char w_str[16];
-    // Fix 4: show filament netto (without spool) as big scale value
-    if (sm_spool_weight > 0) {
-      float netto = scale_weight_g - sm_spool_weight;
-      if (netto < 0) netto = 0;
-      fmtG(w_str, sizeof(w_str), netto);
-    } else {
-      // No empty spool known for what is on the pad: the one taken off by
-      // holding Tare, on the number shown only. scale_weight_g stays the
-      // reading, so nothing written to a backend carries it.
-      fmtG(w_str, sizeof(w_str), scale_weight_g - g_spool_offset_g);
-    }
-    lv_label_set_text(lbl_scale_weight, w_str);
-    // Also update live weight in calibration screen if open
-    if (lbl_factor_cal_weight && scr_factor && !lv_obj_has_flag(scr_factor, LV_OBJ_FLAG_HIDDEN)) {
-      char cal_str[48];
-      factorLiveText(cal_str, sizeof(cal_str), scale_weight_g);
-      lv_label_set_text(lbl_factor_cal_weight, cal_str);
-    }
-
-    // Fix 4: update live/bag below, SM diff next to netto
-    if (sm_found && sm_tare_source != TARE_NONE) {
-      float netto = scale_weight_g - sm_spool_weight;
-      if (netto < 0) netto = 0;
-
-      // SM diff: filament netto vs Spoolman remaining
-      if (lbl_raw_info && sm_remaining > 0) {
-        float sm_diff = netto - sm_remaining;
-        char sd_str[16];
-        snprintf(sd_str, sizeof(sd_str), sm_diff >= 0 ? "+%.0f g" : "%.0f g", sm_diff);
-        lv_label_set_text(lbl_raw_info, sd_str);
-        lv_obj_set_style_text_color(lbl_raw_info,
-          sm_diff >= 0 ? lv_color_hex(UI_COL_OK_TEXT_2) : lv_color_hex(UI_COL_BAD), 0);
-      }
-
-      // Live total (with spool)
-      if (lbl_spoolman_dried) {
-        char lt_str[16];
-        fmtG(lt_str, sizeof(lt_str), scale_weight_g);
-        lv_label_set_text(lbl_spoolman_dried, lt_str);
-        lv_obj_set_style_text_color(lbl_spoolman_dried, lv_color_hex(UI_COL_VALUE_BLUE), 0);
-      }
-      // The spool weight behind the netto, so the sum is on the screen.
-      // Only the bag-free layout has a row for it.
-      if (lbl_spool_tare) {
-        char st_str[16];
-        fmtG(st_str, sizeof(st_str), sm_spool_weight);
-        lv_label_set_text(lbl_spool_tare, st_str);
-      }
-
-      // Fix 4: ohne Beutel = live - spool - bag; fixed color like scale netto; diff green/red
-      if (lbl_keys) {
-        float ohne_beutel = scale_weight_g - sm_spool_weight - bag_weight_g;
-        if (ohne_beutel < 0) ohne_beutel = 0;
-        char b_str[16];
-        fmtG(b_str, sizeof(b_str), ohne_beutel);
-        lv_label_set_text(lbl_keys, b_str);
-        lv_obj_set_style_text_color(lbl_keys, lv_color_hex(UI_COL_WARN), 0);  // same as scale netto
-
-        // bag SM diff
-        if (lbl_bag_sm_diff && sm_remaining > 0) {
-          float bag_diff = ohne_beutel - sm_remaining;
-          char bd_str[16];
-          snprintf(bd_str, sizeof(bd_str), bag_diff >= 0 ? "+%.0f g" : "%.0f g", bag_diff);
-          lv_label_set_text(lbl_bag_sm_diff, bd_str);
-          lv_obj_set_style_text_color(lbl_bag_sm_diff,
-            bag_diff >= 0 ? lv_color_hex(UI_COL_OK_TEXT_2) : lv_color_hex(UI_COL_BAD), 0);
-        }
-      }
-    } else if (sm_found) {
-      if (lbl_raw_info) lv_label_set_text(lbl_raw_info, "");
-      if (lbl_bag_sm_diff) lv_label_set_text(lbl_bag_sm_diff, "");
-      if (lbl_spoolman_dried) {
-        char lt_str[16];
-        fmtG(lt_str, sizeof(lt_str), scale_weight_g);
-        lv_label_set_text(lbl_spoolman_dried, lt_str);
-      }
-      if (lbl_keys) lv_label_set_text(lbl_keys, "");
-      // No spool weight on record: the dash says why netto equals total.
-      if (lbl_spool_tare) lv_label_set_text(lbl_spool_tare, "-");
-    } else {
-      if (lbl_raw_info) lv_label_set_text(lbl_raw_info, "");
-      if (lbl_bag_sm_diff) lv_label_set_text(lbl_bag_sm_diff, "");
-      if (lbl_spoolman_dried) lv_label_set_text(lbl_spoolman_dried, "");
-      if (lbl_keys) lv_label_set_text(lbl_keys, "");
-      if (lbl_spool_tare) lv_label_set_text(lbl_spool_tare, "");
-    }
+    // A NAU7802's fast strand writes them on its own conversions instead.
+    if (!scaleFastShows()) weightLabelsRefresh(scale_weight_g);
   }
 
   // The adoption ends when the pad is empty again, or the moment a tag turns

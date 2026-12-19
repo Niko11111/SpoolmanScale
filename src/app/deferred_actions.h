@@ -32,6 +32,9 @@ extern bool web_settings_refresh_pending;
 // hideAllOverlays() - a popup opened first would be taken down by it. Drained
 // after the rebuild, so the order is fixed rather than hoped for.
 extern bool show_reboot_pending;
+// With it: the restart is only for the new backend's colours, and the popup
+// says so (STR_REBOOT_MSG_THEME).
+extern bool show_reboot_for_theme;
 // The bag weight crossed 0 g: the main screen's weight zone swaps between
 // its layout with and without the bag lines.
 extern bool live_zone_rebuild_pending;

@@ -5,6 +5,7 @@
 #include <lvgl.h>
 #include <cstring>
 
+#include "hardware/scale_record.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/ams_assign.h"
@@ -115,6 +116,7 @@ static void updateCountdownLabel() {
 
 void showAmsAssignPopup(int spool_id, float netto_g, const char* spool_name,
                         bool already_saved) {
+  scaleRecordMark(SCALE_MARK_AMS_SHOWN, spool_id);
   closeAmsAssignPopup();
 
   s_spool_id        = spool_id;

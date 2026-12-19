@@ -28,6 +28,7 @@
 #include "weight_popup.h"
 #include "lang.h"
 #include "theme.h"
+#include "hardware/scale_state.h"
 
 
 static lv_obj_t *confirm_popup = nullptr;
@@ -270,7 +271,7 @@ static void storeTareJob(ConfirmJob job) {
 // can never promise a different number than the press writes.
 static bool newSpoolDerivesTare(float* out_tare) {
   if (sm_tare_source != TARE_NONE) return false;
-  const float derived = scale_weight_g - sm_total;
+  const float derived = scaleSnapshotG() - sm_total;
   const bool plausible = (sm_total > 0.0f) &&
                          (derived >= NEW_SPOOL_TARE_MIN_G) &&
                          (derived <= NEW_SPOOL_TARE_MAX_G);

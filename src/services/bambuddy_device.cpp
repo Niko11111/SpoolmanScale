@@ -204,7 +204,7 @@ void bambuddyDeviceTick() {
       // is lying still.
       const bool stable = (s_win_max - s_win_min) < AUTO_WEIGHT_THRESH_G;
       if (bbWeightReportDue(scale_weight_g, s_last_weight_g, stable, s_last_stable)) {
-        bbScaleReading(base, key, scale_weight_g, stable, scaleHardwareReadRaw());
+        bbScaleReading(base, key, scale_weight_g, stable, scaleHardwareLatestRaw());
         s_last_weight_g = scale_weight_g;
         s_last_stable   = stable;
       }

@@ -5040,6 +5040,9 @@ const char* const STRINGS[][3] = {
     "%d sur %d affichés - retour, puis une couleur pour le reste" },  // STR_DBPICK_SHOWN_OF
   { "Der Originalinhalt geht verloren", "The original content is lost",
     "L'original sera perdu" },  // STR_TW_MISM_LOSS
+  { "Das Backend ist gewechselt. Neu starten\nmuss die Waage nur für seine Farben.\nAbschaltbar im Browser unter Theme:\nFarben folgen dem Backend.",
+    "The backend has changed. The scale only\nneeds a restart for its colours.\nTurn this off in the browser under Theme:\nColours follow the backend.",
+    "Le backend a changé. La balance\nne redémarre que pour ses couleurs.\nDésactivable dans le navigateur, Thème :\nLes couleurs suivent le backend." },  // STR_REBOOT_MSG_THEME
 };
 
 StringID tagWriteResultString(uint8_t code) {

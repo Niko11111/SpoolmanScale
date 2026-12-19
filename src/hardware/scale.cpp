@@ -4,6 +4,7 @@
 
 #include "app_config.h"
 #include "scale_hx711.h"
+#include "scale_record.h"
 #include "scale_rs485.h"
 
 static Adafruit_NAU7802 nau;
@@ -17,6 +18,27 @@ static TwoWire* nau_wire = nullptr;
 // cell on J7 only when the HX711 did not answer either.
 enum class ScaleAdc : uint8_t { None, Nau7802, Hx711, Rs485 };
 static ScaleAdc s_adc = ScaleAdc::None;
+
+// For a recording of every conversion (scale_record.h). The moving average
+// keeps its own pace in app_loop.cpp; the conversions it skips are read in
+// between, but never the one it is about to take. At 10 SPS a conversion
+// lands every 100 ms: the one in the first half of the average's 200 ms is
+// skipped by it and taken here, the one in the second half is left, so the
+// average reads at the same moments as without a recording.
+// Not asked before REC_POLL_FROM_MS after any read: asking every loop pass
+// would only cost the I2C bus.
+static constexpr uint32_t REC_POLL_FROM_MS = 80;
+static constexpr uint32_t REC_LEAVE_FOR_AVERAGE_MS = SCALE_SAMPLE_MS / 2;
+static uint32_t s_last_read_ms = 0;      // any read of a NAU7802 or HX711
+static uint32_t s_last_average_ms = 0;   // the last one through scaleHardwareReadRaw()
+static int32_t  s_last_raw = 0;          // the latest conversion read, any path
+
+// A NAU7802 conversion fetched for the fast strand that the moving average
+// has not taken yet. The average takes it on its 200 ms clock instead of
+// waiting for the chip's next one, which would stretch its window from 1.6
+// to about 1.73 s and change every rule that reads it.
+static bool    s_unused_valid = false;
+static int32_t s_unused_raw   = 0;
 
 // Give up on the internal calibration after roughly three seconds. This used
 // to retry forever, which hung the whole boot on a defective load cell or a
@@ -116,16 +138,71 @@ bool scaleHardwarePresent() {
 // the conversion ready bit is one of them.
 bool scaleHardwareAvailable() {
   switch (s_adc) {
-    case ScaleAdc::Nau7802: return nauAcks() && nau.available();
+    case ScaleAdc::Nau7802: return nauAcks() && (s_unused_valid || nau.available());
     case ScaleAdc::Hx711:   return hx711Available();
     case ScaleAdc::Rs485:   return rs485CellAvailable();
     default:                return false;
   }
 }
 
+static int32_t readLocalAdc() {
+  s_last_read_ms = millis();
+  s_last_raw = s_adc == ScaleAdc::Hx711 ? hx711ReadRaw() : nau.read();
+  return s_last_raw;
+}
+
+// Also the tare and calibration paths read through here: in a recording
+// their single reading shows as one of the average's, followed by the mark
+// of the zero or the filter reset they cause.
 int32_t scaleHardwareReadRaw() {
   if (s_adc == ScaleAdc::Rs485) return rs485CellReadRaw();
-  return s_adc == ScaleAdc::Hx711 ? hx711ReadRaw() : nau.read();
+  if (s_unused_valid) {
+    s_unused_valid = false;
+    s_last_average_ms = millis();
+    // Already in a recording of every conversion: only its flag changes.
+    if (scaleRecordEveryConversion()) scaleRecordWindowLast(s_unused_raw);
+    else scaleRecordSample(s_unused_raw, true);
+    return s_unused_raw;
+  }
+  const int32_t raw = readLocalAdc();
+  s_last_average_ms = s_last_read_ms;
+  scaleRecordSample(raw, true);
+  return raw;
+}
+
+bool scaleHardwareFastStrand() {
+  return s_adc == ScaleAdc::Nau7802;
+}
+
+bool scaleHardwareTakeConversion(int32_t* raw) {
+  if (s_adc != ScaleAdc::Nau7802) return false;
+  if (millis() - s_last_read_ms < REC_POLL_FROM_MS) return false;
+  if (!nauAcks() || !nau.available()) return false;
+  // The previous one, never taken by the average, stays in the recording
+  // as a reading outside the window.
+  s_unused_raw   = readLocalAdc();
+  s_unused_valid = true;
+  if (scaleRecordEveryConversion()) scaleRecordSample(s_unused_raw, false);
+  *raw = s_unused_raw;
+  return true;
+}
+
+int32_t scaleHardwareLatestRaw() {
+  if (s_adc == ScaleAdc::Nau7802) return s_last_raw;
+  return scaleHardwareReadRaw();
+}
+
+// A conversion the moving average will not take, read only while a
+// recording of every conversion runs. A NAU7802 has every conversion read
+// by scaleHardwareTakeConversion() already.
+static void recordSkippedConversion() {
+  if (!scaleRecordRunning() || !scaleRecordEveryConversion()) return;
+  if (s_adc != ScaleAdc::Hx711) return;
+  const uint32_t now = millis();
+  if (now - s_last_read_ms < REC_POLL_FROM_MS) return;
+  if (now - s_last_average_ms >= REC_LEAVE_FOR_AVERAGE_MS) return;
+  if (!scaleHardwareAvailable()) return;
+  scaleRecordSample(readLocalAdc(), false);
 }
 
 bool scaleHardwarePowerDown() {
@@ -143,7 +220,12 @@ uint8_t scaleHardwareFilterSize() {
 }
 
 void scaleHardwareTick() {
-  if (s_adc == ScaleAdc::Rs485) rs485CellTick();
+  if (s_adc == ScaleAdc::Rs485) {
+    rs485CellTick();
+    return;
+  }
+  scaleRecordTick();
+  recordSkippedConversion();
 }
 
 const char* scaleHardwareName() {

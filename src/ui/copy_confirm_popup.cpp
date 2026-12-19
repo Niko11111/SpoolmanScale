@@ -14,6 +14,7 @@
 #include "ui/price_pad.h"
 #include "ui/spool_options_popup.h"
 #include "ui/theme.h"
+#include "hardware/scale_state.h"
 
 // ============================================================
 //  THE COPY CONFIRMATION
@@ -133,7 +134,7 @@ static void buildCopyOptionsButton(lv_obj_t *box) {
 static void refreshCopyWeight() {
   if (!s_lbl_copy_weight) return;
   const float spool_w = copySpoolWeight();
-  const SpoolStart start = spoolStartValues(scale_weight_g, (int)lroundf(spool_w),
+  const SpoolStart start = spoolStartValues(scaleSnapshotG(), (int)lroundf(spool_w),
                                             spool_w > 0.0f ? TARE_Q_KNOWN : TARE_Q_NONE,
                                             (int)lroundf(copy_template_initial));
   char line3[80];

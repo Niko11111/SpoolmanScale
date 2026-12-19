@@ -16,6 +16,7 @@
 #include "hardware/i2c_scan.h"
 #include "hardware/nfc.h"
 #include "hardware/pins.h"
+#include "hardware/scale_record.h"
 #include "hardware/sd_logger.h"
 #include "hardware/sound.h"
 #include "openprinttag/opt_sim.h"
@@ -269,6 +270,7 @@ static void tagScanNoTag() {
     if (retrying) {
       if (nfc_fast_polls == 0) first_miss_ms = millis();
       nfc_fast_polls++;   // next poll follows in NFC_POLL_FAST_MS
+      scaleRecordMark(SCALE_MARK_NFC_MISS, nfc_fast_polls);
     }
     // Retries exhausted. NTAG gets the longer grace period because it is
     // the flakier of the two protocols.
@@ -295,10 +297,12 @@ static void tagScanNoTag() {
       tag_kept_by_weight = true;
       nfc_fast_polls = 0;
       last_tag_seen_ms = millis();
+      scaleRecordMarkWeight(SCALE_MARK_TAG_KEPT_SILENT);
       logSDf("NFC: tag silent, but the pad still carries %.0fg (%.0fg at the last read) - spool stays present",
              scale_weight_g, weight_at_last_read);
     } else if (weight_gone || (!retrying && millis() - first_miss_ms >= absent_limit)) {
       nfc_stat_removals++;
+      scaleRecordMark(SCALE_MARK_TAG_REMOVED, weight_gone ? 1 : 0);
       bambuScanReport();   // a Bambu tag that left before its reads settled
       Serial.printf("NFC: tag removed (gap %u ms, %d fast re-polls, %s)\n",
         (unsigned)(millis() - first_miss_ms), nfc_fast_polls,
@@ -325,6 +329,7 @@ static void tagScanNoTag() {
       // A different tag is unaffected: its UID no longer matches the
       // marker, so swapping spools still reads.
       if (weightSaysSpoolStayed()) {
+        scaleRecordMarkWeight(SCALE_MARK_TAG_KEPT_WEIGHT);
         logSDf("NFC: tag lost, but the pad still carries %.0fg of %.0fg - kept",
                scale_weight_g, loc_weight_ref);
       } else {
@@ -401,6 +406,7 @@ void tagScanTick() {
         last_uid_len = uidLen;
         tag_kept_by_weight = false;
         weight_at_last_read = scale_weight_g;
+        scaleRecordMarkWeight(SCALE_MARK_TAG_READ);
         // Only a genuinely long absence earns a fresh set of retries. Without
         // this a tag that keeps failing to authenticate would be re-scanned
         // indefinitely, five seconds per attempt.

@@ -11,6 +11,7 @@
 #include "hardware/climate_sensor.h"
 #include "hardware/i2c_scan.h"
 #include "hardware/nfc.h"
+#include "hardware/scale_state.h"
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
 #include "services/device_name.h"
@@ -98,7 +99,7 @@ static String statusJson() {
     // serves this request - handleOtaServerClient() runs from appLoop(),
     // so the value cannot be torn.
     char w[24];
-    fmtG(w, sizeof(w), scale_weight_g);
+    fmtG(w, sizeof(w), scaleShownWeightG());   // the number on the device
     j += ",\"weight\":\"" + jsonEsc(w) + "\"";
   }
   j += ",\"nfc\":" + String(nfc_ok ? "true" : "false");
@@ -241,7 +242,7 @@ static String body() {
     // Server rendered once so the page is right before any script runs,
     // then kept current by the poll below.
     char w[24];
-    if (scale_ready) fmtG(w, sizeof(w), scale_weight_g);
+    if (scale_ready) fmtG(w, sizeof(w), scaleShownWeightG());
     else             strncpy(w, "---", sizeof(w));
     h += F("<div class='row'><span class='k'>");
     h += T(STR_W_R_WEIGHT);
