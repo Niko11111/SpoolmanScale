@@ -1088,10 +1088,8 @@ lv_obj_t *s_lbl_ns_title    = nullptr;   // "NO SPOOL", its font follows the lan
 
 // Right recognized dynamic widgets
 lv_obj_t *s_lbl_rr_weight   = nullptr;
-lv_obj_t *s_lbl_rr_sub      = nullptr;
 lv_obj_t *s_bar_rr_fill     = nullptr;
 lv_obj_t *s_lbl_rr_pct      = nullptr;
-lv_obj_t *s_lbl_rr_remcap   = nullptr;   // small "Remaining" caption over the bar
 lv_obj_t *s_strip_save      = nullptr;
 lv_obj_t *s_lbl_save         = nullptr;   // text on that strip: "Save weight", or "Saved" for a moment
 unsigned long s_saved_until  = 0;         // millis() end of the "Saved" confirmation, 0 = none
@@ -1114,7 +1112,6 @@ bool          s_prev_toast       = false;
 int           s_prev_sm_id       = -1;
 int           s_prev_weight_i    = -99999;
 int           s_prev_gross_i     = -99999;
-int           s_prev_tare_i      = -99999;
 int           s_prev_db_i        = -99999;
 int           s_prev_pct_x10     = -1;
 uint32_t      s_prev_card_rgb    = 0xFFFFFFFFUL;
@@ -1460,7 +1457,6 @@ void refreshTwoCardUI() {
     // Invalidate dynamic caches on state switch
     s_prev_weight_i = -99999;
     s_prev_gross_i  = -99999;
-    s_prev_tare_i   = -99999;
     s_prev_db_i     = -99999;
     s_prev_pct_x10  = -1;
     s_prev_sm_id    = -1;
@@ -1547,7 +1543,6 @@ void refreshTwoCardUI() {
   const uint32_t ink        = is_light ? COL_INK_DARK : COL_INK_LIGHT;
   const uint32_t sub        = is_light ? COL_SUB_DARK : COL_SUB_LIGHT;
   const uint32_t border_col = (!resolved.valid || is_light || lum < 0.04f) ? COL_LINE : card_rgb;
-  const uint32_t bar_col    = (!resolved.valid || is_light || lum < 0.05f) ? COL_ACCENT : card_rgb;
 
   if (card_rgb != s_prev_card_rgb) {
     s_prev_card_rgb = card_rgb;
@@ -1560,7 +1555,6 @@ void refreshTwoCardUI() {
     lv_obj_set_style_text_color(s_lbl_rec_mat,    lv_color_hex(ink), 0);
     lv_obj_set_style_text_color(s_lbl_rec_name,   lv_color_hex(ink), 0);
     lv_obj_set_style_text_color(s_lbl_rec_db,     lv_color_hex(ink), 0);
-    lv_obj_set_style_bg_color(s_bar_rr_fill,      lv_color_hex(bar_col), 0);
   }
 
   const char *vendor = sm_vendor_g[0] ? sm_vendor_g : (g_tag.vendor[0] ? g_tag.vendor : "");
@@ -1608,33 +1602,19 @@ void refreshTwoCardUI() {
     lv_label_set_text(s_lbl_rec_db, db_buf);
   }
 
-  // Right card: Net weight, Gross/Tare, Progress bar & %
+  // Right card: Net weight, progress bar (always blue) & %
   const float gross_f = (g_scale_fitted && scale_ready) ? scale_weight_g : 0.0f;
   const float tare_f  = (sm_spool_weight > 0.0f) ? sm_spool_weight : g_spool_offset_g;
   float net_f = (g_scale_fitted && scale_ready) ? (gross_f - tare_f) : sm_remaining;
   if (net_f < 0.0f) net_f = 0.0f;
 
   const int net_i   = (int)lroundf(net_f);
-  const int gross_i = (int)lroundf(gross_f);
-  const int tare_i  = (int)lroundf(tare_f);
 
   if (state_changed || net_i != s_prev_weight_i) {
     s_prev_weight_i = net_i;
     char wbuf[20];
     snprintf(wbuf, sizeof(wbuf), "%d", net_i);
     setWeight(s_wl_rr, wbuf, true);
-  }
-
-  if (state_changed || gross_i != s_prev_gross_i || tare_i != s_prev_tare_i) {
-    s_prev_gross_i = gross_i;
-    s_prev_tare_i  = tare_i;
-    char sbuf[48];
-    if (g_scale_fitted && scale_ready) {
-      snprintf(sbuf, sizeof(sbuf), T(STR_SLIM_GROSS_TARE), gross_i < 0 ? 0 : gross_i, tare_i);
-    } else {
-      snprintf(sbuf, sizeof(sbuf), T(STR_SLIM_TARE_ONLY), tare_i);
-    }
-    lv_label_set_text(s_lbl_rr_sub, sbuf);
   }
 
   float pct = (sm_total > 0.0f) ? (net_f / sm_total) * 100.0f : 0.0f;
@@ -1650,10 +1630,8 @@ void refreshTwoCardUI() {
       char pbuf[16];
       snprintf(pbuf, sizeof(pbuf), "%d %%", (int)lroundf(pct));
       lv_label_set_text(s_lbl_rr_pct, pbuf);
-      lv_obj_clear_flag(s_lbl_rr_remcap, LV_OBJ_FLAG_HIDDEN);
     } else {
       lv_label_set_text(s_lbl_rr_pct, "");
-      lv_obj_add_flag(s_lbl_rr_remcap, LV_OBJ_FLAG_HIDDEN);
     }
   }
 
@@ -1821,7 +1799,7 @@ void buildLeftCardViews() {
 
   lv_obj_t *unk_ico_box = lv_obj_create(s_left_unknown);
   lv_obj_set_size(unk_ico_box, 44, 44);
-  lv_obj_set_pos(unk_ico_box, (CARD_W - 44) / 2, 32);
+  lv_obj_set_pos(unk_ico_box, (CARD_W - 44) / 2, 50);
   lv_obj_set_style_bg_opa(unk_ico_box, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_color(unk_ico_box, lv_color_hex(COL_WARN), 0);
   lv_obj_set_style_border_width(unk_ico_box, 2, 0);
@@ -1835,11 +1813,11 @@ void buildLeftCardViews() {
   s_lbl_unk_title = makeLabel(s_left_unknown, T(STR_SLIM_UNKNOWN_TAG), &lv_font_montserrat_ext_18, COL_TEXT);
   lv_obj_set_width(s_lbl_unk_title, CARD_W - 16);
   lv_obj_set_style_text_align(s_lbl_unk_title, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(s_lbl_unk_title, 8, 92);
+  lv_obj_set_pos(s_lbl_unk_title, 8, 110);
 
   s_pill_unk_link = lv_obj_create(s_left_unknown);
   lv_obj_set_size(s_pill_unk_link, 172, 32);
-  lv_obj_set_pos(s_pill_unk_link, (CARD_W - 172) / 2, 128);
+  lv_obj_set_pos(s_pill_unk_link, (CARD_W - 172) / 2, 146);
   lv_obj_set_style_bg_color(s_pill_unk_link, lv_color_hex(COL_PILL_AMB), 0);
   lv_obj_set_style_bg_opa(s_pill_unk_link, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(s_pill_unk_link, 0, 0);
@@ -1851,12 +1829,6 @@ void buildLeftCardViews() {
   lv_obj_t *l_pill_unk = makeTLabel(s_pill_unk_link, STR_SLIM_CREATE_SPOOL,
                                     &lv_font_montserrat_ext_12, COL_PILL_AMB_T);
   lv_obj_center(l_pill_unk);
-
-  lv_obj_t *l_unk_sub = makeTLabel(s_left_unknown, STR_SLIM_PICK_FILAMENT,
-                                   &lv_font_montserrat_ext_12, COL_MUTED);
-  lv_obj_set_width(l_unk_sub, CARD_W - 20);
-  lv_obj_set_style_text_align(l_unk_sub, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(l_unk_sub, 10, 174);
 
   s_lbl_unk_uid = makeLabel(s_left_unknown, "", &lv_font_montserrat_ext_12, 0x6b7280);
   lv_obj_set_width(s_lbl_unk_uid, CARD_W - 20);
@@ -1951,31 +1923,23 @@ void buildRightCardViews() {
   lv_obj_set_style_radius(bar_empty, 4, 0);
   lv_obj_clear_flag(bar_empty, LV_OBJ_FLAG_CLICKABLE);
 
-  // ---- State 3: Recognized (NET WEIGHT + Gross/Tare + Bar + Save strip) ----
+  // ---- State 3: Recognized (NET WEIGHT + Bar + Save strip) ----
   s_right_recog = makeLayer(s_card_right);
 
-  // Hierarchy (card 222 x 254): caption 14 px, weight 48 px + 22 px g, small
-  // (gross | tare) line, "Remaining" caption, 10 px bar, 22 px percentage,
-  // then the rounded Save bar at the bottom. The whole card is the tap target.
+  // Hierarchy (card 222 x 254): caption 14 px, weight 48 px + 22 px g,
+  // 10 px blue bar (never the filament colour), 22 px percentage, then the
+  // rounded Save bar at the bottom. The whole card is the tap target.
   lv_obj_t *l_rr_cap = makeTLabel(s_right_recog, STR_SLIM_NET_WEIGHT, &lv_font_montserrat_ext_14, COL_MUTED);
   lv_obj_set_style_text_letter_space(l_rr_cap, 1, 0);
-  lv_obj_set_pos(l_rr_cap, 16, 14);
+  lv_obj_set_pos(l_rr_cap, 16, 18);
 
-  makeWeight(s_wl_rr, s_right_recog, 16, 32, CARD_W - 32, false);
+  makeWeight(s_wl_rr, s_right_recog, 16, 42, CARD_W - 32, false);
   s_lbl_rr_weight = s_wl_rr.num;
-
-  s_lbl_rr_sub = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_12, COL_MUTED);
-  lv_obj_set_width(s_lbl_rr_sub, CARD_W - 32);
-  lv_label_set_long_mode(s_lbl_rr_sub, LV_LABEL_LONG_DOT);
-  lv_obj_set_pos(s_lbl_rr_sub, 16, 86);
-
-  s_lbl_rr_remcap = makeTLabel(s_right_recog, STR_AMSD_REMAINING, &lv_font_montserrat_ext_12, COL_MUTED);
-  lv_obj_set_pos(s_lbl_rr_remcap, 16, 112);
 
   lv_obj_t *bar_bg = lv_obj_create(s_right_recog);
   lv_obj_remove_style_all(bar_bg);
   lv_obj_set_size(bar_bg, BAR_W, 10);
-  lv_obj_set_pos(bar_bg, 16, 132);
+  lv_obj_set_pos(bar_bg, 16, 122);
   lv_obj_set_style_bg_color(bar_bg, lv_color_hex(COL_LINE), 0);
   lv_obj_set_style_bg_opa(bar_bg, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(bar_bg, 5, 0);
@@ -1993,12 +1957,12 @@ void buildRightCardViews() {
 
   s_lbl_rr_pct = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_22, COL_TEXT);
   lv_obj_set_width(s_lbl_rr_pct, CARD_W - 32);
-  lv_obj_set_pos(s_lbl_rr_pct, 16, 148);
+  lv_obj_set_pos(s_lbl_rr_pct, 16, 142);
 
   s_strip_save = lv_obj_create(s_right_recog);
   lv_obj_remove_style_all(s_strip_save);
   lv_obj_set_size(s_strip_save, BAR_W, 44);
-  lv_obj_set_pos(s_strip_save, 16, CARD_H - 44 - 14);
+  lv_obj_set_pos(s_strip_save, 16, CARD_H - 44 - 16);
   lv_obj_set_style_bg_color(s_strip_save, lv_color_hex(COL_OK), 0);
   lv_obj_set_style_bg_opa(s_strip_save, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(s_strip_save, 10, 0);

@@ -279,7 +279,6 @@ void markListBtnChosen(lv_obj_t* btn, bool active) {
 #define ROW_SW_RIGHT    14   // from the row's right edge, as the arrow was
 #define ROW_SW_HIT_PX    6   // the touch area reaches this far round the pill
 #define ROW_SW_KNOB_PAD  3   // the knob sits this far inside the pill
-#define ROW_SW_KNOB_RING 2   // Slim: width of the dark ring round the knob
 #define ROW_SW_H_SLIM   24   // Slim: slimmer pill, white knob 18 px
 // The help circle moves left of the switch: edge of the row, the switch and a
 // gap of 8 px.
@@ -322,19 +321,10 @@ static void initSwitchStyles() {
   lv_style_set_bg_opa(&s_sw_knob, LV_OPA_COVER);
   lv_style_set_radius(&s_sw_knob, LV_RADIUS_CIRCLE);
   lv_style_set_shadow_width(&s_sw_knob, 0);
-  if (uiThemeSlimActive()) {
-    // Slim: a dark ring round the white knob. The border is drawn inside the
-    // knob box, so the box is ROW_SW_KNOB_RING px larger than the white disc
-    // and the disc keeps its size.
-    lv_style_set_border_width(&s_sw_knob, ROW_SW_KNOB_RING);
-    lv_style_set_border_color(&s_sw_knob, lv_color_hex(0x0b0d12));
-    lv_style_set_border_opa(&s_sw_knob, LV_OPA_COVER);
-    lv_style_set_pad_all(&s_sw_knob, -(ROW_SW_KNOB_PAD - ROW_SW_KNOB_RING));
-  } else {
-    lv_style_set_border_width(&s_sw_knob, 0);
-    // Negative padding shrinks the knob away from the pill's edge.
-    lv_style_set_pad_all(&s_sw_knob, -ROW_SW_KNOB_PAD);
-  }
+  // Plain white knob, no ring (Slim and Detail alike): the border stays off and
+  // a negative padding shrinks the knob away from the pill's edge.
+  lv_style_set_border_width(&s_sw_knob, 0);
+  lv_style_set_pad_all(&s_sw_knob, -ROW_SW_KNOB_PAD);
   s_sw_gen = gen;
 }
 

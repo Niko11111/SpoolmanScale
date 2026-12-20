@@ -5040,9 +5040,6 @@ const char* const STRINGS[][3] = {
   { "Tippen: Spule anlegen",
     "Tap to Create Spool",
     "Créer une bobine" },  // STR_SLIM_CREATE_SPOOL
-  { "Hersteller, dann Filament wählen",
-    "Pick maker, then filament",
-    "Fabricant, puis filament" },  // STR_SLIM_PICK_FILAMENT
   { "DB-Gewicht: %d g",
     "DB Weight: %d g",
     "Poids DB : %d g" },  // STR_SLIM_DB_WEIGHT
@@ -5073,15 +5070,6 @@ const char* const STRINGS[][3] = {
   { "Tag verknüpfen für Nettogewicht",
     "Link tag to calculate net",
     "Lier le tag : poids net" },  // STR_SLIM_LINK_TAG
-  { "(Brutto: %d g | Tara: %d g)",
-    "(Gross: %d g | Tare: %d g)",
-    "(Brut : %d g | Tare : %d g)" },  // STR_SLIM_GROSS_TARE
-  { "(Tara: %d g)",
-    "(Tare: %d g)",
-    "(Tare : %d g)" },  // STR_SLIM_TARE_ONLY
-  { "%.1f%% ÜBRIG",
-    "%.1f%% REMAINING",
-    "%.1f%% RESTANT" },  // STR_SLIM_REMAINING
   { "GEWICHT SPEICHERN",
     "TAP TO SAVE WEIGHT",
     "ENREGISTRER LE POIDS" },  // STR_SLIM_SAVE_WEIGHT

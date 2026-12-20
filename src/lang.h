@@ -2295,7 +2295,6 @@ enum StringID {
   STR_SLIM_UNKNOWN_TAG,           // Slim state 2b: unknown tag, title
   STR_SLIM_CHECKING,              // Slim state 2b: title while the backend is asked
   STR_SLIM_CREATE_SPOOL,          // Slim state 2b: the pill that starts the spool creation
-  STR_SLIM_PICK_FILAMENT,         // Slim state 2b: under the pill
   STR_SLIM_DB_WEIGHT,             // Slim state 3: weight in the database, %d g
   STR_SLIM_DB_WEIGHT_NONE,        // Slim state 3: weight in the database unknown
   STR_SLIM_DB_ARCH,               // Slim state 3: archived spool, %d g
@@ -2306,9 +2305,6 @@ enum StringID {
   STR_SLIM_GROSS_WEIGHT,          // Slim right card: caption over the gross weight
   STR_SLIM_SELECT_SPOOL,          // Slim right card: hint, spool without tag
   STR_SLIM_LINK_TAG,              // Slim right card: hint, unknown tag
-  STR_SLIM_GROSS_TARE,            // Slim right card: gross and tare, two %d g
-  STR_SLIM_TARE_ONLY,             // Slim right card: tare only, %d g
-  STR_SLIM_REMAINING,             // Slim right card: percent left, %.1f%%
   STR_SLIM_SAVE_WEIGHT,           // Slim right card: the green strip that saves the weight
   STR_SLIM_LIFTED_TITLE,          // Slim right card after the spool was lifted: title
   STR_SLIM_LIFTED_SUB,            // Slim right card after the spool was lifted: two lines, %lu = seconds left
