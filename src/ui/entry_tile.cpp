@@ -90,25 +90,37 @@ lv_obj_t* entryTileTitled(lv_obj_t* parent, const EntryRect& r, const char* symb
   lv_obj_t* b = entryBase(parent, r, cb);
   neutralLook(b);
 
+  // The title wraps like the other tiles' captions ("New from Filament" is
+  // wider than 132 px in English); the subtitle follows right under its last
+  // line, and symbol, title and subtitle are centred as one block.
   const lv_coord_t symbol_h = lv_font_get_line_height(UI_FONT_ICON);
-  const lv_coord_t block_h = symbol_h + TILE_SYMBOL_GAP +
-                             TILE_CAPTION_LINES * lv_font_get_line_height(UI_FONT_BODY);
-  const lv_coord_t symbol_y = (r.h - block_h) / 2;
-  const lv_coord_t title_y = symbol_y + symbol_h + TILE_SYMBOL_GAP;
+  const lv_coord_t body_h = lv_font_get_line_height(UI_FONT_BODY);
+  const lv_coord_t sub_h = lv_font_get_line_height(&lv_font_montserrat_ext_12);
 
   lv_obj_t* sym = lv_label_create(b);
   lv_label_set_text(sym, symbol);
   lv_obj_set_style_text_font(sym, UI_FONT_ICON, 0);
   lv_obj_set_style_text_color(sym, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_align(sym, LV_ALIGN_TOP_MID, 0, symbol_y);
 
   lv_obj_t* t = lv_label_create(b);
   lv_label_set_text(t, title);
-  lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+  lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(t, r.w - 2 * TILE_TEXT_PAD_X);
   lv_obj_set_style_text_font(t, UI_FONT_BODY, 0);
   lv_obj_set_style_text_color(t, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_update_layout(t);
+  const lv_coord_t title_h = lv_obj_get_height(t);
+  const int title_lines = title_h > body_h + body_h / 2 ? 2 : 1;
+
+  // One line of title keeps the two-line caption block of the other tiles,
+  // with the subtitle in the second slot; two lines push the subtitle below.
+  const lv_coord_t text_h = (title_lines == 1) ? TILE_CAPTION_LINES * body_h
+                                               : title_lines * body_h + 2 + sub_h;
+  const lv_coord_t block_h = symbol_h + TILE_SYMBOL_GAP + text_h;
+  const lv_coord_t symbol_y = (r.h - block_h) / 2;
+  const lv_coord_t title_y = symbol_y + symbol_h + TILE_SYMBOL_GAP;
+  lv_obj_align(sym, LV_ALIGN_TOP_MID, 0, symbol_y);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, title_y);
 
   lv_obj_t* sub = lv_label_create(b);
@@ -118,7 +130,7 @@ lv_obj_t* entryTileTitled(lv_obj_t* parent, const EntryRect& r, const char* symb
   lv_obj_set_style_text_font(sub, &lv_font_montserrat_ext_12, 0);
   lv_obj_set_style_text_color(sub, lv_color_hex(UI_COL_CAPTION), 0);
   lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, title_y + lv_font_get_line_height(UI_FONT_BODY) + 2);
+  lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, title_y + title_lines * body_h + 2);
   return b;
 }
 

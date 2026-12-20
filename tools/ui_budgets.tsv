@@ -271,7 +271,7 @@ STR_PRICE_PAD_INFO	12	168	WRAP:3	src/ui/price_pad.cpp right column, PP_COL_W
 # 12 px narrower, wrapped under the symbol to two lines at most.
 STR_DBPICK_BTN	16	132	WRAP:2	src/ui/copy_flow.cpp copyEntryTiles, tile caption
 STR_NEWTAG_BTN	16	132	WRAP:2	src/ui/copy_flow.cpp copyEntryTiles, tile caption
-STR_SLIM_NEW_SPOOL_TITLE	16	132	NEVER	src/ui/entry_tile.cpp entryTileTitled, title (one line)
+STR_SLIM_NEW_SPOOL_TITLE	16	132	WRAP:2	src/ui/entry_tile.cpp entryTileTitled, title (wraps; the subtitle follows below it)
 STR_SLIM_NEW_SPOOL_SUB	12	132	NEVER	src/ui/entry_tile.cpp entryTileTitled, subtitle (one line)
 STR_SLIM_CLOCK_TITLE	16	320	NEVER	src/ui/display_screen.cpp buildLayoutTab, switch row title (one line)
 STR_SLIM_CLOCK_SUB	12	320	NEVER	src/ui/display_screen.cpp buildLayoutTab, switch row subtitle (one line)

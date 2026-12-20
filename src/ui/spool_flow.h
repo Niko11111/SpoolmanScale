@@ -111,7 +111,8 @@ void doCopySpoolCreate(int template_spool_id, int template_filament_id,
 // A spool lifted while a flow that started with its tag is open (New / Copy,
 // Link, the lists, the ID pad, the database picker): called where the display
 // of the lifted spool is cleared. The flow closes and the start screen shows,
-// once nothing in it is running any more. Tagless flows stay.
+// once nothing in it is running any more. Tagless flows (Spool by ID) have no
+// tag to lose and are closed by the scale instead, see spoolFlowLiftTick().
 void closeSpoolFlowOnLift();
 // For closeSpoolFlowOnLift(): the copy flow is fetching or creating.
 bool copyFlowBusy();

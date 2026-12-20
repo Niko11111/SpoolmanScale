@@ -17,6 +17,7 @@
 #include "services/server_refusal.h"
 #include "services/spool_color.h"
 #include "ui/copy_tagless.h"
+#include "ui/scale_lift_watch.h"
 #include "ui/theme.h"
 #include "ui/ui_common.h"
 #include "ui/weight_format.h"
@@ -73,6 +74,7 @@ static int        s_fail_code = 0;     // the code behind SIP_FAILED
 static SipSpool   s_spool;
 static void     (*s_done)(int) = nullptr;
 static void     (*s_on_new)()  = nullptr;
+static ScaleLiftWatch s_lift;   // the spool on the pad while the pad is open
 
 bool spoolIdPadOpen() { return s_pad != nullptr; }
 
@@ -375,11 +377,23 @@ static void confirmSpool() {
 }
 
 void spoolIdPadTick() {
-  if (!s_pad) return;
+  if (!s_pad) {
+    scaleLiftWatchTick(s_lift, false);   // forget the last visit
+    return;
+  }
   // A tag put down while the id is typed is the better answer, and the
   // lookup's popups would rise over the pad: it steps aside.
   if (tag_present) {
     logSD("UI: spool by id closed, a tag is on the reader");
+    closeSpoolIdPad();
+    return;
+  }
+  // A spool without a tag has no tag to lose: lifting it off the scale is what
+  // tells it is gone, and the pad goes back to the start screen like every
+  // other flow opened for a spool on the pad. Not while an id is being asked
+  // for, the answer would land on a closed pad.
+  if (s_state != SIP_SEARCHING && !s_search_due && scaleLiftWatchTick(s_lift, true)) {
+    logSD("UI: spool by id closed, the spool was lifted from the scale");
     closeSpoolIdPad();
     return;
   }

@@ -5112,9 +5112,9 @@ const char* const STRINGS[][3] = {
   { "0 s (sofort)",
     "0 s (instant)",
     "0 s (immédiat)" },  // STR_SLIM_SECONDS_INSTANT
-  { "Neue Spule",
-    "New spool",
-    "Nouvelle bobine" },  // STR_SLIM_NEW_SPOOL_TITLE
+  { "Neu aus Filament",
+    "New from Filament",
+    "Depuis un filament" },  // STR_SLIM_NEW_SPOOL_TITLE
   { "Hersteller & Filament",
     "Maker & Filament",
     "Marque & filament" },  // STR_SLIM_NEW_SPOOL_SUB

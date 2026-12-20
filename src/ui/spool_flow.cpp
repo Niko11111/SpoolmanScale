@@ -47,6 +47,7 @@
 #include "ui/theme.h"
 #include "ui/db_pick_screen.h"
 #include "ui/copy_tagless.h"
+#include "ui/scale_lift_watch.h"
 #include "ui/tag_create_popup.h"
 #include "ui/spool_options_popup.h"
 #include "ui/tare_offset.h"
@@ -3817,15 +3818,37 @@ static bool spoolFlowBusy() {
 }
 
 void closeSpoolFlowOnLift() {
-  // Without a tag there is nothing that was lifted: those flows are the
-  // user's own and stay.
+  // Without a tag the tag's loss says nothing: those flows are watched on the
+  // scale instead, see spoolFlowLiftTick().
   if (copyTaglessActive() || idSpoolActive()) return;
   if (!spoolFlowScreensOpen()) return;
   if (!s_lift_close_armed) logSD("Spool lifted: the open spool flow closes once it is idle");
   s_lift_close_armed = true;
 }
 
+// The flow started from Spool by ID has no tag, so the scale tells when the
+// spool is gone: the New / Copy menu and the lists behind it close like they
+// do for a tag, and the start screen shows. Taken off while a write, a create
+// or a question is running, the flow stays and the lift is watched again.
+static ScaleLiftWatch s_tagless_lift;
+
+static void closeSpoolFlow(const char* why) {
+  logSD(why);
+  copyTaglessEnd("spool lifted");
+  dbPickClose();
+  linkPickerClose();         // lists, the ID pad, copy mode and by-filament mode off
+  deleteSpoolFlowOverlays(); // New / Copy entry and list
+  showMainScreen();
+}
+
 static void spoolFlowLiftTick() {
+  const bool tagless_flow = copyTaglessActive() && spoolFlowScreensOpen();
+  // Not asked while busy: the watch would use up its one answer on a flow that
+  // may not close yet. The lift stays on its clock and is acted on afterwards.
+  if (!(tagless_flow && spoolFlowBusy()) && scaleLiftWatchTick(s_tagless_lift, tagless_flow)) {
+    closeSpoolFlow("Spool lifted from the scale: spool flow without a tag closed, back to the start screen");
+    return;
+  }
   if (!s_lift_close_armed) return;
   // The tag is back, or the flow ended meanwhile, or a flow without a tag
   // took the screen: nothing to close.
@@ -3835,11 +3858,7 @@ static void spoolFlowLiftTick() {
   }
   if (spoolFlowBusy()) return;
   s_lift_close_armed = false;
-  logSD("Spool lifted: spool flow closed, back to the start screen");
-  dbPickClose();
-  linkPickerClose();         // lists, the ID pad, copy mode and by-filament mode off
-  deleteSpoolFlowOverlays(); // New / Copy entry and list
-  showMainScreen();
+  closeSpoolFlow("Spool lifted: spool flow closed, back to the start screen");
 }
 
 void handleSpoolFlowDeferredActions() {
