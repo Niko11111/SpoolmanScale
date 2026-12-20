@@ -39,6 +39,7 @@
 #include "ui/entry_tile.h"
 #include "ui/tag_create_popup.h"
 #include "ui/copy_tagless.h"
+#include "ui/spool_id_pad.h"
 #include "ui/new_spool_done_popup.h"
 #include "app/id_spool.h"
 
@@ -79,6 +80,7 @@ lv_obj_t *scr_copy_list    = nullptr;  // spool list
 bool copy_flow_archived = false;        // true = showing archived spools
 
 
+static bool  copy_fil_pending        = false;   // tagless: tile "new from filament"
 static bool  copy_fetch_pending      = false;   // copy entry: active or archived spools
 static bool  copy_fetch_archived     = false;
 static bool  copy_create_pending     = false;   // copy confirm OK
@@ -538,40 +540,45 @@ void showCopySpoolList() {
   }
 }
 
-// The entry popup's tiles: the active spools, the archived ones and, where
-// the tag or the backend allows it, a new spool, all alike; under them the
-// Spoolman ID and Cancel. Without a way to a new spool the two lists share
-// the row.
+// The entry popup's tiles, all of one size in a grid: the active spools, the
+// archived ones, the Spoolman ID and, where the tag or the backend allows it,
+// a new spool. Without a tag there is also maker -> filament -> new spool
+// (the Slim create flow), which ends in a spool shown by its id.
 static void copyEntryTiles(bool offer_from_tag, bool offer_from_db) {
-  const int n = (offer_from_tag || offer_from_db) ? 3 : 2;
-  entryTile(scr_copy_entry, entryTileRect(0, n), LV_SYMBOL_LIST, T(STR_COPY_ACTIVE_BTN),
+  const bool from_filament = copyTaglessActive();
+  const int n = 3 + (offer_from_tag ? 1 : 0) + (offer_from_db ? 1 : 0) + (from_filament ? 1 : 0);
+  int i = 0;
+  entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_LIST, T(STR_COPY_ACTIVE_BTN),
             [](lv_event_t *e) {
     logSD("BTN: CopyEntry -> Active spools");
     copy_fetch_archived = false;
     copy_fetch_pending  = true;
   });
-  entryTile(scr_copy_entry, entryTileRect(1, n), LV_SYMBOL_DIRECTORY, T(STR_COPY_ARCHIVED_BTN),
+  entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_DIRECTORY, T(STR_COPY_ARCHIVED_BTN),
             [](lv_event_t *e) {
     logSD("BTN: CopyEntry -> Archived spools");
     copy_fetch_archived = true;
     copy_fetch_pending  = true;
   });
-  if (offer_from_tag)
-    entryTile(scr_copy_entry, entryTileRect(2, n), LV_SYMBOL_PLUS, T(STR_NEWTAG_BTN), tagCreateEntryTap);
-  if (offer_from_db)
-    entryTile(scr_copy_entry, entryTileRect(2, n), LV_SYMBOL_PLUS, T(STR_DBPICK_BTN), dbPickEntryTap);
-
   // The ID works for active and archived spools alike, the way for a
   // library too long to scroll.
   char id_text[40];
   backendText(T(STR_COPY_ID_BTN), id_text, sizeof(id_text));
-  entryBottomRow(scr_copy_entry, id_text, [](lv_event_t *e) {
+  entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_KEYBOARD, id_text,
+            [](lv_event_t *e) {
     link_id_input[0] = '\0';
     showIdInputPopup(strlen(g_tag.tray_uuid) == 32, true);
-  }, [](lv_event_t *e) {
-    copyTaglessEnd("cancelled");
-    closeCopyEntryPopup();
   });
+  if (from_filament)
+    entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_PLUS, T(STR_SLIM_NEW_FROM_FILAMENT),
+              [](lv_event_t *e) {
+      logSD("BTN: CopyEntry -> New from filament");
+      copy_fil_pending = true;
+    });
+  if (offer_from_tag)
+    entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_PLUS, T(STR_NEWTAG_BTN), tagCreateEntryTap);
+  if (offer_from_db)
+    entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_PLUS, T(STR_DBPICK_BTN), dbPickEntryTap);
 }
 
 // Entry popup: choose ID / Active spools / Archived spools
@@ -597,12 +604,35 @@ void showCopyEntryPopup() {
   lv_obj_set_style_text_align(lbl_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(lbl_title, LV_ALIGN_TOP_MID, 0, 22);
 
-  // The same as Cancel below.
+  // The X closes everything; there is no Cancel under the tiles.
   flowCloseButton(scr_copy_entry, [](lv_event_t *e) {
     logSD("BTN: CopyEntry -> X");
     copyTaglessEnd("closed");
     closeCopyEntryPopup();
   });
+
+  // Started from Spool by ID: back goes to that pad again.
+  if (copyTaglessActive()) {
+    lv_obj_t *btn_back = lv_btn_create(scr_copy_entry);
+    lv_obj_set_size(btn_back, 44, 44);
+    lv_obj_set_pos(btn_back, 4, 4);
+    lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_SURFACE), 0);
+    lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
+    lv_obj_set_style_radius(btn_back, UI_RADIUS_BTN, 0);
+    lv_obj_set_style_shadow_width(btn_back, 0, 0);
+    lv_obj_set_style_border_width(btn_back, 0, 0);
+    lv_obj_add_event_cb(btn_back, [](lv_event_t *e) {
+      logSD("BTN: CopyEntry -> Back to Spool by ID");
+      copyTaglessEnd("back");
+      closeCopyEntryPopup();
+      showSpoolIdPad(idSpoolAdopt, copyTaglessStart);
+    }, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *bl = lv_label_create(btn_back);
+    lv_label_set_text(bl, LV_SYMBOL_LEFT);
+    lv_obj_set_style_text_color(bl, lv_color_hex(UI_COL_ACCENT), 0);
+    lv_obj_set_style_text_font(bl, UI_FONT_TITLE, 0);
+    lv_obj_center(bl);
+  }
 
   // Separator
   lv_obj_t *div = lv_obj_create(scr_copy_entry);
@@ -851,6 +881,11 @@ void copyFlowDeferredActions() {
     const int idx = copy_row_refresh_pending;
     copy_row_refresh_pending = -1;
     copyRowRefresh(idx);
+  }
+  if (copy_fil_pending) {
+    copy_fil_pending = false;
+    // Maker -> filament -> new spool. Without a tag it ends in finishTagless().
+    slimCreateFromFilamentStart();
   }
   if (copy_fetch_pending) {
     copy_fetch_pending = false;

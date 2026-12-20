@@ -34,6 +34,19 @@ EntryRect entryTileRect(int i, int n) {
   return { (lv_coord_t)(ENTRY_X + i * (w + ENTRY_GAP)), ENTRY_TILE_Y, w, ENTRY_TILE_H };
 }
 
+// The grid takes the whole area under the context line down to 8 px above the
+// bottom edge.
+#define ENTRY_GRID_H        228
+
+EntryRect entryGridRect(int i, int n) {
+  if (n <= 3) return entryTileRect(i, n);
+  const int cols = (n == 4) ? 2 : 3;
+  const lv_coord_t w = (ENTRY_ROW_W - (cols - 1) * ENTRY_GAP) / cols;
+  const lv_coord_t h = (ENTRY_GRID_H - ENTRY_GAP) / 2;
+  return { (lv_coord_t)(ENTRY_X + (i % cols) * (w + ENTRY_GAP)),
+           (lv_coord_t)(ENTRY_TILE_Y + (i / cols) * (h + ENTRY_GAP)), w, h };
+}
+
 static lv_obj_t* entryBase(lv_obj_t* parent, const EntryRect& r, lv_event_cb_t cb) {
   lv_obj_t* b = lv_btn_create(parent);
   lv_obj_set_size(b, r.w, r.h);

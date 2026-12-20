@@ -4,6 +4,10 @@
 
 void appLoop();
 
+// > 0 while a lifted tag's spool stays on screen: the milliseconds left of
+// the hold time (app/spool_hold.h); 0 otherwise. For the main screen.
+unsigned long tagLiftedRemainingMs();
+
 // What the read of the tag on the reader came to, once it has settled - the
 // same moment the "Tag placed" line is written. TV_NONE while the scan is
 // still running or after the tag left.

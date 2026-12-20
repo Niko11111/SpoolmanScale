@@ -10,10 +10,10 @@
 //  - Nothing is saved on its own. Automatic weighing keys on a tag; an id
 //    typed by hand is one digit away from another spool, so the weight goes
 //    out only when "Update weight" is tapped.
-//  - It needs its own end, since no tag can leave. It ends ID_SPOOL_LIFTED_MS
-//    after the spool that was put on the pad is taken off again (shorter than
-//    the minute a lifted tag gets, see app_config.h, and never while a screen
-//    covers the main one), when nothing is put on within ID_SPOOL_IDLE_MS,
+//  - It needs its own end, since no tag can leave. It ends spoolHoldTimeoutMs()
+//    (app/spool_hold.h, the same time a lifted tag gets) after the spool that
+//    was put on the pad is taken off again, and never while a screen covers
+//    the main one, when nothing is put on within ID_SPOOL_IDLE_MS,
 //    when the clear button in the status line is tapped, and the moment a tag
 //    turns up and takes over. Without a load cell only the last two apply.
 //  - Its lift raises the questions a lifted tag gets (location, AMS, bay),
@@ -33,3 +33,11 @@ void idSpoolTick();
 // the pad carried while it lay there. The loop raises the questions a lifted
 // tag gets from this.
 bool idSpoolTakeLift(float* load_g);
+
+// Milliseconds left of the hold time while the spool shown has been taken off
+// the pad (at least 1 until it is cleared), else 0.
+unsigned long idSpoolLiftedRemainingMs();
+
+// The tap on the "back to home" card: ends the state now if the spool is
+// lifted. Loop task only.
+void idSpoolEndLifted();

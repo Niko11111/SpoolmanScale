@@ -19,6 +19,10 @@ struct EntryRect {
 // Tile i of n in the row of tiles, all of one width.
 EntryRect entryTileRect(int i, int n);
 
+// Tile i of n in a grid of equal tiles: one row up to three tiles, 2 x 2 for
+// four, 3 x 2 for five or six. Used by New / Copy, which has no low row.
+EntryRect entryGridRect(int i, int n);
+
 // A tile: the symbol over the caption, both centred, the caption wrapped to
 // the tile's width. Every tile's caption starts on the same line, one of one
 // line and one of two alike.

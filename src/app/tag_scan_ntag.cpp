@@ -55,7 +55,7 @@ void tagscan::tagScanNtag(uint8_t *uid) {
   //
   // g_tag holds the display, and the display deliberately keeps a spool
   // after it is lifted: clearTagDisplay() runs from the block guarded by
-  // !tag_present and NO_TAG_CLEAR_MS. Put the same tag back before that
+  // !tag_present and spoolHoldTimeoutMs(). Put the same tag back before that
   // and g_tag still names it, so asking g_tag whether the tag changed
   // answers no and the read below is skipped. Worse, the tag being back
   // keeps last_tag_seen_ms moving, so that block never runs at all and

@@ -5015,6 +5015,115 @@ const char* const STRINGS[][3] = {
   { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
     "%d of %d spools shown - missing one? Use Spool-ID",
     "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
+  // Slim main screen and Settings > Display > Layout
+  { "KEINE SPULE",
+    "NO SPOOL",
+    "AUCUNE BOBINE" },  // STR_SLIM_NO_SPOOL
+  { "Spule auflegen oder NFC scannen",
+    "Place spool or scan NFC",
+    "Posez une bobine ou scannez le NFC" },  // STR_SLIM_NO_SPOOL_SUB
+  { "KEIN NFC-TAG",
+    "NO NFC TAG",
+    "SANS TAG NFC" },  // STR_SLIM_NO_NFC
+  { "Tippen: ID wählen",
+    "Tap to Select ID",
+    "Choisir par ID" },  // STR_SLIM_PICK_ID
+  { "NFC-Tag auflegen oder\nmanuell auswählen",
+    "Place NFC tag or\nselect manually",
+    "Présentez un tag NFC ou\nchoisissez à la main" },  // STR_SLIM_NO_NFC_SUB
+  { "UNBEKANNTES TAG",
+    "UNKNOWN NFC TAG",
+    "TAG NFC INCONNU" },  // STR_SLIM_UNKNOWN_TAG
+  { "PRÜFE NFC...",
+    "CHECKING NFC...",
+    "VÉRIFICATION NFC..." },  // STR_SLIM_CHECKING
+  { "Tippen: Spule anlegen",
+    "Tap to Create Spool",
+    "Créer une bobine" },  // STR_SLIM_CREATE_SPOOL
+  { "Hersteller, dann Filament wählen",
+    "Pick maker, then filament",
+    "Fabricant, puis filament" },  // STR_SLIM_PICK_FILAMENT
+  { "DB-Gewicht: %d g",
+    "DB Weight: %d g",
+    "Poids DB : %d g" },  // STR_SLIM_DB_WEIGHT
+  { "DB-Gewicht: ---",
+    "DB Weight: ---",
+    "Poids DB : ---" },  // STR_SLIM_DB_WEIGHT_NONE
+  { "DB: %d g (Archiv)",
+    "DB: %d g (Arch.)",
+    "BD : %d g (Arch.)" },  // STR_SLIM_DB_ARCH
+  { "NETTOGEWICHT",
+    "NET WEIGHT",
+    "POIDS NET" },  // STR_SLIM_NET_WEIGHT
+  { "Tippen zum Tarieren",
+    "Tap to Tare",
+    "Toucher pour tarer" },  // STR_SLIM_TAP_TARE
+  { "Keine Waage",
+    "No scale",
+    "Pas de balance" },  // STR_SLIM_NO_SCALE
+  { "Tariert",
+    "Tared",
+    "Taré" },  // STR_SLIM_TARED
+  { "BRUTTOGEWICHT",
+    "GROSS WEIGHT",
+    "POIDS BRUT" },  // STR_SLIM_GROSS_WEIGHT
+  { "Spule wählen für Nettogewicht",
+    "Select spool to calculate net",
+    "Choisir une bobine : poids net" },  // STR_SLIM_SELECT_SPOOL
+  { "Tag verknüpfen für Nettogewicht",
+    "Link tag to calculate net",
+    "Lier le tag : poids net" },  // STR_SLIM_LINK_TAG
+  { "(Brutto: %d g | Tara: %d g)",
+    "(Gross: %d g | Tare: %d g)",
+    "(Brut : %d g | Tare : %d g)" },  // STR_SLIM_GROSS_TARE
+  { "(Tara: %d g)",
+    "(Tare: %d g)",
+    "(Tare : %d g)" },  // STR_SLIM_TARE_ONLY
+  { "%.1f%% ÜBRIG",
+    "%.1f%% REMAINING",
+    "%.1f%% RESTANT" },  // STR_SLIM_REMAINING
+  { "GEWICHT SPEICHERN",
+    "TAP TO SAVE WEIGHT",
+    "ENREGISTRER LE POIDS" },  // STR_SLIM_SAVE_WEIGHT
+  { "SPULE ENTFERNT",
+    "SPOOL REMOVED",
+    "BOBINE RETIRÉE" },  // STR_SLIM_LIFTED_TITLE
+  { "Keine Spule auf der Waage\nStartbildschirm in %lus",
+    "No spool on scale\nHome screen in %lus",
+    "Aucune bobine posée\nAccueil dans %lus" },  // STR_SLIM_LIFTED_SUB
+  { "Zurück zum Start",
+    "Back to Home",
+    "Retour accueil" },  // STR_SLIM_LIFTED_BTN
+  { "Layout",
+    "Layout",
+    "Disposition" },  // STR_SLIM_LAYOUT_TAB
+  { "Hauptanzeige",
+    "Main screen",
+    "Écran principal" },  // STR_SLIM_LAYOUT_CAPTION
+  { "Detail",
+    "Detail",
+    "Détail" },  // STR_SLIM_MODE_DETAIL
+  { "2 Karten, nur das Wichtigste",
+    "2 cards, essentials only",
+    "2 cartes, l'essentiel" },  // STR_SLIM_LAYOUT_SLIM_HINT
+  { "Original mit allen Infos",
+    "Original, all details",
+    "Original, tous les détails" },  // STR_SLIM_LAYOUT_DETAIL_HINT
+  { "Wird sofort umgeschaltet und gespeichert.",
+    "Switches at once and is saved.",
+    "Change aussitôt et enregistré." },  // STR_SLIM_LAYOUT_NOTE
+  { "Anzeige nach dem Abheben der Spule",
+    "Spool stays shown after lifting",
+    "Bobine affichée après retrait" },  // STR_SLIM_HOLD_CAPTION
+  { "Danach zeigt die Waage wieder Keine Spule an.",
+    "Then the scale returns to No spool.",
+    "Ensuite la balance revient à Aucune bobine." },  // STR_SLIM_HOLD_NOTE
+  { "%d s",
+    "%d s",
+    "%d s" },  // STR_SLIM_SECONDS_FMT
+  { "Neue Spule aus Filament",
+    "New from filament",
+    "Nouvelle depuis filament" },  // STR_SLIM_NEW_FROM_FILAMENT
 };
 
 StringID tagWriteResultString(uint8_t code) {

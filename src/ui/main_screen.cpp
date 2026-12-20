@@ -50,6 +50,7 @@
 #include "ui/db_pick_screen.h"
 #include "ui/theme.h"
 #include "app/id_spool.h"
+#include "app/spool_hold.h"
 #include "services/prefs_store.h"
 #include "services/ota_state.h"
 #include "services/spool_color.h"
@@ -1072,6 +1073,11 @@ lv_obj_t *s_lbl_re_hint     = nullptr;
 lv_obj_t *s_lbl_rg_weight   = nullptr;
 lv_obj_t *s_lbl_rg_hint     = nullptr;
 
+// Right "spool removed" card, shown while the hold time of a lifted spool runs
+lv_obj_t *s_right_lifted    = nullptr;
+lv_obj_t *s_lbl_lf_sub      = nullptr;
+lv_obj_t *s_lbl_ns_title    = nullptr;   // "NO SPOOL", its font follows the language
+
 // Right recognized dynamic widgets
 lv_obj_t *s_lbl_rr_weight   = nullptr;
 lv_obj_t *s_lbl_rr_sub      = nullptr;
@@ -1081,6 +1087,9 @@ lv_obj_t *s_strip_save      = nullptr;
 
 // Cached state to avoid unnecessary LVGL repaints
 CardUiState   s_cur_state        = UI_ST_NONE;
+bool          s_lifted_on        = false;   // the "spool removed" card replaces the right card
+unsigned long s_prev_lift_s      = 0xFFFFFFFFUL;
+int           s_lang_applied     = -1;
 unsigned long s_tare_toast_until = 0;
 bool          s_prev_wifi_err    = false;
 bool          s_prev_bt_err      = false;
@@ -1130,6 +1139,51 @@ lv_obj_t *makeLabel(lv_obj_t *parent, const char *txt, const lv_font_t *font, ui
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
   return l;
+}
+
+// Labels whose text is a table string. Registered when built, so a change of
+// the language (Settings > Language) reaches them without a rebuild:
+// refreshTwoCardUI() notices g_lang moving and calls relocalizeSlim().
+struct TLabel { lv_obj_t *obj; uint16_t id; const char *prefix; };
+TLabel s_tlabels[24];
+int    s_tlabel_n = 0;
+
+void applyTLabel(const TLabel &t) {
+  if (t.prefix) {
+    char buf[96];
+    snprintf(buf, sizeof(buf), "%s%s", t.prefix, T(t.id));
+    lv_label_set_text(t.obj, buf);
+  } else {
+    lv_label_set_text(t.obj, T(t.id));
+  }
+}
+
+lv_obj_t *makeTLabel(lv_obj_t *parent, int id, const lv_font_t *font, uint32_t color,
+                     const char *prefix = nullptr) {
+  lv_obj_t *l = makeLabel(parent, "", font, color);
+  if (s_tlabel_n < (int)(sizeof(s_tlabels) / sizeof(s_tlabels[0]))) {
+    s_tlabels[s_tlabel_n] = { l, (uint16_t)id, prefix };
+    applyTLabel(s_tlabels[s_tlabel_n]);
+    s_tlabel_n++;
+  } else {
+    lv_label_set_text(l, T(id));
+  }
+  return l;
+}
+
+// The language changed: set the registered labels again, and have the dynamic
+// ones repainted by forgetting the card state.
+void relocalizeSlim() {
+  s_lang_applied = (int)g_lang;
+  for (int i = 0; i < s_tlabel_n; i++) applyTLabel(s_tlabels[i]);
+  if (s_lbl_ns_title) {
+    // 22 px for the short titles; the long French one needs 20 px to fit the card.
+    lv_obj_set_style_text_font(s_lbl_ns_title,
+        strlen(T(STR_SLIM_NO_SPOOL)) > 11 ? &lv_font_montserrat_ext_20
+                                          : &lv_font_montserrat_ext_22, 0);
+  }
+  s_cur_state   = UI_ST_NONE;
+  s_prev_lift_s = 0xFFFFFFFFUL;
 }
 
 lv_obj_t *makeErrorBadge(lv_obj_t *parent, const char *txt, uint32_t bg, uint32_t border,
@@ -1209,6 +1263,7 @@ void applyCardChrome(CardUiState st) {
   lv_obj_add_flag(s_right_empty,  LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(s_right_gross,  LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(s_right_recog,  LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(s_right_lifted, LV_OBJ_FLAG_HIDDEN);
 
   switch (st) {
     case UI_ST_EMPTY:
@@ -1245,7 +1300,7 @@ void applyCardChrome(CardUiState st) {
       lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD), LV_STATE_PRESSED);
       lv_obj_set_style_border_color(s_card_right, lv_color_hex(COL_LINE), 0);
       lv_obj_set_style_border_width(s_card_right, 1, 0);
-      lv_label_set_text(s_lbl_rg_hint, "Select spool to calculate net");
+      lv_label_set_text(s_lbl_rg_hint, T(STR_SLIM_SELECT_SPOOL));
       break;
 
     case UI_ST_UNKNOWN_TAG:
@@ -1264,7 +1319,7 @@ void applyCardChrome(CardUiState st) {
       lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD), LV_STATE_PRESSED);
       lv_obj_set_style_border_color(s_card_right, lv_color_hex(COL_LINE), 0);
       lv_obj_set_style_border_width(s_card_right, 1, 0);
-      lv_label_set_text(s_lbl_rg_hint, "Link tag to calculate net");
+      lv_label_set_text(s_lbl_rg_hint, T(STR_SLIM_LINK_TAG));
       break;
 
     case UI_ST_RECOGNIZED:
@@ -1283,6 +1338,12 @@ void applyCardChrome(CardUiState st) {
         if (g_scale_fitted) lv_obj_clear_flag(s_strip_save, LV_OBJ_FLAG_HIDDEN);
         else                lv_obj_add_flag(s_strip_save, LV_OBJ_FLAG_HIDDEN);
       }
+      if (s_lifted_on) {
+        // Spool lifted: the right card says so, and a tap on it goes home.
+        lv_obj_add_flag(s_right_recog,     LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(s_right_lifted,  LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_card_right,      LV_OBJ_FLAG_CLICKABLE);
+      }
       break;
 
     default:
@@ -1295,7 +1356,17 @@ void refreshTwoCardUI() {
 
   updateErrorBadges();
 
+  if (s_lang_applied != (int)g_lang) relocalizeSlim();
+
   const CardUiState st = computeUiState();
+  // The "spool removed" card: a recognised spool, off the pad, hold time running.
+  // Back on the pad within the hold time, it is gone again at once.
+  const bool lifted = (st == UI_ST_RECOGNIZED) && spoolLiftedRemainingMs() > 0 &&
+                      !(g_scale_fitted && scale_ready && scale_weight_g >= ID_SPOOL_LOAD_MIN_G);
+  if (lifted != s_lifted_on) {
+    s_lifted_on = lifted;
+    s_cur_state = UI_ST_NONE;   // redraws the card chrome below
+  }
   const bool state_changed = (st != s_cur_state);
   if (state_changed) {
     s_cur_state = st;
@@ -1309,6 +1380,7 @@ void refreshTwoCardUI() {
     s_prev_sm_id    = -1;
     s_prev_card_rgb = 0xFFFFFFFFUL;
     s_prev_uid[0]   = '\0';
+    s_prev_lift_s   = 0xFFFFFFFFUL;
   }
 
   if (st == UI_ST_EMPTY) {
@@ -1329,10 +1401,12 @@ void refreshTwoCardUI() {
     if (state_changed || toast_on != s_prev_toast) {
       s_prev_toast = toast_on;
       if (toast_on) {
-        lv_label_set_text(s_lbl_re_hint, "Tariert " LV_SYMBOL_OK);
+        char tbuf[40];
+        snprintf(tbuf, sizeof(tbuf), "%s " LV_SYMBOL_OK, T(STR_SLIM_TARED));
+        lv_label_set_text(s_lbl_re_hint, tbuf);
         lv_obj_set_style_text_color(s_lbl_re_hint, lv_color_hex(COL_OK), 0);
       } else {
-        lv_label_set_text(s_lbl_re_hint, g_scale_fitted ? "Tap to Tare" : "No scale");
+        lv_label_set_text(s_lbl_re_hint, T(g_scale_fitted ? STR_SLIM_TAP_TARE : STR_SLIM_NO_SCALE));
         lv_obj_set_style_text_color(s_lbl_re_hint, lv_color_hex(COL_MUTED), 0);
       }
     }
@@ -1356,7 +1430,7 @@ void refreshTwoCardUI() {
       const bool pend = lookupPending();
       if (state_changed || pend != s_prev_lookup_pend) {
         s_prev_lookup_pend = pend;
-        lv_label_set_text(s_lbl_unk_title, pend ? "CHECKING NFC..." : "UNKNOWN NFC TAG");
+        lv_label_set_text(s_lbl_unk_title, T(pend ? STR_SLIM_CHECKING : STR_SLIM_UNKNOWN_TAG));
         if (pend) lv_obj_add_flag(s_pill_unk_link, LV_OBJ_FLAG_HIDDEN);
         else      lv_obj_clear_flag(s_pill_unk_link, LV_OBJ_FLAG_HIDDEN);
       }
@@ -1437,11 +1511,11 @@ void refreshTwoCardUI() {
     s_prev_archived = sm_archived;
     char db_buf[40];
     if (sm_archived) {
-      snprintf(db_buf, sizeof(db_buf), "DB: %d g (Arch.)", db_i);
+      snprintf(db_buf, sizeof(db_buf), T(STR_SLIM_DB_ARCH), db_i);
     } else if (sm_remaining >= 0.0f) {
-      snprintf(db_buf, sizeof(db_buf), "DB Weight: %d g", db_i);
+      snprintf(db_buf, sizeof(db_buf), T(STR_SLIM_DB_WEIGHT), db_i);
     } else {
-      snprintf(db_buf, sizeof(db_buf), "DB Weight: ---");
+      snprintf(db_buf, sizeof(db_buf), "%s", T(STR_SLIM_DB_WEIGHT_NONE));
     }
     lv_label_set_text(s_lbl_rec_db, db_buf);
   }
@@ -1468,9 +1542,9 @@ void refreshTwoCardUI() {
     s_prev_tare_i  = tare_i;
     char sbuf[48];
     if (g_scale_fitted && scale_ready) {
-      snprintf(sbuf, sizeof(sbuf), "(Gross: %d g | Tare: %d g)", gross_i < 0 ? 0 : gross_i, tare_i);
+      snprintf(sbuf, sizeof(sbuf), T(STR_SLIM_GROSS_TARE), gross_i < 0 ? 0 : gross_i, tare_i);
     } else {
-      snprintf(sbuf, sizeof(sbuf), "(Tare: %d g)", tare_i);
+      snprintf(sbuf, sizeof(sbuf), T(STR_SLIM_TARE_ONLY), tare_i);
     }
     lv_label_set_text(s_lbl_rr_sub, sbuf);
   }
@@ -1486,10 +1560,21 @@ void refreshTwoCardUI() {
     lv_obj_set_width(s_bar_rr_fill, fill_w);
     if (sm_total > 0.0f) {
       char pbuf[32];
-      snprintf(pbuf, sizeof(pbuf), "%.1f%% REMAINING", pct);
+      snprintf(pbuf, sizeof(pbuf), T(STR_SLIM_REMAINING), pct);
       lv_label_set_text(s_lbl_rr_pct, pbuf);
     } else {
       lv_label_set_text(s_lbl_rr_pct, "");
+    }
+  }
+
+  if (s_lifted_on) {
+    const unsigned long left_ms = spoolLiftedRemainingMs();
+    const unsigned long secs    = (left_ms + 999UL) / 1000UL;
+    if (secs != s_prev_lift_s) {
+      s_prev_lift_s = secs;
+      char lbuf[96];
+      snprintf(lbuf, sizeof(lbuf), T(STR_SLIM_LIFTED_SUB), secs);
+      lv_label_set_text(s_lbl_lf_sub, lbuf);
     }
   }
 }
@@ -1521,6 +1606,13 @@ void onLeftCardClick(lv_event_t *) {
 }
 
 void onRightCardClick(lv_event_t *) {
+  if (s_lifted_on) {
+    // "Back to home": ends the hold time now. appLoop() clears the spool on its
+    // next pass and the card state follows by itself.
+    logSD("UI: Card -> back to home (spool removed)");
+    spoolLiftedEndNow();
+    return;
+  }
   if (s_cur_state == UI_ST_EMPTY) {
     if (!g_scale_fitted) return;
     if (tareOffsetClearByTap()) {
@@ -1578,12 +1670,13 @@ void buildLeftCardViews() {
   makeRing(s_left_empty, 102, 40, 36, 72);
   makeRing(s_left_empty, 114, 63, 12, 26);
 
-  lv_obj_t *l_ns = makeLabel(s_left_empty, "NO SPOOL", &lv_font_montserrat_ext_22, COL_MUTED);
+  lv_obj_t *l_ns = makeTLabel(s_left_empty, STR_SLIM_NO_SPOOL, &lv_font_montserrat_ext_22, COL_MUTED);
+  s_lbl_ns_title = l_ns;
   lv_obj_set_width(l_ns, CARD_W - 24);
   lv_obj_set_style_text_align(l_ns, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l_ns, 12, 136);
 
-  lv_obj_t *l_ns_sub = makeLabel(s_left_empty, "Place spool or scan NFC", &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_t *l_ns_sub = makeTLabel(s_left_empty, STR_SLIM_NO_SPOOL_SUB, &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_width(l_ns_sub, CARD_W - 24);
   lv_obj_set_style_text_align(l_ns_sub, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l_ns_sub, 12, 170);
@@ -1594,7 +1687,7 @@ void buildLeftCardViews() {
   lv_obj_t *l_nt_ico = makeLabel(s_left_notag, LV_SYMBOL_KEYBOARD, &lv_font_montserrat_ext_30, COL_MUTED);
   lv_obj_align(l_nt_ico, LV_ALIGN_TOP_MID, 0, 40);
 
-  lv_obj_t *l_nt_title = makeLabel(s_left_notag, "NO NFC TAG", &lv_font_montserrat_ext_20, COL_TEXT);
+  lv_obj_t *l_nt_title = makeTLabel(s_left_notag, STR_SLIM_NO_NFC, &lv_font_montserrat_ext_20, COL_TEXT);
   lv_obj_set_width(l_nt_title, CARD_W - 20);
   lv_obj_set_style_text_align(l_nt_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l_nt_title, 10, 94);
@@ -1610,12 +1703,12 @@ void buildLeftCardViews() {
   lv_obj_clear_flag(pill_id, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_clear_flag(pill_id, LV_OBJ_FLAG_SCROLLABLE);
 
-  lv_obj_t *l_pill_id = makeLabel(pill_id, LV_SYMBOL_LIST "  Tap to Select ID",
-                                  &lv_font_montserrat_ext_12, COL_PILL_BLUE_T);
+  lv_obj_t *l_pill_id = makeTLabel(pill_id, STR_SLIM_PICK_ID,
+                                   &lv_font_montserrat_ext_12, COL_PILL_BLUE_T, LV_SYMBOL_LIST "  ");
   lv_obj_center(l_pill_id);
 
-  lv_obj_t *l_nt_sub = makeLabel(s_left_notag, "Place NFC tag or\nselect manually",
-                                 &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_t *l_nt_sub = makeTLabel(s_left_notag, STR_SLIM_NO_NFC_SUB,
+                                  &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_width(l_nt_sub, CARD_W - 24);
   lv_obj_set_style_text_align(l_nt_sub, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l_nt_sub, 12, 178);
@@ -1636,7 +1729,7 @@ void buildLeftCardViews() {
   lv_obj_t *l_q = makeLabel(unk_ico_box, "?", &lv_font_montserrat_ext_24, COL_WARN);
   lv_obj_center(l_q);
 
-  s_lbl_unk_title = makeLabel(s_left_unknown, "UNKNOWN NFC TAG", &lv_font_montserrat_ext_18, COL_TEXT);
+  s_lbl_unk_title = makeLabel(s_left_unknown, T(STR_SLIM_UNKNOWN_TAG), &lv_font_montserrat_ext_18, COL_TEXT);
   lv_obj_set_width(s_lbl_unk_title, CARD_W - 16);
   lv_obj_set_style_text_align(s_lbl_unk_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_lbl_unk_title, 8, 92);
@@ -1652,12 +1745,12 @@ void buildLeftCardViews() {
   lv_obj_clear_flag(s_pill_unk_link, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_clear_flag(s_pill_unk_link, LV_OBJ_FLAG_SCROLLABLE);
 
-  lv_obj_t *l_pill_unk = makeLabel(s_pill_unk_link, "Tap to Create Spool",
-                                   &lv_font_montserrat_ext_12, COL_PILL_AMB_T);
+  lv_obj_t *l_pill_unk = makeTLabel(s_pill_unk_link, STR_SLIM_CREATE_SPOOL,
+                                    &lv_font_montserrat_ext_12, COL_PILL_AMB_T);
   lv_obj_center(l_pill_unk);
 
-  lv_obj_t *l_unk_sub = makeLabel(s_left_unknown, "Pick maker, then filament",
-                                  &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_t *l_unk_sub = makeTLabel(s_left_unknown, STR_SLIM_PICK_FILAMENT,
+                                   &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_width(l_unk_sub, CARD_W - 20);
   lv_obj_set_style_text_align(l_unk_sub, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l_unk_sub, 10, 174);
@@ -1713,7 +1806,7 @@ void buildRightCardViews() {
   // ---- State 1: Empty (NET WEIGHT 0 g -> Tap to Tare) ----
   s_right_empty = makeLayer(s_card_right);
 
-  lv_obj_t *l_re_cap = makeLabel(s_right_empty, "NET WEIGHT", &lv_font_montserrat_ext_14, COL_MUTED);
+  lv_obj_t *l_re_cap = makeTLabel(s_right_empty, STR_SLIM_NET_WEIGHT, &lv_font_montserrat_ext_14, COL_MUTED);
   lv_obj_set_width(l_re_cap, CARD_W - 20);
   lv_obj_set_style_text_align(l_re_cap, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_letter_space(l_re_cap, 1, 0);
@@ -1732,7 +1825,7 @@ void buildRightCardViews() {
   // ---- State 2 & 2b: Gross weight (no spool identified yet) ----
   s_right_gross = makeLayer(s_card_right);
 
-  lv_obj_t *l_rg_cap = makeLabel(s_right_gross, "GROSS WEIGHT", &lv_font_montserrat_ext_14, COL_MUTED);
+  lv_obj_t *l_rg_cap = makeTLabel(s_right_gross, STR_SLIM_GROSS_WEIGHT, &lv_font_montserrat_ext_14, COL_MUTED);
   lv_obj_set_width(l_rg_cap, CARD_W - 20);
   lv_obj_set_style_text_align(l_rg_cap, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_letter_space(l_rg_cap, 1, 0);
@@ -1761,7 +1854,7 @@ void buildRightCardViews() {
   // ---- State 3: Recognized (NET WEIGHT + Gross/Tare + Bar + Save strip) ----
   s_right_recog = makeLayer(s_card_right);
 
-  lv_obj_t *l_rr_cap = makeLabel(s_right_recog, "NET WEIGHT", &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_t *l_rr_cap = makeTLabel(s_right_recog, STR_SLIM_NET_WEIGHT, &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_style_text_letter_space(l_rr_cap, 1, 0);
   lv_obj_set_pos(l_rr_cap, 16, 16);
 
@@ -1806,9 +1899,54 @@ void buildRightCardViews() {
   lv_obj_clear_flag(s_strip_save, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_clear_flag(s_strip_save, LV_OBJ_FLAG_SCROLLABLE);
 
-  lv_obj_t *l_save = makeLabel(s_strip_save, "TAP TO SAVE WEIGHT",
-                               &lv_font_montserrat_ext_14, COL_INK_LIGHT);
+  lv_obj_t *l_save = makeTLabel(s_strip_save, STR_SLIM_SAVE_WEIGHT,
+                                &lv_font_montserrat_ext_14, COL_INK_LIGHT);
+  lv_obj_set_width(l_save, CARD_W - 20);
+  lv_obj_set_style_text_align(l_save, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_center(l_save);
+
+  // ---- State 3b: spool lifted, the hold time runs ("spool removed") ----
+  // Replaces the right card until the display returns to "no spool" or the
+  // spool is put back. A tap anywhere on it ends the wait at once.
+  s_right_lifted = makeLayer(s_card_right);
+
+  lv_obj_t *lf_ico = lv_obj_create(s_right_lifted);
+  lv_obj_set_size(lf_ico, 64, 64);
+  lv_obj_set_pos(lf_ico, (CARD_W - 64) / 2, 22);
+  lv_obj_set_style_bg_color(lf_ico, lv_color_hex(COL_PILL_BLUE), 0);
+  lv_obj_set_style_bg_opa(lf_ico, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(lf_ico, 0, 0);
+  lv_obj_set_style_radius(lf_ico, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_pad_all(lf_ico, 0, 0);
+  lv_obj_clear_flag(lf_ico, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(lf_ico, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *lf_ico_l = makeLabel(lf_ico, LV_SYMBOL_HOME, &lv_font_montserrat_ext_30, COL_PILL_BLUE_T);
+  lv_obj_center(lf_ico_l);
+
+  lv_obj_t *lf_title = makeTLabel(s_right_lifted, STR_SLIM_LIFTED_TITLE,
+                                  &lv_font_montserrat_ext_20, COL_TEXT);
+  lv_obj_set_width(lf_title, CARD_W - 20);
+  lv_obj_set_style_text_align(lf_title, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(lf_title, 10, 102);
+
+  s_lbl_lf_sub = makeLabel(s_right_lifted, "", &lv_font_montserrat_ext_14, COL_MUTED);
+  lv_obj_set_width(s_lbl_lf_sub, CARD_W - 20);
+  lv_obj_set_style_text_align(s_lbl_lf_sub, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_lbl_lf_sub, 10, 134);
+
+  lv_obj_t *lf_pill = lv_obj_create(s_right_lifted);
+  lv_obj_set_size(lf_pill, 188, 42);
+  lv_obj_set_pos(lf_pill, (CARD_W - 188) / 2, CARD_H - 42 - 20);
+  lv_obj_set_style_bg_color(lf_pill, lv_color_hex(COL_OK), 0);
+  lv_obj_set_style_bg_opa(lf_pill, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(lf_pill, 0, 0);
+  lv_obj_set_style_radius(lf_pill, 21, 0);
+  lv_obj_set_style_pad_all(lf_pill, 0, 0);
+  lv_obj_clear_flag(lf_pill, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(lf_pill, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *lf_pill_l = makeTLabel(lf_pill, STR_SLIM_LIFTED_BTN, &lv_font_montserrat_ext_14,
+                                   COL_INK_LIGHT, LV_SYMBOL_LEFT "  ");
+  lv_obj_center(lf_pill_l);
 }
 
 }  // namespace

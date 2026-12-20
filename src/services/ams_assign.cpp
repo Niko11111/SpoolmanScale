@@ -15,7 +15,7 @@ int     g_ams_window_s  = AMS_WINDOW_DEFAULT_S;
 namespace {
 
 // What was last weighed. Copied rather than read back from sm_*, because
-// those globals survive a removal by design (60 s, see NO_TAG_CLEAR_MS) and a
+// those globals survive a removal by design (the hold time, spoolHoldTimeoutMs()) and a
 // second spool arriving in between would otherwise redirect the report.
 struct Pending {
   bool          active           = false;

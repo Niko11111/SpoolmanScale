@@ -12,6 +12,7 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/prefs_store.h"
+#include "app/spool_hold.h"
 #include "ui_common.h"
 #include "theme.h"
 
@@ -40,19 +41,13 @@ static void buildDisplayTab(lv_obj_t *body);
 static void buildSoundTab(lv_obj_t *scr);
 static void buildLayoutTab(lv_obj_t *scr);
 
-// "Layout" reads the same in German and English; lang.cpp is left alone so
-// the switch needs no new string IDs.
-static const char *layoutTabText() {
-  return g_lang == LANG_FR ? "Disposition" : "Layout";
-}
-
 // The two tabs sit in the header between back and close, where the title used
 // to be, so neither half loses a pixel of its page to them.
 static void buildTabs(lv_obj_t *scr) {
   // Three tabs between back and close (both sit inside the outer 60 px).
   const int TAB_W = 116, TAB_H = 40, TAB_Y = 4, TAB_GAP = 6;
   const int x0 = (LV_HOR_RES - TAB_COUNT * TAB_W - (TAB_COUNT - 1) * TAB_GAP) / 2;
-  const char *labels[TAB_COUNT] = { T(STR_DISPLAY_TITLE), T(STR_SOUND_TITLE), layoutTabText() };
+  const char *labels[TAB_COUNT] = { T(STR_DISPLAY_TITLE), T(STR_SOUND_TITLE), T(STR_SLIM_LAYOUT_TAB) };
   for (int i = 0; i < TAB_COUNT; i++) {
     const bool active = (s_tab == i);
     lv_obj_t *b = lv_btn_create(scr);
@@ -454,15 +449,9 @@ static void buildSoundTab(lv_obj_t *scr) {
 // ============================================================
 static const char *layoutText(int which) {
   // which: 0 caption, 1 Slim hint, 2 Detail hint, 3 footnote
-  static const char *const txt[4][LANG_COUNT] = {
-    { "Hauptanzeige", "Main screen", "Ecran principal" },
-    { "2 Karten, nur das Wichtigste", "2 cards, essentials only", "2 cartes, l'essentiel" },
-    { "Original mit allen Infos", "Original, all details", "Original, tous les details" },
-    { "Wird sofort umgeschaltet und gespeichert.",
-      "Switches at once and is saved.",
-      "Change aussitot et enregistre." },
-  };
-  return txt[which][g_lang];
+  static const int ids[4] = { STR_SLIM_LAYOUT_CAPTION, STR_SLIM_LAYOUT_SLIM_HINT,
+                              STR_SLIM_LAYOUT_DETAIL_HINT, STR_SLIM_LAYOUT_NOTE };
+  return T(ids[which]);
 }
 
 static void buildLayoutTab(lv_obj_t *scr) {
@@ -475,14 +464,16 @@ static void buildLayoutTab(lv_obj_t *scr) {
   lv_obj_set_style_pad_all(body, 0, 0);
   lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
 
+  // Rows in the 270 px frame: caption 4, the two layouts 28..110, footnote
+  // 116, hold time caption 152, its five buttons 176..216, its note 226.
   lv_obj_t *cap = lv_label_create(body);
   lv_label_set_text(cap, layoutText(0));
   lv_obj_set_style_text_color(cap, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(cap, &lv_font_montserrat_ext_16, 0);
-  lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, 8);
+  lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, 4);
 
   const bool slim = mainScreenSlim();
-  const int BTN_W = 210, BTN_H = 120, GAP = 20, Y = 40;
+  const int BTN_W = 210, BTN_H = 82, GAP = 20, Y = 28;
   const int x0 = (480 - 2 * BTN_W - GAP) / 2;
   for (int i = 0; i < 2; i++) {
     const bool is_slim = (i == 0);
@@ -492,9 +483,9 @@ static void buildLayoutTab(lv_obj_t *scr) {
     lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
 
     lv_obj_t *t = lv_label_create(b);
-    lv_label_set_text(t, is_slim ? "Slim" : "Detail");
+    lv_label_set_text(t, is_slim ? "Slim" : T(STR_SLIM_MODE_DETAIL));
     lv_obj_set_style_text_font(t, &lv_font_montserrat_ext_24, 0);
-    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 6);
 
     lv_obj_t *h = lv_label_create(b);
     lv_label_set_text(h, layoutText(is_slim ? 1 : 2));
@@ -502,7 +493,7 @@ static void buildLayoutTab(lv_obj_t *scr) {
     lv_obj_set_width(h, BTN_W - 20);
     lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_font(h, &lv_font_montserrat_ext_14, 0);
-    lv_obj_align(h, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_align(h, LV_ALIGN_BOTTOM_MID, 0, -6);
 
     uiSegmentLook(b, (slim == is_slim) ? SEG_PICKED : SEG_OFF);
     lv_obj_add_event_cb(b, [](lv_event_t *e) {
@@ -517,5 +508,44 @@ static void buildLayoutTab(lv_obj_t *scr) {
   lv_label_set_text(note, layoutText(3));
   lv_obj_set_style_text_color(note, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(note, &lv_font_montserrat_ext_14, 0);
-  lv_obj_align(note, LV_ALIGN_TOP_MID, 0, Y + BTN_H + 20);
+  lv_obj_align(note, LV_ALIGN_TOP_MID, 0, Y + BTN_H + 8);
+
+  // ---- How long a lifted spool stays shown (was a fixed minute) ----
+  lv_obj_t *hold_cap = lv_label_create(body);
+  lv_label_set_text(hold_cap, T(STR_SLIM_HOLD_CAPTION));
+  lv_obj_set_style_text_color(hold_cap, lv_color_hex(UI_COL_INK_2), 0);
+  lv_obj_set_style_text_font(hold_cap, &lv_font_montserrat_ext_16, 0);
+  lv_obj_align(hold_cap, LV_ALIGN_TOP_MID, 0, 152);
+
+  static const int hold_vals[] = SPOOL_HOLD_STAGES;
+  const int N = (int)(sizeof(hold_vals) / sizeof(hold_vals[0]));
+  const int HB_W = 84, HB_H = 40, HB_GAP = 8, HB_Y = 176;
+  const int hx0 = (480 - N * HB_W - (N - 1) * HB_GAP) / 2;
+  const int cur = spoolHoldSeconds();
+  for (int i = 0; i < N; i++) {
+    lv_obj_t *b = lv_btn_create(body);
+    lv_obj_set_size(b, HB_W, HB_H);
+    lv_obj_set_pos(b, hx0 + i * (HB_W + HB_GAP), HB_Y);
+    lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
+    char buf[16];
+    snprintf(buf, sizeof(buf), T(STR_SLIM_SECONDS_FMT), hold_vals[i]);
+    lv_obj_t *l = lv_label_create(b);
+    lv_label_set_text(l, buf);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_16, 0);
+    lv_obj_center(l);
+    uiSegmentLook(b, (cur == hold_vals[i]) ? SEG_PICKED : SEG_OFF);
+    lv_obj_add_event_cb(b, [](lv_event_t *e) {
+      const int secs = (int)(intptr_t)lv_event_get_user_data(e);
+      if (secs == (int)spoolHoldSeconds()) return;
+      setSpoolHoldSeconds((uint16_t)secs);   // saved in NVS, valid at once
+      logSDf("UI: spool hold time -> %d s", secs);
+      rebuildDisplayScreen();
+    }, LV_EVENT_CLICKED, (void *)(intptr_t)hold_vals[i]);
+  }
+
+  lv_obj_t *hold_note = lv_label_create(body);
+  lv_label_set_text(hold_note, T(STR_SLIM_HOLD_NOTE));
+  lv_obj_set_style_text_color(hold_note, lv_color_hex(UI_COL_INK_2), 0);
+  lv_obj_set_style_text_font(hold_note, &lv_font_montserrat_ext_14, 0);
+  lv_obj_align(hold_note, LV_ALIGN_TOP_MID, 0, HB_Y + HB_H + 10);
 }

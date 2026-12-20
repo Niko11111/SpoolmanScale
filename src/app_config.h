@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION "v0.9.3-slim.1"
+#define FW_VERSION "v0.9.3-slim.2"
 #define DONATION_URL "ko-fi.com/formfollowsfunction"
 
 // Backlight PWM duty on GPIO45, 8 bit, straight through to LovyanGFX. Not a
@@ -140,14 +140,13 @@
 // A spool shown by its typed id (app/id_spool.h). It counts as put on the pad
 // from this load, the threshold the location question uses for a real spool,
 // and is dropped again when nothing was put on within the idle time. Once
-// lifted it stays shown for a quarter of the minute a lifted tag gets
-// (NO_TAG_CLEAR_MS in app_loop.cpp): long enough to tap the location or AMS
-// button on the way, short enough that nobody has to reach for the x. Nothing
+// lifted it stays shown for the hold time set in Settings > Display > Layout
+// (spoolHoldTimeoutMs() in app/spool_hold.h, the same as for a lifted tag):
+// long enough to tap the location or AMS button on the way. Nothing
 // is asked on its own after a lift - the location, AMS and bay questions hang
 // off a tag leaving the reader - so no question loses its spool to the end.
 #define ID_SPOOL_LOAD_MIN_G     50.0f
 #define ID_SPOOL_IDLE_MS        120000UL
-#define ID_SPOOL_LIFTED_MS      15000UL
 
 // A spool that reads a few grams over its label weight is simply full, not
 // mislabelled. Only a real difference is worth interrupting the weighing for.

@@ -15,6 +15,7 @@
 #include "services/backend_http.h"
 #include "app/app_boot.h"
 #include "app/app_state.h"
+#include "app/spool_hold.h"
 #include "app/app_loop_shared.h"
 #include "app/setup_flow.h"
 #include "app/tag_scan.h"
@@ -164,7 +165,9 @@ using namespace apploop;
 
 
 namespace {
-constexpr unsigned long NO_TAG_CLEAR_MS = 60000;
+// How long a lifted spool stays shown is a setting now: spoolHoldTimeoutMs().
+// A removal question still pending when it runs out gets this long to be asked.
+constexpr unsigned long REMOVAL_QUESTION_GRACE_MS = 4000;
 
 constexpr unsigned long LOC_DEBOUNCE_MS = 2500;
 // With the drop confirmed the removal itself is settled, so this only covers
@@ -1466,8 +1469,20 @@ void appLoop() {
   // was emptied another way.
   const bool lifted_on_screen = lifted_shown && (sm_found || g_tag.uid_str[0]);
   statusClearSync(lifted_on_screen || idSpoolActive());
+  // The tap on the "back to home" card of the Slim screen ends the wait for a
+  // spool by id as well as for a tag. Taken on every pass, so a stale tap
+  // never waits for the next spool.
+  const bool end_now = spoolLiftedEndTaken();
+  if (end_now && idSpoolActive()) idSpoolEndLifted();
+  const unsigned long hold_ms = spoolHoldTimeoutMs();
+  // A short hold time must not swallow the location, AMS or bay question the
+  // removal has scheduled: those fire 2.5 s after the lift at the latest.
+  const bool question_due = (loc_popup_pending_id > 0 || ams_popup_pending_id > 0 ||
+                             pick_popup_pending_id > 0) &&
+                            millis() - last_tag_seen_ms < hold_ms + REMOVAL_QUESTION_GRACE_MS;
   if (lifted_shown &&
-      (millis() - last_tag_seen_ms > NO_TAG_CLEAR_MS || statusClearTaken())) {
+      ((millis() - last_tag_seen_ms > hold_ms && !question_due) ||
+       statusClearTaken() || end_now)) {
     // clearTagDisplay() drops sm_id, so the note loses the spool it refers
     // to. Nothing is lost by forgetting it, the weight was written already.
     if (amsHasPending() && !isAmsAssignPopupOpen()) amsDropPending();
@@ -2019,4 +2034,12 @@ void appLoop() {
 
   perfSection("tail");
   delay(5);
+}
+
+unsigned long tagLiftedRemainingMs() {
+  if (tag_present || idSpoolActive() || last_tag_seen_ms == 0) return 0;
+  if (!(sm_found || g_tag.uid_str[0])) return 0;   // nothing left on screen to wait out
+  const unsigned long hold  = spoolHoldTimeoutMs();
+  const unsigned long since = millis() - last_tag_seen_ms;
+  return since < hold ? hold - since : 1;
 }

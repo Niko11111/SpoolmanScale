@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "app/app_state.h"
+#include "app/spool_hold.h"
 #include "app_config.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
@@ -106,8 +107,8 @@ void idSpoolTick() {
   if (!s_lifted_ms) {
     s_lifted_ms = millis();
     s_lift_news = true;
-    logSDf("IdSpool: spool %d lifted, shown for %lu s more", s_id, ID_SPOOL_LIFTED_MS / 1000UL);
-  } else if (millis() - s_lifted_ms > ID_SPOOL_LIFTED_MS && !uiMainScreenCovered()) {
+    logSDf("IdSpool: spool %d lifted, shown for %lu s more", s_id, spoolHoldTimeoutMs() / 1000UL);
+  } else if (millis() - s_lifted_ms > spoolHoldTimeoutMs() && !uiMainScreenCovered()) {
     endIdSpool("taken off the pad", true);
   }
 }
@@ -117,4 +118,15 @@ bool idSpoolTakeLift(float* load_g) {
   s_lift_news = false;
   if (load_g) *load_g = s_load_g;
   return true;
+}
+
+unsigned long idSpoolLiftedRemainingMs() {
+  if (!s_active || !s_lifted_ms) return 0;
+  const unsigned long hold  = spoolHoldTimeoutMs();
+  const unsigned long since = millis() - s_lifted_ms;
+  return since < hold ? hold - since : 1;
+}
+
+void idSpoolEndLifted() {
+  if (s_active && s_lifted_ms) endIdSpool("hold card tapped", true);
 }

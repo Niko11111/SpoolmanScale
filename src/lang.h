@@ -2286,6 +2286,43 @@ enum StringID {
   STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
   STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
   STR_LIST_SHOWN_OF,          // Link/copy list hint: %d rows shown of %d matching spools
+  // Slim main screen and Settings > Display > Layout (ui/main_screen.cpp, ui/display_screen.cpp)
+  STR_SLIM_NO_SPOOL,              // Slim main screen, state 1: title of the left card
+  STR_SLIM_NO_SPOOL_SUB,          // Slim state 1: under the title
+  STR_SLIM_NO_NFC,                // Slim state 2: spool without tag, title
+  STR_SLIM_PICK_ID,               // Slim state 2: the pill that opens the ID pad
+  STR_SLIM_NO_NFC_SUB,            // Slim state 2: under the pill
+  STR_SLIM_UNKNOWN_TAG,           // Slim state 2b: unknown tag, title
+  STR_SLIM_CHECKING,              // Slim state 2b: title while the backend is asked
+  STR_SLIM_CREATE_SPOOL,          // Slim state 2b: the pill that starts the spool creation
+  STR_SLIM_PICK_FILAMENT,         // Slim state 2b: under the pill
+  STR_SLIM_DB_WEIGHT,             // Slim state 3: weight in the database, %d g
+  STR_SLIM_DB_WEIGHT_NONE,        // Slim state 3: weight in the database unknown
+  STR_SLIM_DB_ARCH,               // Slim state 3: archived spool, %d g
+  STR_SLIM_NET_WEIGHT,            // Slim right card: caption over the net weight
+  STR_SLIM_TAP_TARE,              // Slim right card, empty pad: hint
+  STR_SLIM_NO_SCALE,              // Slim right card, empty pad: no load cell fitted
+  STR_SLIM_TARED,                 // Slim right card: confirmation after the tare (a check mark follows)
+  STR_SLIM_GROSS_WEIGHT,          // Slim right card: caption over the gross weight
+  STR_SLIM_SELECT_SPOOL,          // Slim right card: hint, spool without tag
+  STR_SLIM_LINK_TAG,              // Slim right card: hint, unknown tag
+  STR_SLIM_GROSS_TARE,            // Slim right card: gross and tare, two %d g
+  STR_SLIM_TARE_ONLY,             // Slim right card: tare only, %d g
+  STR_SLIM_REMAINING,             // Slim right card: percent left, %.1f%%
+  STR_SLIM_SAVE_WEIGHT,           // Slim right card: the green strip that saves the weight
+  STR_SLIM_LIFTED_TITLE,          // Slim right card after the spool was lifted: title
+  STR_SLIM_LIFTED_SUB,            // Slim right card after the spool was lifted: two lines, %lu = seconds left
+  STR_SLIM_LIFTED_BTN,            // Slim right card after the spool was lifted: the button
+  STR_SLIM_LAYOUT_TAB,            // Settings > Display: the third tab
+  STR_SLIM_LAYOUT_CAPTION,        // Layout tab: caption over the two layouts
+  STR_SLIM_MODE_DETAIL,           // Layout tab: name of the original layout
+  STR_SLIM_LAYOUT_SLIM_HINT,      // Layout tab: under Slim
+  STR_SLIM_LAYOUT_DETAIL_HINT,    // Layout tab: under Detail
+  STR_SLIM_LAYOUT_NOTE,           // Layout tab: footnote under the two layouts
+  STR_SLIM_HOLD_CAPTION,          // Layout tab: caption over the hold time choices
+  STR_SLIM_HOLD_NOTE,             // Layout tab: under the hold time choices
+  STR_SLIM_SECONDS_FMT,           // Layout tab: a hold time choice, %d seconds
+  STR_SLIM_NEW_FROM_FILAMENT,     // New / Copy without a tag: tile for maker -> filament -> new spool
   STR_COUNT
 };
 

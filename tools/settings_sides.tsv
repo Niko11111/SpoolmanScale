@@ -157,6 +157,7 @@ snd_update	device	ui/display_screen.cpp	-	follows with section Display/Sound
 snd_weight	device	ui/display_screen.cpp	-	follows with section Display/Sound
 snd_write	device	ui/display_screen.cpp	-	follows with section Display/Sound
 sp_fields	device	registry	-	a registry row without a value: opens the field screen, the web row names the scale
+spool_hold_s	device	ui/display_screen.cpp:buildLayoutTab	-	how long a lifted spool stays on the main screen is set on the scale under Display > Layout
 spool_mine	internal	-	-	which spools this scale created
 spool_recent0	internal	-	-	the spools picked last, offered first in the options popup
 spool_recent1	internal	-	-	the spools picked last, offered first in the options popup
