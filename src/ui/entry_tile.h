@@ -29,6 +29,12 @@ EntryRect entryGridRect(int i, int n);
 lv_obj_t* entryTile(lv_obj_t* parent, const EntryRect& r, const char* symbol,
                     const char* caption, lv_event_cb_t cb);
 
+// The same tile with a title of one line and a small subtitle under it (the
+// tile for a new spool by maker and filament). Symbol and title sit where
+// they do on a tile of one or two caption lines, so the row stays level.
+lv_obj_t* entryTileTitled(lv_obj_t* parent, const EntryRect& r, const char* symbol,
+                          const char* title, const char* subtitle, lv_event_cb_t cb);
+
 // The low row: the spool ID on the left, Cancel on the right.
 void entryBottomRow(lv_obj_t* parent, const char* id_caption, lv_event_cb_t id_cb,
                     lv_event_cb_t cancel_cb);

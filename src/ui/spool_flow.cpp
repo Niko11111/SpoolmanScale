@@ -52,6 +52,8 @@
 #include "ui/tare_offset.h"
 #include "ui/unknown_spool_popup.h"
 #include "ui/entry_tile.h"
+#include "ui/main_screen.h"
+#include "app/id_spool.h"
 #include "ui/ui_common.h"
 #include "services/backend.h"
 #include "services/breadcrumb.h"
@@ -3789,9 +3791,61 @@ static void linkReloadSpoolList() {
                LF_NEXT_RELOAD);
 }
 
+// ---- A spool lifted while a flow is open ---------------------------------
+// The flow's screens cover the main screen, so a lifted spool left the
+// New / Copy menu (and the lists behind it) standing over a scale that had
+// long gone back to No spool. closeSpoolFlowOnLift() arms the close; the
+// loop carries it out as soon as nothing in the flow is running.
+static bool s_lift_close_armed = false;
+
+static bool spoolFlowScreensOpen() {
+  return scr_link_entry || scr_link_vendor || scr_link_mat || scr_link_mat_sub ||
+         scr_link_spools || scr_link_list || scr_link_fil || scr_copy_entry ||
+         scr_copy_list || dbPickScreen() || id_input_open;
+}
+
+// A write, a create, a lookup or a question is under way: the flow stays
+// until it is answered, and the close is tried again on the next pass.
+static bool spoolFlowBusy() {
+  return copyFlowBusy() || copy_confirm_pending || newtag_open_pending ||
+         copy_id_lookup_pending > 0 || link_id_lookup_pending > 0 ||
+         link_patch_pending || link_list_fetch_pending || link_row_refresh_pending >= 0 ||
+         link_reload_pending || s_lf_state != LF_IDLE || lookupPending() ||
+         isTagWritePopupOpen() || isConfirmPopupOpen() || tagCreatePopupScreen() ||
+         scr_copy_confirm || scr_link_confirm || scr_link_warn_a || scr_link_warn_b ||
+         scr_tag_move;
+}
+
+void closeSpoolFlowOnLift() {
+  // Without a tag there is nothing that was lifted: those flows are the
+  // user's own and stay.
+  if (copyTaglessActive() || idSpoolActive()) return;
+  if (!spoolFlowScreensOpen()) return;
+  if (!s_lift_close_armed) logSD("Spool lifted: the open spool flow closes once it is idle");
+  s_lift_close_armed = true;
+}
+
+static void spoolFlowLiftTick() {
+  if (!s_lift_close_armed) return;
+  // The tag is back, or the flow ended meanwhile, or a flow without a tag
+  // took the screen: nothing to close.
+  if (tag_present || copyTaglessActive() || idSpoolActive() || !spoolFlowScreensOpen()) {
+    s_lift_close_armed = false;
+    return;
+  }
+  if (spoolFlowBusy()) return;
+  s_lift_close_armed = false;
+  logSD("Spool lifted: spool flow closed, back to the start screen");
+  dbPickClose();
+  linkPickerClose();         // lists, the ID pad, copy mode and by-filament mode off
+  deleteSpoolFlowOverlays(); // New / Copy entry and list
+  showMainScreen();
+}
+
 void handleSpoolFlowDeferredActions() {
   // A link list on its way from the backend worker.
   linkFetchTick();
+  spoolFlowLiftTick();
   // First, so nothing below builds on top of an overlay that is already dead.
   // closeLinkOverlays() deletes exactly the nine screens hidden there and frees
   // the array again, which is a no-op the second time around.

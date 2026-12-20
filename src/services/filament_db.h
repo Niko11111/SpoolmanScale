@@ -137,9 +137,9 @@ bool     fdbResultCurrent();
 // Hands the slot back for the next load. What was loaded stays.
 void     fdbTake();
 
-// Whether the picker can be offered: a backend with a filament database, and
-// not one that has already answered that it has none (an older Spoolman,
-// 404). Asked again after a switch of backend or host.
+// Whether the picker can be offered: a backend with a filament database. A
+// server that answered 404 (an older Spoolman, FilaMan without the plugin)
+// stays on offer: the picker tells the reason when it is opened.
 bool fdbOffered();
 
 // Whether the index is loaded, for this backend, and young enough. It stays

@@ -2319,7 +2319,8 @@ enum StringID {
   STR_SLIM_HOLD_NOTE,             // Spools & scale: hint under the hold time slider
   STR_SLIM_SECONDS_FMT,           // Spools & scale: hold time value, %d seconds
   STR_SLIM_SECONDS_INSTANT,       // Spools & scale: the hold time 0 s, back to No spool at once
-  STR_SLIM_NEW_FROM_FILAMENT,     // New / Copy without a tag: tile for maker -> filament -> new spool
+  STR_SLIM_NEW_SPOOL_TITLE,       // New / Copy: title of the tile for a new spool by maker -> filament
+  STR_SLIM_NEW_SPOOL_SUB,         // New / Copy: subtitle of that tile, 12 px
   STR_AUTO_LOC_POPUP_INFO,        // "?" help of Settings > Spools & scale > Location on removal
   STR_DIAG_TITLE,                 // System > Diagnostics screen title & menu row
   STR_DIAG_SUB,                   // System > Diagnostics menu row subtitle

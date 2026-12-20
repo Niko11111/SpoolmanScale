@@ -535,14 +535,38 @@ void showCopySpoolList() {
   }
 }
 
-// The entry popup's tiles, all of one size in a grid: the active spools, the
-// archived ones, the Spoolman ID and, where the tag or the backend allows it,
-// a new spool. Without a tag there is also maker -> filament -> new spool
-// (the Slim create flow), which ends in a spool shown by its id.
+// An NTAG on the reader that no spool is linked to: the tag a new spool can
+// be made for by maker and filament, linked to it as soon as it exists. A
+// Bambu tag (32 character tray uuid) and a tag that is known stay out.
+static bool unknownNtagOnReader() {
+  return strlen(g_tag.tray_uuid) != 32 && link_tag_uid[0] && !sm_found;
+}
+
+// The entry popup's tiles, all of one size in a grid. In this order: a new
+// spool by maker and filament (the way most often taken, with an unknown tag
+// or without a tag), the Spoolman / FilaMan ID, the active spools, the
+// archived ones and, where the tag or the backend allows it, a new spool
+// from the tag or from the filament database.
 static void copyEntryTiles(bool offer_from_tag, bool offer_from_db) {
-  const bool from_filament = copyTaglessActive();
+  const bool from_filament = copyTaglessActive() || unknownNtagOnReader();
   const int n = 3 + (offer_from_tag ? 1 : 0) + (offer_from_db ? 1 : 0) + (from_filament ? 1 : 0);
   int i = 0;
+  if (from_filament)
+    entryTileTitled(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_PLUS,
+                    T(STR_SLIM_NEW_SPOOL_TITLE), T(STR_SLIM_NEW_SPOOL_SUB),
+                    [](lv_event_t *e) {
+      logSD("BTN: CopyEntry -> New spool (maker & filament)");
+      copy_fil_pending = true;
+    });
+  // The ID works for active and archived spools alike, the way for a
+  // library too long to scroll.
+  char id_text[40];
+  backendText(T(STR_COPY_ID_BTN), id_text, sizeof(id_text));
+  entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_KEYBOARD, id_text,
+            [](lv_event_t *e) {
+    link_id_input[0] = '\0';
+    showIdInputPopup(strlen(g_tag.tray_uuid) == 32, true);
+  });
   entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_LIST, T(STR_COPY_ACTIVE_BTN),
             [](lv_event_t *e) {
     logSD("BTN: CopyEntry -> Active spools");
@@ -555,25 +579,13 @@ static void copyEntryTiles(bool offer_from_tag, bool offer_from_db) {
     copy_fetch_archived = true;
     copy_fetch_pending  = true;
   });
-  // The ID works for active and archived spools alike, the way for a
-  // library too long to scroll.
-  char id_text[40];
-  backendText(T(STR_COPY_ID_BTN), id_text, sizeof(id_text));
-  entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_KEYBOARD, id_text,
-            [](lv_event_t *e) {
-    link_id_input[0] = '\0';
-    showIdInputPopup(strlen(g_tag.tray_uuid) == 32, true);
-  });
-  if (from_filament)
-    entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_PLUS, T(STR_SLIM_NEW_FROM_FILAMENT),
-              [](lv_event_t *e) {
-      logSD("BTN: CopyEntry -> New from filament");
-      copy_fil_pending = true;
-    });
   if (offer_from_tag)
     entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_PLUS, T(STR_NEWTAG_BTN), tagCreateEntryTap);
   if (offer_from_db)
     entryTile(scr_copy_entry, entryGridRect(i++, n), LV_SYMBOL_PLUS, T(STR_DBPICK_BTN), dbPickEntryTap);
+  logSDf("SHOW: CopyEntry tiles=%d filament=%d tag=%d db=%d link_uid=%d sm_found=%d", n,
+         (int)from_filament, (int)offer_from_tag, (int)offer_from_db, (int)(link_tag_uid[0] != 0),
+         (int)sm_found);
 }
 
 // Entry popup: choose ID / Active spools / Archived spools
@@ -792,6 +804,13 @@ static void copyFetchTick() {
   copyListBuild(doc, s_cf_archived, s_cf_material, true, false);
   backendJobTake();
   showCopySpoolList();
+}
+
+// Something of the copy flow is under way that a lifted spool must not cut
+// off: a fetch, a row read, the create itself.
+bool copyFlowBusy() {
+  return copy_create_pending || copy_fetch_pending || copy_reload_pending ||
+         copy_fil_pending || copy_row_refresh_pending >= 0 || s_cf_state != CF_IDLE;
 }
 
 // How long a tapped row may hold the loop while it is read, the link list's

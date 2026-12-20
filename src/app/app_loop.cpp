@@ -1499,6 +1499,7 @@ void appLoop() {
     // clearTagDisplay() drops sm_id, so the note loses the spool it refers
     // to. Nothing is lost by forgetting it, the weight was written already.
     if (amsHasPending() && !isAmsAssignPopupOpen()) amsDropPending();
+    closeSpoolFlowOnLift();   // before the display goes: a flow without a tag stays
     clearTagDisplay();
     last_tag_seen_ms = 0;
   }
