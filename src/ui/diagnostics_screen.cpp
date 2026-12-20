@@ -263,4 +263,8 @@ void showDiagnosticsScreen() {
 
   refreshDiagnostics();
   s_timer = lv_timer_create(diagTimerCb, 1000, nullptr);
+  // buildOverlayScreen() hands the screen back hidden. Without this the new
+  // screen stayed invisible, hideAllOverlays() had already hidden System, and
+  // the tap on "Diagnostics" dropped straight back to the main screen.
+  lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_HIDDEN);
 }

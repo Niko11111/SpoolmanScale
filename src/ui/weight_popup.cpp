@@ -383,7 +383,7 @@ static lv_obj_t* wpOptionRow(lv_obj_t *box, int y, const char *icon, int title_i
   lv_obj_align(wpLabel(b, icon, UI_FONT_HEADLINE, UI_COL_ACCENT), LV_ALIGN_LEFT_MID, 14, 0);
   lv_obj_align(wpLabel(b, T(title_id), UI_FONT_BODY, UI_COL_INK), LV_ALIGN_LEFT_MID, 50, -10);
   lv_obj_align(wpLabel(b, sub, UI_FONT_CAPTION, UI_COL_CAPTION), LV_ALIGN_LEFT_MID, 50, 12);
-  lv_obj_align(wpLabel(b, LV_SYMBOL_RIGHT, UI_FONT_BODY, UI_COL_INK_FAINT), LV_ALIGN_RIGHT_MID, -14, 0);
+  lv_obj_align(wpLabel(b, LV_SYMBOL_RIGHT, UI_FONT_BODY, uiChevronColor(UI_COL_INK_FAINT)), LV_ALIGN_RIGHT_MID, -14, 0);
   return b;
 }
 

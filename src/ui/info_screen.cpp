@@ -274,7 +274,7 @@ static void infoTile(lv_obj_t* parent, int x, int y, int w, int idx, int sub_id)
   lv_obj_set_pos(sub, INFO_TEXT_X, 33);
 
   if (wide) {
-    lv_obj_t* arrow = label(b, LV_SYMBOL_RIGHT, UI_FONT_SMALL, UI_COL_INK_FAINT);
+    lv_obj_t* arrow = label(b, LV_SYMBOL_RIGHT, UI_FONT_SMALL, uiChevronColor(UI_COL_INK_FAINT));
     lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -16, 0);
   }
 

@@ -1091,6 +1091,7 @@ lv_obj_t *s_lbl_rr_weight   = nullptr;
 lv_obj_t *s_lbl_rr_sub      = nullptr;
 lv_obj_t *s_bar_rr_fill     = nullptr;
 lv_obj_t *s_lbl_rr_pct      = nullptr;
+lv_obj_t *s_lbl_rr_remcap   = nullptr;   // small "Remaining" caption over the bar
 lv_obj_t *s_strip_save      = nullptr;
 lv_obj_t *s_lbl_save         = nullptr;   // text on that strip: "Save weight", or "Saved" for a moment
 unsigned long s_saved_until  = 0;         // millis() end of the "Saved" confirmation, 0 = none
@@ -1427,9 +1428,11 @@ void applySavedFeedback(bool in_state3, bool force) {
     snprintf(buf, sizeof(buf), LV_SYMBOL_OK "  %s", T(STR_W_SAVED));
     lv_label_set_text(s_lbl_save, buf);
     lv_obj_set_style_bg_color(s_strip_save, lv_color_hex(COL_OK_CALM), 0);
+    lv_obj_set_style_text_color(s_lbl_save, lv_color_hex(COL_INK_LIGHT), 0);
   } else {
     lv_label_set_text(s_lbl_save, T(STR_SLIM_SAVE_WEIGHT));
     lv_obj_set_style_bg_color(s_strip_save, lv_color_hex(COL_OK), 0);
+    lv_obj_set_style_text_color(s_lbl_save, lv_color_hex(COL_INK_DARK), 0);
   }
   lv_obj_center(s_lbl_save);
 }
@@ -1644,11 +1647,13 @@ void refreshTwoCardUI() {
     const int fill_w = (sm_total > 0.0f) ? (int)lroundf((float)BAR_W * pct / 100.0f) : 0;
     lv_obj_set_width(s_bar_rr_fill, fill_w);
     if (sm_total > 0.0f) {
-      char pbuf[32];
-      snprintf(pbuf, sizeof(pbuf), T(STR_SLIM_REMAINING), pct);
+      char pbuf[16];
+      snprintf(pbuf, sizeof(pbuf), "%d %%", (int)lroundf(pct));
       lv_label_set_text(s_lbl_rr_pct, pbuf);
+      lv_obj_clear_flag(s_lbl_rr_remcap, LV_OBJ_FLAG_HIDDEN);
     } else {
       lv_label_set_text(s_lbl_rr_pct, "");
+      lv_obj_add_flag(s_lbl_rr_remcap, LV_OBJ_FLAG_HIDDEN);
     }
   }
 
@@ -1862,26 +1867,26 @@ void buildLeftCardViews() {
   // ---- State 3: Spool recognized (NFC or Spool by ID) ----
   s_left_recog = makeLayer(s_card_left);
 
-  s_lbl_rec_vendor = makeLabel(s_left_recog, "", &lv_font_montserrat_ext_12, COL_SUB_LIGHT);
+  // Maker: the same 18 px as the colour name below it (muted tint keeps the order clear).
+  s_lbl_rec_vendor = makeLabel(s_left_recog, "", &lv_font_montserrat_ext_18, COL_SUB_LIGHT);
   lv_obj_set_width(s_lbl_rec_vendor, CARD_W - 32);
   lv_label_set_long_mode(s_lbl_rec_vendor, LV_LABEL_LONG_DOT);
-  lv_obj_set_style_text_letter_space(s_lbl_rec_vendor, 1, 0);
-  lv_obj_set_pos(s_lbl_rec_vendor, 16, 16);
+  lv_obj_set_pos(s_lbl_rec_vendor, 16, 14);
 
   s_lbl_rec_mat = makeLabel(s_left_recog, "-", &lv_font_montserrat_ext_48, COL_INK_LIGHT);
   lv_obj_set_width(s_lbl_rec_mat, CARD_W - 32);
   lv_label_set_long_mode(s_lbl_rec_mat, LV_LABEL_LONG_DOT);
-  lv_obj_set_pos(s_lbl_rec_mat, 16, 36);
+  lv_obj_set_pos(s_lbl_rec_mat, 16, 40);
 
   s_lbl_rec_name = makeLabel(s_left_recog, "", &lv_font_montserrat_ext_18, COL_INK_LIGHT);
   lv_obj_set_width(s_lbl_rec_name, CARD_W - 32);
   lv_obj_set_height(s_lbl_rec_name, 46);
   lv_label_set_long_mode(s_lbl_rec_name, LV_LABEL_LONG_WRAP);
-  lv_obj_set_pos(s_lbl_rec_name, 16, 94);
+  lv_obj_set_pos(s_lbl_rec_name, 16, 98);
 
   lv_obj_t *pill_id_dark = lv_obj_create(s_left_recog);
   lv_obj_set_size(pill_id_dark, LV_SIZE_CONTENT, 28);
-  lv_obj_set_pos(pill_id_dark, 16, 146);
+  lv_obj_set_pos(pill_id_dark, 16, 150);
   lv_obj_set_style_bg_color(pill_id_dark, lv_color_hex(COL_ID_PILL), 0);
   lv_obj_set_style_bg_opa(pill_id_dark, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(pill_id_dark, 0, 0);
@@ -1949,7 +1954,10 @@ void buildRightCardViews() {
   // ---- State 3: Recognized (NET WEIGHT + Gross/Tare + Bar + Save strip) ----
   s_right_recog = makeLayer(s_card_right);
 
-  lv_obj_t *l_rr_cap = makeTLabel(s_right_recog, STR_SLIM_NET_WEIGHT, &lv_font_montserrat_ext_12, COL_MUTED);
+  // Hierarchy (card 222 x 254): caption 14 px, weight 48 px + 22 px g, small
+  // (gross | tare) line, "Remaining" caption, 10 px bar, 22 px percentage,
+  // then the rounded Save bar at the bottom. The whole card is the tap target.
+  lv_obj_t *l_rr_cap = makeTLabel(s_right_recog, STR_SLIM_NET_WEIGHT, &lv_font_montserrat_ext_14, COL_MUTED);
   lv_obj_set_style_text_letter_space(l_rr_cap, 1, 0);
   lv_obj_set_pos(l_rr_cap, 16, 14);
 
@@ -1959,12 +1967,15 @@ void buildRightCardViews() {
   s_lbl_rr_sub = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_width(s_lbl_rr_sub, CARD_W - 32);
   lv_label_set_long_mode(s_lbl_rr_sub, LV_LABEL_LONG_DOT);
-  lv_obj_set_pos(s_lbl_rr_sub, 16, 92);
+  lv_obj_set_pos(s_lbl_rr_sub, 16, 86);
+
+  s_lbl_rr_remcap = makeTLabel(s_right_recog, STR_AMSD_REMAINING, &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_set_pos(s_lbl_rr_remcap, 16, 112);
 
   lv_obj_t *bar_bg = lv_obj_create(s_right_recog);
   lv_obj_remove_style_all(bar_bg);
   lv_obj_set_size(bar_bg, BAR_W, 10);
-  lv_obj_set_pos(bar_bg, 16, 116);
+  lv_obj_set_pos(bar_bg, 16, 132);
   lv_obj_set_style_bg_color(bar_bg, lv_color_hex(COL_LINE), 0);
   lv_obj_set_style_bg_opa(bar_bg, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(bar_bg, 5, 0);
@@ -1980,22 +1991,23 @@ void buildRightCardViews() {
   lv_obj_set_style_radius(s_bar_rr_fill, 5, 0);
   lv_obj_clear_flag(s_bar_rr_fill, LV_OBJ_FLAG_CLICKABLE);
 
-  s_lbl_rr_pct = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_12, COL_MUTED);
+  s_lbl_rr_pct = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_22, COL_TEXT);
   lv_obj_set_width(s_lbl_rr_pct, CARD_W - 32);
-  lv_obj_set_pos(s_lbl_rr_pct, 16, 136);
+  lv_obj_set_pos(s_lbl_rr_pct, 16, 148);
 
   s_strip_save = lv_obj_create(s_right_recog);
   lv_obj_remove_style_all(s_strip_save);
-  lv_obj_set_size(s_strip_save, CARD_W, 56);
-  lv_obj_set_pos(s_strip_save, 0, CARD_H - 56);
+  lv_obj_set_size(s_strip_save, BAR_W, 44);
+  lv_obj_set_pos(s_strip_save, 16, CARD_H - 44 - 14);
   lv_obj_set_style_bg_color(s_strip_save, lv_color_hex(COL_OK), 0);
   lv_obj_set_style_bg_opa(s_strip_save, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(s_strip_save, 10, 0);
   lv_obj_clear_flag(s_strip_save, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_clear_flag(s_strip_save, LV_OBJ_FLAG_SCROLLABLE);
 
   lv_obj_t *l_save = makeTLabel(s_strip_save, STR_SLIM_SAVE_WEIGHT,
-                                &lv_font_montserrat_ext_14, COL_INK_LIGHT);
-  lv_obj_set_width(l_save, CARD_W - 20);
+                                &lv_font_montserrat_ext_14, COL_INK_DARK);
+  lv_obj_set_width(l_save, BAR_W - 8);
   lv_obj_set_style_text_align(l_save, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_center(l_save);
   s_lbl_save = l_save;

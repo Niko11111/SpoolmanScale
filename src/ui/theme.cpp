@@ -176,6 +176,10 @@ UiThemeId uiThemeActive() { return s_active; }
 
 bool uiThemeIsDark() { return s_slim_active ? true : THEMES[s_active].dark; }
 
+bool uiThemeSlimActive() { return s_slim_active; }
+
+uint32_t uiChevronColor(uint32_t detail_col) { return s_slim_active ? 0xb0b8c8u : detail_col; }
+
 uint32_t uiThemeGeneration() { return s_theme_gen; }
 
 UiThemeId uiThemeStored() {

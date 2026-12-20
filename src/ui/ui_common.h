@@ -40,6 +40,8 @@ void uiCountdownFillSet(lv_obj_t *fill, lv_coord_t full_w, lv_coord_t *drawn_w,
 // the whole panel, and nothing of the main screen does, so the size says it
 // without a list of screens that would fall behind the next one added.
 bool uiMainScreenCovered();
+// Slim look for an lv_slider (thin track, small ringed knob); no-op in Detail.
+void uiStyleSlimSlider(lv_obj_t *sl, bool top_anchored);
 
 // Frees a screen object that is about to be replaced and clears the pointer.
 // Call at the top of every build*Screen() function: without it the previous

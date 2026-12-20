@@ -381,7 +381,7 @@ static lv_obj_t *entryButton(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_co
   lv_obj_t *arrow = lv_label_create(row);
   lv_label_set_text(arrow, LV_SYMBOL_RIGHT);
   lv_obj_set_style_text_font(arrow, UI_FONT_SMALL, 0);
-  lv_obj_set_style_text_color(arrow, lv_color_hex(UI_COL_INK_2), 0);
+  lv_obj_set_style_text_color(arrow, lv_color_hex(uiChevronColor(UI_COL_INK_2)), 0);
   lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -CL_ROW_PAD_X, 0);
   return row;
 }

@@ -73,6 +73,11 @@ uint32_t uiThemeGeneration();
 UiThemeId uiThemeActive();
 // Whether the running palette is a dark one.
 bool uiThemeIsDark();
+// Whether the Slim layout's own palette is the one in force.
+bool uiThemeSlimActive();
+// Colour of the right-hand '>' on rows that open a sub-screen: a clearly
+// legible light silver in Slim, the given original colour in Detail.
+uint32_t uiChevronColor(uint32_t detail_col);
 UiThemeId uiThemeStored();
 // Stores the choice for the next boot. The running palette stays.
 bool uiThemeStore(UiThemeId id);

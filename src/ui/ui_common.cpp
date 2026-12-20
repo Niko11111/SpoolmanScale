@@ -180,7 +180,7 @@ static void initListBtnStyles() {
   initListBtnText(&s_lb_title,      UI_FONT_BODY, UI_COL_INK);
   initListBtnText(&s_lb_sub,        UI_FONT_CAPTION, UI_COL_CAPTION);
   initListBtnText(&s_lb_sub_active, UI_FONT_CAPTION, UI_COL_ACCENT);
-  initListBtnText(&s_lb_arrow,      UI_FONT_BODY, UI_COL_INK_FAINT);
+  initListBtnText(&s_lb_arrow,      UI_FONT_BODY, uiChevronColor(UI_COL_INK_FAINT));
   lv_style_set_text_align(&s_lb_arrow, LV_TEXT_ALIGN_RIGHT);
   initListBtnHelpStyles();
   s_lb_gen = gen;
@@ -275,10 +275,12 @@ void markListBtnChosen(lv_obj_t* btn, bool active) {
 // ---------------------------------------------------------------------------
 
 #define ROW_SW_W        51   // the size of an iPhone switch
-#define ROW_SW_H        31
+#define ROW_SW_H        31   // Detail (original). Slim: ROW_SW_H_SLIM
 #define ROW_SW_RIGHT    14   // from the row's right edge, as the arrow was
 #define ROW_SW_HIT_PX    6   // the touch area reaches this far round the pill
 #define ROW_SW_KNOB_PAD  3   // the knob sits this far inside the pill
+#define ROW_SW_KNOB_RING 2   // Slim: width of the dark ring round the knob
+#define ROW_SW_H_SLIM   24   // Slim: slimmer pill, white knob 18 px
 // The help circle moves left of the switch: edge of the row, the switch and a
 // gap of 8 px.
 #define ROW_SW_HELP_X   (ROW_SW_RIGHT + ROW_SW_W + 8)
@@ -301,7 +303,8 @@ static void initSwitchStyles() {
   }
   // Off: a quiet grey pill. On: the accent. The knob stays white either way.
   lv_style_init(&s_sw_main);
-  lv_style_set_bg_color(&s_sw_main, lv_color_hex(UI_COL_LINE));
+  // OFF track: a clearly lighter slate in Slim, so it stands out from the dark row.
+  lv_style_set_bg_color(&s_sw_main, lv_color_hex(uiThemeSlimActive() ? 0x4b5563 : UI_COL_LINE));
   lv_style_set_bg_opa(&s_sw_main, LV_OPA_COVER);
   lv_style_set_radius(&s_sw_main, LV_RADIUS_CIRCLE);
   lv_style_set_border_width(&s_sw_main, 0);
@@ -318,10 +321,20 @@ static void initSwitchStyles() {
   lv_style_set_bg_color(&s_sw_knob, lv_color_white());
   lv_style_set_bg_opa(&s_sw_knob, LV_OPA_COVER);
   lv_style_set_radius(&s_sw_knob, LV_RADIUS_CIRCLE);
-  lv_style_set_border_width(&s_sw_knob, 0);
   lv_style_set_shadow_width(&s_sw_knob, 0);
-  // Negative padding shrinks the knob away from the pill's edge.
-  lv_style_set_pad_all(&s_sw_knob, -ROW_SW_KNOB_PAD);
+  if (uiThemeSlimActive()) {
+    // Slim: a dark ring round the white knob. The border is drawn inside the
+    // knob box, so the box is ROW_SW_KNOB_RING px larger than the white disc
+    // and the disc keeps its size.
+    lv_style_set_border_width(&s_sw_knob, ROW_SW_KNOB_RING);
+    lv_style_set_border_color(&s_sw_knob, lv_color_hex(0x0b0d12));
+    lv_style_set_border_opa(&s_sw_knob, LV_OPA_COVER);
+    lv_style_set_pad_all(&s_sw_knob, -(ROW_SW_KNOB_PAD - ROW_SW_KNOB_RING));
+  } else {
+    lv_style_set_border_width(&s_sw_knob, 0);
+    // Negative padding shrinks the knob away from the pill's edge.
+    lv_style_set_pad_all(&s_sw_knob, -ROW_SW_KNOB_PAD);
+  }
   s_sw_gen = gen;
 }
 
@@ -368,7 +381,7 @@ lv_obj_t* addRowSwitch(lv_obj_t* row, lv_obj_t* help, bool on,
   }
 
   lv_obj_t *sw = lv_switch_create(row);
-  lv_obj_set_size(sw, ROW_SW_W, ROW_SW_H);
+  lv_obj_set_size(sw, ROW_SW_W, uiThemeSlimActive() ? ROW_SW_H_SLIM : ROW_SW_H);
   lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -ROW_SW_RIGHT, 0);
   lv_obj_set_ext_click_area(sw, ROW_SW_HIT_PX);
   lv_obj_add_style(sw, &s_sw_main, 0);
@@ -427,6 +440,7 @@ lv_obj_t* addSliderCard(lv_obj_t* list, const char* title, const char* hint,
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
+  uiStyleSlimSlider(sl, true);
   // LVGL's slider stops chaining a vertical drag to its parent; give it back,
   // so a finger that starts on the knob can still scroll the list.
   lv_obj_add_flag(sl, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
@@ -442,6 +456,27 @@ lv_obj_t* addSliderCard(lv_obj_t* list, const char* title, const char* hint,
   if (out_slider) *out_slider = sl;
   if (out_value)  *out_value  = val;
   return card;
+}
+
+// Slim sliders: a slimmer track (SLIM_SL_TRACK_H) and a smaller round knob
+// (SLIM_SL_KNOB_D, dark ring included). The object is made as high as the track,
+// so call this AFTER size and position are set: a top-anchored slider keeps its
+// middle line via translate_y, a centre-aligned one stays centred by itself.
+#define SLIM_SL_TRACK_H 6
+#define SLIM_SL_KNOB_D  18
+#define SLIM_SL_RING    2
+void uiStyleSlimSlider(lv_obj_t *sl, bool top_anchored) {
+  if (!sl || !uiThemeSlimActive()) return;
+  const lv_coord_t h = lv_obj_get_height(sl);
+  lv_obj_set_height(sl, SLIM_SL_TRACK_H);
+  if (top_anchored) lv_obj_set_style_translate_y(sl, (h - SLIM_SL_TRACK_H) / 2, 0);
+  lv_obj_set_style_radius(sl, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+  lv_obj_set_style_radius(sl, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+  lv_obj_set_style_pad_all(sl, (SLIM_SL_KNOB_D - SLIM_SL_TRACK_H) / 2, LV_PART_KNOB);
+  lv_obj_set_style_radius(sl, LV_RADIUS_CIRCLE, LV_PART_KNOB);
+  lv_obj_set_style_border_width(sl, SLIM_SL_RING, LV_PART_KNOB);
+  lv_obj_set_style_border_color(sl, lv_color_hex(0x0b0d12), LV_PART_KNOB);
+  lv_obj_set_style_border_opa(sl, LV_OPA_COVER, LV_PART_KNOB);
 }
 
 #define SL_GUARD_MAGIC 0x5C011AD5u

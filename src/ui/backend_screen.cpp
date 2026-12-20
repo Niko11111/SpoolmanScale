@@ -124,7 +124,7 @@ static lv_obj_t* addNavRow(lv_obj_t *parent, const char *title,
 
   lv_obj_t *a = lv_label_create(row);
   lv_label_set_text(a, LV_SYMBOL_RIGHT);
-  lv_obj_set_style_text_color(a, lv_color_hex(UI_COL_CAPTION), 0);
+  lv_obj_set_style_text_color(a, lv_color_hex(uiChevronColor(UI_COL_CAPTION)), 0);
   lv_obj_set_style_text_font(a, &lv_font_montserrat_ext_18, 0);
   lv_obj_align(a, LV_ALIGN_RIGHT_MID, -10, 0);
   return row;

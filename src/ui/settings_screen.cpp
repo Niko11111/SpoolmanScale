@@ -32,8 +32,10 @@ void buildSettingsScreen() {
   lv_label_set_text(title, T(STR_SETTINGS_TITLE));
   lv_obj_set_style_text_font(title, &lv_font_montserrat_ext_18, 0);
   if (mainScreenSlim()) {
-    lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_INK), 0);
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 16, 12);
+    // Slim: the same header as every sub-menu - blue back arrow at the top left
+    // (to the start screen) and the title beside it. Detail keeps its original.
+    uiStyleSubTitle(title, 12);
+    addBackButton(scr_settings, [](lv_event_t *e){ logSD("BTN: Back -> Main (Settings)"); showMainScreen(); });
   } else {
     lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_ACCENT), 0);
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);

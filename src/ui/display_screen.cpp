@@ -237,6 +237,7 @@ static void tmoBuildRow(lv_obj_t *body, int stage, const char *caption,
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
+  uiStyleSlimSlider(sl, true);
   uiSliderScrollGuard(sl, tmoGuardFn, nullptr);   // before the callbacks below
   lv_obj_add_event_cb(sl, tmoChanged,  LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)stage);
   lv_obj_add_event_cb(sl, tmoReleased, LV_EVENT_RELEASED,      (void *)(intptr_t)stage);
@@ -275,6 +276,7 @@ static void buildDisplayTab(lv_obj_t *body) {
   lv_obj_set_style_bg_color(slider, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
   lv_obj_set_style_bg_color(slider, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(slider, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
+  uiStyleSlimSlider(slider, true);
 
   // Scroll guard first: puts the brightness back if a scroll gesture hits it.
   static int s_bright_snap = 0;
@@ -389,6 +391,7 @@ static void buildVolumeRow(lv_obj_t *list) {
   lv_obj_set_style_bg_color(slider, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
   lv_obj_set_style_bg_color(slider, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(slider, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
+  uiStyleSlimSlider(slider, false);
 
   lv_obj_add_event_cb(slider, [](lv_event_t *e) {
     const int v = lv_slider_get_value(lv_event_get_target(e));
