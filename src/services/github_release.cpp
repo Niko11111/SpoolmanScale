@@ -16,7 +16,7 @@
 #include "services/notes_cut.h"
 #include "services/ota_state.h"
 
-#define GH_REPO "Niko11111/SpoolmanScale"
+#define GH_REPO "rockybeachradio/SpoolmanScale"
 // The release asset the device flashes, see githubFlashTag().
 #define GH_IMAGE_ASSET "SpoolmanScale.bin"
 
