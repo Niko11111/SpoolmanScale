@@ -33,7 +33,7 @@ What the scale can do at a glance is on the [website](https://spoolmanscale.com/
 ## Slim UI (two-card layout)
 
 > [!NOTE]
-> This fork ([rockybeachradio/SpoolmanScale](https://github.com/rockybeachradio/SpoolmanScale), branch `slim-ui`) builds on SpoolmanScale **v0.9.3** and adds a decluttered main display. Versions are named like the original plus a suffix, e.g. `v0.9.3-slim.4`.
+> This fork ([rockybeachradio/SpoolmanScale](https://github.com/rockybeachradio/SpoolmanScale), branch `slim-ui`) builds on SpoolmanScale **v0.9.3** and adds a decluttered main display. Versions are named like the original plus a suffix, e.g. `v0.9.3-slim.5`.
 
 The **Slim layout** shows just two large cards on the 480×320 display: on the left *which spool* is on the scale, on the right *how much is left on it*. Everything else (details, location, drying, AMS …) is one tap on the left card or the gear icon away.
 
@@ -48,7 +48,7 @@ The **Slim layout** shows just two large cards on the 480×320 display: on the l
 ### What's new?
 
 - **Slim / Detail switch** – under **Settings › Display › Layout**. Slim is the default; *Detail* is the unchanged original display. The switch takes effect immediately and is saved.
-- **Adjustable hold time** – also under **Settings › Display › Layout**: a slider from **0 s (instant) to 60 s** in 1 s steps (default 60 s). It sets how long a lifted spool (known or unknown NFC tag, or selected by ID) stays on screen before the scale returns to *No spool* – long enough to confirm the location or AMS slot. At 0 s the scale returns to *No spool* as soon as the spool is lifted.
+- **Adjustable hold time** – under **Settings › Spools & Scale**, directly below *Location on removal* *(moved in slim.5; it applies to both layouts)*: a slider from **0 s (instant) to 60 s** in 1 s steps (default 60 s). It sets how long a lifted spool (known or unknown NFC tag, or selected by ID) stays on screen before the scale returns to *No spool* – long enough to confirm the location or AMS slot. At 0 s the scale returns to *No spool* as soon as the spool is lifted.
 - **iOS-style toggle switches** – every on/off option in the Settings now has a switch on the right of its row. Only a tap on the switch itself toggles it; tapping the row or scrolling (including the coasting of the list after a swipe) never changes a setting, and the list no longer jumps back to the top when you toggle something.
 - **Neutral toggle rows** *(slim.4)* – a settings row with a switch no longer gets a coloured border or subtitle when it is on; the green switch alone shows the state.
 - **Simpler firmware update** *(slim.4)* – **Settings › System › Firmware Update** opens **GitHub Update** directly and checks for a new version automatically when WiFi is up. Next to *Check for Updates* sits a new **Upload via web browser** button for the browser upload page; *Back* from there returns to GitHub Update, and *Back* from GitHub Update returns to System (or to the main screen when it was opened with the **↓ Update** pill).
@@ -57,6 +57,8 @@ The **Slim layout** shows just two large cards on the 480×320 display: on the l
 - **Sliders for the display timeouts** *(slim.4)* – **Dim after**, **Screen off after** and **Deep sleep after** (Settings › Display) are sliders now (0 = never, live value, saved when you let go). Moving one past its neighbour pushes the neighbour along, so dim < off < sleep always holds.
 - **Time zones with cities** *(slim.4)* – the time zone list is sorted west to east, shows the UTC offset (and the summer-time offset) with typical cities, e.g. *UTC+1 / +2 – Berlin, Paris, Rome*, and has more zones (UTC−11 … UTC+12, incl. half-hour zones).
 - **Help for "Location on removal"** *(slim.4)* – a **?** next to the switch explains what ON and OFF do.
+- **Hold time moved to Spools & Scale** *(slim.5)* – the *Spool stays shown after lifting* slider now sits in **Settings › Spools & Scale** right below *Location on removal*, as a card in the look of the list rows (title, live value, slider, hint; saved when you let go). **Settings › Display › Layout** is left with just the Slim / Detail switch.
+- **Scroll-protected sliders** *(slim.5)* – scrolling a settings list with a finger that happens to land on a slider no longer moves it: a vertical drag (or a touch that just stops a coasting list) scrolls the list and leaves the value – and anything coupled to it, like the dim / off / sleep timeouts – exactly as it was, and nothing is saved. A horizontal drag or a plain tap still sets the slider, and while you drag it the list stays put.
 - **Update shortcut on screen 1** – the amber **↓ Update** pill in the badge row opens the GitHub update screen directly; *Back* returns to the main screen.
 - **German, English, French** – all Slim layout texts follow the scale's language, just like the original.
 - **Simplified create flow (2b / 2c)** – manufacturer → filament → new spool in FilaMan or Spoolman. It works with an NFC tag (which gets linked) and without one (the new spool is taken over by ID).

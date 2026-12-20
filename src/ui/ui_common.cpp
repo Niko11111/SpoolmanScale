@@ -377,6 +377,187 @@ lv_obj_t* addRowSwitch(lv_obj_t* row, lv_obj_t* help, bool on,
   return sw;
 }
 
+// ---------------------------------------------------------------------------
+//  Slider card and scroll guard
+// ---------------------------------------------------------------------------
+#define SL_CARD_H        92
+#define SL_INTENT_PX      8    // finger travel that tells a horizontal drag from a scroll
+#define SL_COAST_MS     150    // a press this soon after the list moved stops a coast
+
+lv_obj_t* addSliderCard(lv_obj_t* list, const char* title, const char* hint,
+                        lv_obj_t** out_slider, lv_obj_t** out_value) {
+  initListBtnStyles();
+  lv_obj_t *card = lv_obj_create(list);
+  lv_obj_set_size(card, LIST_BTN_W, SL_CARD_H);
+  lv_obj_add_style(card, &s_lb_frame, 0);
+  lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLL_CHAIN);
+
+  lv_obj_t *t = lv_label_create(card);
+  lv_label_set_text(t, title);
+  lv_obj_add_style(t, &s_lb_title, 0);
+  lv_obj_set_width(t, 300);
+  lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+  lv_obj_align(t, LV_ALIGN_TOP_LEFT, 14, 10);
+
+  lv_obj_t *val = lv_label_create(card);
+  lv_obj_add_style(val, &s_lb_title, 0);
+  lv_obj_set_style_text_color(val, lv_color_hex(UI_COL_ACCENT), 0);
+  lv_obj_set_style_text_align(val, LV_TEXT_ALIGN_RIGHT, 0);
+  lv_obj_set_width(val, 120);
+  lv_obj_align(val, LV_ALIGN_TOP_RIGHT, -14, 10);
+
+  lv_obj_t *sl = lv_slider_create(card);
+  lv_obj_set_size(sl, LIST_BTN_W - 44, 20);
+  lv_obj_align(sl, LV_ALIGN_TOP_MID, 0, 42);
+  lv_obj_set_ext_click_area(sl, 16);
+  lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
+  // LVGL's slider stops chaining a vertical drag to its parent; give it back,
+  // so a finger that starts on the knob can still scroll the list.
+  lv_obj_add_flag(sl, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+
+  if (hint && hint[0]) {
+    lv_obj_t *h = lv_label_create(card);
+    lv_label_set_text(h, hint);
+    lv_obj_add_style(h, &s_lb_sub, 0);
+    lv_obj_set_width(h, LIST_BTN_W - 28);
+    lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
+    lv_obj_align(h, LV_ALIGN_TOP_LEFT, 14, 68);
+  }
+  if (out_slider) *out_slider = sl;
+  if (out_value)  *out_value  = val;
+  return card;
+}
+
+#define SL_GUARD_MAGIC 0x5C011AD5u
+struct SliderGuard {
+  uint32_t          magic;       // first: the slider's user data points here
+  UiSliderRestoreFn fn;
+  void             *user;
+  lv_obj_t         *list;        // the scrolling ancestor
+  int32_t           start_val;
+  lv_point_t        p0;
+  bool active, locked, horiz, dirty, canceled, frozen;
+};
+
+static lv_obj_t* scrollingAncestor(lv_obj_t *o) {
+  for (lv_obj_t *p = lv_obj_get_parent(o); p; p = lv_obj_get_parent(p))
+    if (lv_obj_has_flag(p, LV_OBJ_FLAG_SCROLLABLE) && (lv_obj_get_scroll_dir(p) & LV_DIR_VER))
+      return p;
+  return nullptr;
+}
+
+static void sliderThaw(SliderGuard *g) {
+  if (g->frozen && g->list && lv_obj_is_valid(g->list)) lv_obj_add_flag(g->list, LV_OBJ_FLAG_SCROLLABLE);
+  g->frozen = false;
+}
+
+static void sliderPutBack(lv_obj_t *sl, SliderGuard *g) {
+  if (lv_slider_get_value(sl) != g->start_val) lv_slider_set_value(sl, g->start_val, LV_ANIM_OFF);
+  if (g->fn) g->fn(sl, true, g->user);
+  g->dirty = false;
+}
+
+// Registered before the caller's callbacks (and LVGL's own slider handler runs
+// before all of them), so it sees the value already moved and puts it back.
+static void sliderGuardCb(lv_event_t *e) {
+  SliderGuard *g = (SliderGuard *)lv_event_get_user_data(e);
+  lv_obj_t *sl = lv_event_get_target(e);
+  const lv_event_code_t code = lv_event_get_code(e);
+  lv_indev_t *in = lv_indev_get_act();
+
+  switch (code) {
+    case LV_EVENT_PRESSED:
+      g->active = true; g->canceled = false; g->horiz = false; g->dirty = false;
+      // A finger that merely stops a coasting list is not aiming at the slider.
+      g->locked = s_sw_scroll_seen && lv_tick_elaps(s_sw_scroll_tick) < SL_COAST_MS;
+      g->start_val = lv_slider_get_value(sl);
+      g->p0.x = g->p0.y = 0;
+      if (in) lv_indev_get_point(in, &g->p0);
+      if (g->fn) g->fn(sl, false, g->user);
+      break;
+
+    case LV_EVENT_PRESSING:
+    case LV_EVENT_VALUE_CHANGED:
+      if (!g->active) break;
+      if (!g->locked && !g->horiz && in) {
+        lv_point_t p; lv_indev_get_point(in, &p);
+        const int dx = LV_ABS(p.x - g->p0.x), dy = LV_ABS(p.y - g->p0.y);
+        const bool coasting = s_sw_scroll_seen && lv_tick_elaps(s_sw_scroll_tick) < SL_COAST_MS;
+        if (lv_indev_get_scroll_obj(in) != NULL || coasting ||
+            (dy > SL_INTENT_PX && dy > dx)) {
+          g->locked = true;
+        } else if (dx >= SL_INTENT_PX && dx >= dy) {
+          // A clear horizontal drag: the slider owns it. Park the list so a
+          // wobble up or down cannot start a scroll (and PRESS_LOST) mid drag.
+          g->horiz = true;
+          if (g->list && lv_obj_has_flag(g->list, LV_OBJ_FLAG_SCROLLABLE)) {
+            lv_obj_clear_flag(g->list, LV_OBJ_FLAG_SCROLLABLE);
+            g->frozen = true;
+          }
+        }
+      }
+      if (code == LV_EVENT_VALUE_CHANGED) g->dirty = true;
+      if (g->locked) {
+        if (g->dirty) sliderPutBack(sl, g);
+        if (code == LV_EVENT_VALUE_CHANGED) lv_event_stop_processing(e);
+      }
+      break;
+
+    case LV_EVENT_PRESS_LOST:
+      // The list took the touch over (scrolling began): nothing changes.
+      if (!g->active) break;
+      if (!g->horiz) {
+        g->canceled = true;
+        sliderPutBack(sl, g);
+      }
+      sliderThaw(g);
+      g->active = false;
+      break;
+
+    case LV_EVENT_RELEASED:
+      if (!g->active) break;
+      g->canceled = g->locked;
+      if (g->locked) sliderPutBack(sl, g);
+      sliderThaw(g);
+      g->active = false;
+      break;
+
+    case LV_EVENT_DELETE:
+      sliderThaw(g);
+      lv_mem_free(g);
+      break;
+
+    default: break;
+  }
+}
+
+void uiSliderScrollGuard(lv_obj_t *slider, UiSliderRestoreFn fn, void *user) {
+  if (!slider) return;
+  lv_obj_t *list = scrollingAncestor(slider);
+  if (!list) return;                       // fixed page: nothing can scroll
+  SliderGuard *g = (SliderGuard *)lv_mem_alloc(sizeof(SliderGuard));
+  if (!g) return;
+  lv_memset_00(g, sizeof(SliderGuard));
+  g->magic = SL_GUARD_MAGIC; g->fn = fn; g->user = user; g->list = list;
+  lv_obj_set_user_data(slider, g);
+  lv_obj_add_flag(slider, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+  if (!lv_obj_has_flag(list, UI_FLAG_SWITCH_WATCH)) {
+    lv_obj_add_flag(list, UI_FLAG_SWITCH_WATCH);
+    lv_obj_add_event_cb(list, switchListScrolled, LV_EVENT_SCROLL, NULL);
+  }
+  lv_obj_add_event_cb(slider, sliderGuardCb, LV_EVENT_ALL, g);
+}
+
+bool uiSliderGestureCanceled(lv_obj_t *slider) {
+  if (!slider) return false;
+  SliderGuard *g = (SliderGuard *)lv_obj_get_user_data(slider);
+  return g && g->magic == SL_GUARD_MAGIC && g->canceled;
+}
+
 void listBtnSetActive(lv_obj_t* btn, bool active) {
   initListBtnStyles();
   // A row that carries an iPhone style switch stays neutral: only the switch
@@ -820,13 +1001,15 @@ lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
 
 // One screen's worth of rows: everything in the table that belongs to this
 // section and this backend and applies right now, in table order.
-void addSettingRows(lv_obj_t *list, uint8_t section) {
+void addSettingRows(lv_obj_t *list, uint8_t section,
+                    const char *after_key, SettingRowsHook after) {
   int rows = 0;
   for (size_t i = 0; i < SETTINGS_COUNT; i++) {
     if (SETTINGS[i].section != section) continue;
     if (!settingVisible(SETTINGS[i])) continue;
     addSettingRow(list, SETTINGS[i]);
     rows++;
+    if (after && after_key && strcmp(SETTINGS[i].id, after_key) == 0) { after(list); rows++; }
   }
   // What the rows themselves cost, against the reading buildOverlayScreen()
   // took a moment earlier. The difference is one screen's worth of rows.

@@ -10,13 +10,13 @@
 //  location or AMS button on the way, or to put it back. This was a fixed
 //  minute for tags (the former NO_TAG_CLEAR_MS in app_loop.cpp) and 15 s for
 //  an id (the former ID_SPOOL_LIFTED_MS). Both follow one setting now,
-//  Settings > Display > Layout, kept in NVS under SPOOL_HOLD_PREF_KEY.
+//  Settings > Spools & scale, kept in NVS under SPOOL_HOLD_PREF_KEY.
 // ============================================================
 
 #define SPOOL_HOLD_PREF_KEY      "spool_hold_s"   // NVS key (max. 15 characters)
 #define SPOOL_HOLD_DEFAULT_S     60
 
-// The range of the slider on the Layout tab, in seconds, in steps of one. A
+// The range of the slider on Spools & scale, in seconds, in steps of one. A
 // stored value outside it (an older build allowed more) is clamped to it.
 #define SPOOL_HOLD_MIN_S         0   // 0 = back to "no spool" at once
 #define SPOOL_HOLD_MAX_S         60

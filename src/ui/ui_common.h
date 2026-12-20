@@ -270,6 +270,43 @@ void markListBtnChosen(lv_obj_t* btn, bool active);
 lv_obj_t* addRowSwitch(lv_obj_t* row, lv_obj_t* help, bool on,
                        lv_event_cb_t cb, void* user_data = nullptr);
 
+// ---------------------------------------------------------------------------
+//  Sliders in a scrolling settings list
+// ---------------------------------------------------------------------------
+// A card for one slider, in the look of the list rows: the title at the left,
+// the live value at the right in the accent, the slider underneath (20 px in
+// from both edges) and a quiet hint line below. The card takes no touch of its
+// own, so a drag that starts on it scrolls the list. The caller sets the
+// slider's range, value and callbacks, and the value label's text. Either out
+// pointer may be null.
+lv_obj_t* addSliderCard(lv_obj_t* list, const char* title, const char* hint,
+                        lv_obj_t** out_slider, lv_obj_t** out_value);
+
+// Called by the scroll guard: restore == false when a press starts (take a
+// snapshot of whatever the slider is coupled to), restore == true when a
+// gesture was cancelled and the slider has been put back to its start value
+// (put the coupled state and the labels back as well).
+typedef void (*UiSliderRestoreFn)(lv_obj_t* slider, bool restore, void* user);
+
+// Scroll protection for a slider inside a vertically scrolling list, in the
+// spirit of the 120 ms guard of addRowSwitch(). A press that turns into a
+// vertical drag (the list scrolls, or the finger moved mostly up/down before a
+// horizontal drag set in), or one that merely stops a list still coasting,
+// never changes the value: the start value is put back (and `fn` told to put
+// back what is coupled to it) and the gesture does not count as a change.
+// Only a horizontal drag, or a plain tap, moves the slider. While a
+// horizontal drag is under way the list does not scroll, so drifting up or
+// down mid drag cannot steal it.
+// Call it BEFORE adding the slider's own VALUE_CHANGED / RELEASED callbacks,
+// and ask uiSliderGestureCanceled() first thing in the RELEASED one: a
+// cancelled gesture must not be written to NVS. A slider with no scrolling
+// ancestor (fixed page) is left alone and nothing is registered.
+void uiSliderScrollGuard(lv_obj_t* slider, UiSliderRestoreFn fn = nullptr,
+                         void* user = nullptr);
+// True inside the RELEASED callback of a guarded slider when the gesture was
+// cancelled by scrolling (value already restored, nothing to save).
+bool uiSliderGestureCanceled(lv_obj_t* slider);
+
 // Repaints a row's "on" look (border and subtitle in the accent) without
 // rebuilding the screen. Rows that carry a switch (addRowSwitch) are always
 // kept neutral: only the switch itself shows the state.
@@ -299,7 +336,11 @@ lv_obj_t* addSettingRow(lv_obj_t* list, const SettingDesc& s);
 
 // Every row of one section (SettingSection; 0 = the backend options) that
 // belongs to the active backend and applies right now, in table order.
-void addSettingRows(lv_obj_t* list, uint8_t section = 0);
+// `after` (optional) runs right after the row with the id `after_key`, to put
+// a custom row (a slider card) directly beneath it.
+typedef void (*SettingRowsHook)(lv_obj_t* list);
+void addSettingRows(lv_obj_t* list, uint8_t section = 0,
+                    const char* after_key = nullptr, SettingRowsHook after = nullptr);
 
 // ---------------------------------------------------------------------------
 //  Modal questions

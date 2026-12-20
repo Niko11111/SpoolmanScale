@@ -2319,10 +2319,10 @@ enum StringID {
   STR_SLIM_LAYOUT_SLIM_HINT,      // Layout tab: under Slim
   STR_SLIM_LAYOUT_DETAIL_HINT,    // Layout tab: under Detail
   STR_SLIM_LAYOUT_NOTE,           // Layout tab: footnote under the two layouts
-  STR_SLIM_HOLD_CAPTION,          // Layout tab: caption over the hold time choices
-  STR_SLIM_HOLD_NOTE,             // Layout tab: under the hold time choices
-  STR_SLIM_SECONDS_FMT,           // Layout tab: a hold time choice, %d seconds
-  STR_SLIM_SECONDS_INSTANT,       // Layout tab: the hold time 0 s, back to No spool at once
+  STR_SLIM_HOLD_TITLE,            // Spools & scale: title of the hold time slider
+  STR_SLIM_HOLD_NOTE,             // Spools & scale: hint under the hold time slider
+  STR_SLIM_SECONDS_FMT,           // Spools & scale: hold time value, %d seconds
+  STR_SLIM_SECONDS_INSTANT,       // Spools & scale: the hold time 0 s, back to No spool at once
   STR_SLIM_NEW_FROM_FILAMENT,     // New / Copy without a tag: tile for maker -> filament -> new spool
   STR_AUTO_LOC_POPUP_INFO,        // "?" help of Settings > Spools & scale > Location on removal
   STR_COUNT

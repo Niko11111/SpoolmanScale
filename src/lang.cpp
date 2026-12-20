@@ -5114,7 +5114,7 @@ const char* const STRINGS[][3] = {
     "Change aussitôt et enregistré." },  // STR_SLIM_LAYOUT_NOTE
   { "Anzeige nach dem Abheben der Spule",
     "Spool stays shown after lifting",
-    "Bobine affichée après retrait" },  // STR_SLIM_HOLD_CAPTION
+    "Bobine affichée après retrait" },  // STR_SLIM_HOLD_TITLE
   { "Danach zeigt die Waage wieder Keine Spule an.",
     "Then the scale returns to No spool.",
     "Ensuite la balance revient à Aucune bobine." },  // STR_SLIM_HOLD_NOTE

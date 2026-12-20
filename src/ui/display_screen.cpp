@@ -12,7 +12,6 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/prefs_store.h"
-#include "app/spool_hold.h"
 #include "ui_common.h"
 #include "theme.h"
 
@@ -169,6 +168,18 @@ static void tmoNormalize(int anchor) {
   }
 }
 
+// Scroll guard (uiSliderScrollGuard): the three stages are coupled, so a
+// cancelled gesture puts all three back, not just the one under the finger.
+static int s_tmo_snap[TMO_COUNT] = { 0, 0, 0 };
+static void tmoGuardFn(lv_obj_t *, bool restore, void *) {
+  for (int i = 0; i < TMO_COUNT; i++) {
+    if (!restore) { s_tmo_snap[i] = s_tmo_val[i]; continue; }
+    s_tmo_val[i] = s_tmo_snap[i];
+    if (s_tmo_slider[i]) lv_slider_set_value(s_tmo_slider[i], s_tmo_val[i], LV_ANIM_OFF);
+    tmoValueText(i);
+  }
+}
+
 static void tmoChanged(lv_event_t *e) {
   const int stage = (int)(intptr_t)lv_event_get_user_data(e);
   s_tmo_val[stage] = tmoClamp(stage, lv_slider_get_value(lv_event_get_target(e)));
@@ -180,6 +191,7 @@ static void tmoChanged(lv_event_t *e) {
 
 static void tmoReleased(lv_event_t *e) {
   const int stage = (int)(intptr_t)lv_event_get_user_data(e);
+  if (uiSliderGestureCanceled(lv_event_get_target(e))) return;   // a scroll, not a change
   tmoChanged(e);
   const int cur[TMO_COUNT] = { dim_timeout_ms / 60000, off_timeout_ms / 60000,
                                sleep_timeout_ms / 60000 };
@@ -225,6 +237,7 @@ static void tmoBuildRow(lv_obj_t *body, int stage, const char *caption,
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
+  uiSliderScrollGuard(sl, tmoGuardFn, nullptr);   // before the callbacks below
   lv_obj_add_event_cb(sl, tmoChanged,  LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)stage);
   lv_obj_add_event_cb(sl, tmoReleased, LV_EVENT_RELEASED,      (void *)(intptr_t)stage);
   // The screen is deleted without notice from many paths: forget the widgets
@@ -263,6 +276,13 @@ static void buildDisplayTab(lv_obj_t *body) {
   lv_obj_set_style_bg_color(slider, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(slider, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
 
+  // Scroll guard first: puts the brightness back if a scroll gesture hits it.
+  static int s_bright_snap = 0;
+  uiSliderScrollGuard(slider, [](lv_obj_t *, bool restore, void *) {
+    if (!restore) { s_bright_snap = bright_normal; return; }
+    bright_normal = s_bright_snap;
+    displaySetBrightness((uint8_t)s_bright_snap);
+  }, nullptr);
   lv_obj_add_event_cb(slider, [](lv_event_t *e) {
     lv_obj_t *s = lv_event_get_target(e);
     int val = lv_slider_get_value(s);
@@ -270,6 +290,7 @@ static void buildDisplayTab(lv_obj_t *body) {
     displaySetBrightness((uint8_t)val);
   }, LV_EVENT_VALUE_CHANGED, NULL);
   lv_obj_add_event_cb(slider, [](lv_event_t *e) {
+    if (uiSliderGestureCanceled(lv_event_get_target(e))) return;   // a scroll, not a change
     int val = lv_slider_get_value(lv_event_get_target(e));
     prefsPutUChar("bright", (uint8_t)val);
     Serial.printf("Brightness saved: %d\n", val);
@@ -449,14 +470,6 @@ static const char *layoutText(int which) {
   return T(ids[which]);
 }
 
-// "15 s": the hold time as the slider reads it.
-static void holdValueText(lv_obj_t *label, int secs) {
-  char buf[24];
-  if (secs <= 0) snprintf(buf, sizeof(buf), "%s", T(STR_SLIM_SECONDS_INSTANT));
-  else           snprintf(buf, sizeof(buf), T(STR_SLIM_SECONDS_FMT), secs);
-  lv_label_set_text(label, buf);
-}
-
 static void buildLayoutTab(lv_obj_t *scr) {
   lv_obj_t *body = lv_obj_create(scr);
   lv_obj_set_size(body, 480, 270);
@@ -467,8 +480,9 @@ static void buildLayoutTab(lv_obj_t *scr) {
   lv_obj_set_style_pad_all(body, 0, 0);
   lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
 
-  // Rows in the 270 px frame: caption 4, the two layouts 28..110, footnote
-  // 116, hold time caption 152, its five buttons 176..216, its note 226.
+  // Rows in the 270 px frame: caption 4, the two layouts 36..154, footnote
+  // 168. (The "spool stays shown after lifting" slider now lives on
+  // Settings > Spools & scale, next to "Location on removal".)
   lv_obj_t *cap = lv_label_create(body);
   lv_label_set_text(cap, layoutText(0));
   lv_obj_set_style_text_color(cap, lv_color_hex(UI_COL_INK_2), 0);
@@ -476,7 +490,7 @@ static void buildLayoutTab(lv_obj_t *scr) {
   lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, 4);
 
   const bool slim = mainScreenSlim();
-  const int BTN_W = 210, BTN_H = 82, GAP = 20, Y = 28;
+  const int BTN_W = 210, BTN_H = 118, GAP = 20, Y = 36;
   const int x0 = (480 - 2 * BTN_W - GAP) / 2;
   for (int i = 0; i < 2; i++) {
     const bool is_slim = (i == 0);
@@ -511,51 +525,5 @@ static void buildLayoutTab(lv_obj_t *scr) {
   lv_label_set_text(note, layoutText(3));
   lv_obj_set_style_text_color(note, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(note, &lv_font_montserrat_ext_14, 0);
-  lv_obj_align(note, LV_ALIGN_TOP_MID, 0, Y + BTN_H + 8);
-
-  // ---- How long a lifted spool stays shown (was a fixed minute) ----
-
-  lv_obj_t *hold_cap = lv_label_create(body);
-  lv_label_set_text(hold_cap, T(STR_SLIM_HOLD_CAPTION));
-  lv_obj_set_style_text_color(hold_cap, lv_color_hex(UI_COL_INK_2), 0);
-  lv_obj_set_style_text_font(hold_cap, &lv_font_montserrat_ext_16, 0);
-  lv_obj_align(hold_cap, LV_ALIGN_TOP_MID, 0, 152);
-
-  // A slider from 2 to 60 s in steps of a second, laid out like the brightness
-  // slider on the Display tab. The value beside it follows the finger; NVS is
-  // written once, when the finger lifts, not on every step of the drag.
-  const int HS_X = 20, HS_W = 440, HS_H = 20, HS_Y = 184, HS_VAL_Y = 206;
-  const int HS_EXT_HIT = 16;   // the track is 20 px; this makes the touch area 52 px high
-  lv_obj_t *hold_val = lv_label_create(body);
-  lv_obj_set_style_text_color(hold_val, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_set_style_text_font(hold_val, &lv_font_montserrat_ext_16, 0);
-  lv_obj_set_style_text_align(hold_val, LV_TEXT_ALIGN_CENTER, 0);
-  holdValueText(hold_val, spoolHoldSeconds());
-  lv_obj_align(hold_val, LV_ALIGN_TOP_MID, 0, HS_VAL_Y);
-
-  lv_obj_t *hold_slider = lv_slider_create(body);
-  lv_obj_set_size(hold_slider, HS_W, HS_H);
-  lv_obj_set_pos(hold_slider, HS_X, HS_Y);
-  lv_obj_set_ext_click_area(hold_slider, HS_EXT_HIT);
-  lv_slider_set_range(hold_slider, SPOOL_HOLD_MIN_S, SPOOL_HOLD_MAX_S);
-  lv_slider_set_value(hold_slider, spoolHoldSeconds(), LV_ANIM_OFF);
-  lv_obj_set_style_bg_color(hold_slider, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
-  lv_obj_set_style_bg_color(hold_slider, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(hold_slider, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
-  lv_obj_add_event_cb(hold_slider, [](lv_event_t *e) {
-    holdValueText((lv_obj_t *)lv_event_get_user_data(e),
-                  lv_slider_get_value(lv_event_get_target(e)));
-  }, LV_EVENT_VALUE_CHANGED, hold_val);
-  lv_obj_add_event_cb(hold_slider, [](lv_event_t *e) {
-    const int secs = lv_slider_get_value(lv_event_get_target(e));
-    if (secs == (int)spoolHoldSeconds()) return;
-    setSpoolHoldSeconds((uint16_t)secs);   // saved in NVS, valid at once
-    logSDf("UI: spool hold time -> %d s", secs);
-  }, LV_EVENT_RELEASED, NULL);
-
-  lv_obj_t *hold_note = lv_label_create(body);
-  lv_label_set_text(hold_note, T(STR_SLIM_HOLD_NOTE));
-  lv_obj_set_style_text_color(hold_note, lv_color_hex(UI_COL_INK_2), 0);
-  lv_obj_set_style_text_font(hold_note, &lv_font_montserrat_ext_14, 0);
-  lv_obj_align(hold_note, LV_ALIGN_TOP_MID, 0, HS_VAL_Y + 24);
+  lv_obj_align(note, LV_ALIGN_TOP_MID, 0, Y + BTN_H + 14);
 }
