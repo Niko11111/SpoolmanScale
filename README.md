@@ -80,6 +80,8 @@ The **Slim layout** shows just two large cards on the 480×320 display: on the l
 <br>
 
 ---
+# Niko's Readme
+---
 
 <div align="center">
 <picture>
