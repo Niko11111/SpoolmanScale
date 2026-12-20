@@ -1,3 +1,16 @@
+# FORK INFO
+Changes compared to original Repo: Display UI.
+Branch: slim-ui - https://github.com/rockybeachradio/SpoolmanScale/tree/slim-ui
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+
+
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="images/logo_1.jpeg">
