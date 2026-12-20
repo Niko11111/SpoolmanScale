@@ -1,7 +1,8 @@
 # FORK INFO
 What is diffrnet compared to Niko's Repo? The Display UI <br>
 Branch: slim-ui - https://github.com/rockybeachradio/SpoolmanScale/tree/slim-ui <br>
-Details about what is changed compared to the Niko's Repo can be found in the release notes or on this page in the chapter "Slim UI (two-card layout)"
+Details about what is changed compared to the Niko's Repo can be found in the release notes or on this page in the chapter "Slim UI (two-card layout)" <br>
+Pull Request in Niko's Repo: https://github.com/Niko11111/SpoolmanScale/pull/132 <br>
 <br>
 <br>
 <br>
