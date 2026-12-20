@@ -13,38 +13,6 @@ Pull Request in Niko's Repo: https://github.com/Niko11111/SpoolmanScale/pull/132
 <br>
 
 
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/logo_1.jpeg">
-  <source media="(prefers-color-scheme: dark)" srcset="images/logo_2.jpeg">
-  <img src="images/logo_2.jpeg" width="300">
-</picture>
-</div>
-
-# SpoolmanScale
-
-### *One Scale to rule them all.*
-
-[![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/K3KmKnrWhP)
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/formfollowsfunction)
-
-🌐 **Everything in one place:** the brand-new SpoolmanScale website, [www.spoolmanscale.com](https://spoolmanscale.com/)
-
-**SpoolmanScale** is an ESP32 filament scale with an NFC reader, a touchscreen and open-source firmware. Place a spool on it: the scale reads its tag, pulls the spool from your filament manager and lets you update the weight, log a drying date, set a location or archive it. No phone needed. It also writes NFC tags, creates spools right at the scale and prints labels. It works with [Spoolman](https://github.com/Donkie/Spoolman), [FilaMan](https://github.com/Fire-Devils/filaman-system) and [BamBuddy](https://github.com/maziggy/BamBuddy) on your own network, and with [Spooly](#spooly) online, without a server of your own. You can switch between them at any time.
-
-More than 400 scales built, inventories of more than 300 spools, and only 5-star ratings on MakerWorld.
-
-Yes, another filament scale – but hear me out, this one might actually earn a spot next to your printer. 😄
-
-What the scale can do at a glance is on the [website](https://spoolmanscale.com/), how to build and use it in the [documentation](https://niko11111.github.io/SpoolmanScale-Docs/).
-
-> [!IMPORTANT]
-> **SpoolmanScale is a front end, not a database.** Your spools do not live on the scale. The scale is a hardware add-on for filament managers that already exist, are well thought out and have large communities of their own, and it needs one of them: it reads your spools from there, weighs them and writes the result back.
->
-> **No filament manager yet?** Then SpoolmanScale is the perfect way to get started. The easiest is [Spooly](#spooly), an online service: no server, no hardware at home, set up in minutes. If you would rather host it yourself, run Spoolman, FilaMan or BamBuddy on your network, for example on a Raspberry Pi with [SpoolmanScale Pro](https://niko11111.github.io/SpoolmanScale-Docs/pro/).
-
----
-
 ## Slim UI (two-card layout)
 
 > [!NOTE]
@@ -102,6 +70,40 @@ The **Slim layout** shows just two large cards on the 480×320 display: on the l
 - **Afterwards:** **Settings › System › Firmware Update** opens the GitHub update screen, which looks for the latest Slim version by itself.
 
 [![Latest Slim release](https://img.shields.io/github/v/release/rockybeachradio/SpoolmanScale?style=for-the-badge&color=28d49a&label=Slim%20release)](https://github.com/rockybeachradio/SpoolmanScale/releases/latest)
+
+---
+
+
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="images/logo_1.jpeg">
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo_2.jpeg">
+  <img src="images/logo_2.jpeg" width="300">
+</picture>
+</div>
+
+# SpoolmanScale
+
+### *One Scale to rule them all.*
+
+[![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/K3KmKnrWhP)
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/formfollowsfunction)
+
+🌐 **Everything in one place:** the brand-new SpoolmanScale website, [www.spoolmanscale.com](https://spoolmanscale.com/)
+
+**SpoolmanScale** is an ESP32 filament scale with an NFC reader, a touchscreen and open-source firmware. Place a spool on it: the scale reads its tag, pulls the spool from your filament manager and lets you update the weight, log a drying date, set a location or archive it. No phone needed. It also writes NFC tags, creates spools right at the scale and prints labels. It works with [Spoolman](https://github.com/Donkie/Spoolman), [FilaMan](https://github.com/Fire-Devils/filaman-system) and [BamBuddy](https://github.com/maziggy/BamBuddy) on your own network, and with [Spooly](#spooly) online, without a server of your own. You can switch between them at any time.
+
+More than 400 scales built, inventories of more than 300 spools, and only 5-star ratings on MakerWorld.
+
+Yes, another filament scale – but hear me out, this one might actually earn a spot next to your printer. 😄
+
+What the scale can do at a glance is on the [website](https://spoolmanscale.com/), how to build and use it in the [documentation](https://niko11111.github.io/SpoolmanScale-Docs/).
+
+> [!IMPORTANT]
+> **SpoolmanScale is a front end, not a database.** Your spools do not live on the scale. The scale is a hardware add-on for filament managers that already exist, are well thought out and have large communities of their own, and it needs one of them: it reads your spools from there, weighs them and writes the result back.
+>
+> **No filament manager yet?** Then SpoolmanScale is the perfect way to get started. The easiest is [Spooly](#spooly), an online service: no server, no hardware at home, set up in minutes. If you would rather host it yourself, run Spoolman, FilaMan or BamBuddy on your network, for example on a Raspberry Pi with [SpoolmanScale Pro](https://niko11111.github.io/SpoolmanScale-Docs/pro/).
 
 ---
 
