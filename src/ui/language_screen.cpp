@@ -14,6 +14,7 @@
 #include "services/time_service.h"
 #include "timezone_screen.h"
 #include "theme.h"
+#include "ui_common.h"
 #include "ui/buttons.h"
 
 
@@ -164,12 +165,7 @@ void showLanguageScreen() {
   lv_obj_t *btn_back = lv_btn_create(scr);
   lv_obj_set_size(btn_back, 44, 44);
   lv_obj_set_pos(btn_back, 4, 2);
-  lv_obj_set_style_bg_opa(btn_back, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(btn_back, LV_OPA_COVER, LV_STATE_PRESSED);
-  lv_obj_set_style_radius(btn_back, 8, 0);
-  lv_obj_set_style_shadow_width(btn_back, 0, 0);
-  lv_obj_set_style_border_width(btn_back, 0, 0);
+  uiStyleBackBtn(btn_back);
   lv_obj_t *lbl_bk = lv_label_create(btn_back);
   lv_label_set_text(lbl_bk, LV_SYMBOL_LEFT);
   lv_obj_set_style_text_color(lbl_bk, lv_color_hex(UI_COL_ACCENT), 0);
@@ -181,9 +177,8 @@ void showLanguageScreen() {
 
   lv_obj_t *hdr = lv_label_create(scr);
   lv_label_set_text(hdr, T(STR_LANG_SCREEN_TITLE));
-  lv_obj_set_style_text_color(hdr, lv_color_hex(UI_COL_INK), 0);
   lv_obj_set_style_text_font(hdr, &lv_font_montserrat_ext_18, 0);
-  lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 52, 12);
+  uiStyleSubTitle(hdr, 12);
 
   lv_obj_t *btn_x = lv_btn_create(scr);
   lv_obj_set_size(btn_x, 44, 44);

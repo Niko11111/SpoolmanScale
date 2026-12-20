@@ -394,19 +394,13 @@ void showCopySpoolList() {
 
   lv_obj_t *lbl_title = lv_label_create(hdr);
   lv_label_set_text(lbl_title, title_buf);
-  lv_obj_set_style_text_color(lbl_title, lv_color_hex(UI_COL_INK), 0);
   lv_obj_set_style_text_font(lbl_title, &lv_font_montserrat_ext_16, 0);
-  lv_obj_align(lbl_title, LV_ALIGN_LEFT_MID, 52, 0);
+  uiStyleSubTitle(lbl_title, 0, true);
 
   lv_obj_t *btn_hdr_back = lv_btn_create(hdr);
   lv_obj_set_size(btn_hdr_back, 44, 44);
   lv_obj_set_pos(btn_hdr_back, 4, 4);
-  lv_obj_set_style_bg_opa(btn_hdr_back, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_bg_color(btn_hdr_back, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(btn_hdr_back, LV_OPA_COVER, LV_STATE_PRESSED);
-  lv_obj_set_style_radius(btn_hdr_back, 8, 0);
-  lv_obj_set_style_shadow_width(btn_hdr_back, 0, 0);
-  lv_obj_set_style_border_width(btn_hdr_back, 0, 0);
+  uiStyleBackBtn(btn_hdr_back);
   lv_obj_add_event_cb(btn_hdr_back, [](lv_event_t *e) {
     logSD("BTN: CopyList -> Back");
     closeCopyListPopup();
@@ -617,11 +611,7 @@ void showCopyEntryPopup() {
     lv_obj_t *btn_back = lv_btn_create(scr_copy_entry);
     lv_obj_set_size(btn_back, 44, 44);
     lv_obj_set_pos(btn_back, 4, 4);
-    lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_SURFACE), 0);
-    lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-    lv_obj_set_style_radius(btn_back, UI_RADIUS_BTN, 0);
-    lv_obj_set_style_shadow_width(btn_back, 0, 0);
-    lv_obj_set_style_border_width(btn_back, 0, 0);
+    uiStyleBackBtn(btn_back);
     lv_obj_add_event_cb(btn_back, [](lv_event_t *e) {
       logSD("BTN: CopyEntry -> Back to Spool by ID");
       copyTaglessEnd("back");

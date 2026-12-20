@@ -13,7 +13,7 @@
 static lv_style_t s_frame[BTN_ROLE_COUNT];
 static lv_style_t s_pressed[BTN_ROLE_COUNT];
 static lv_style_t s_text[BTN_ROLE_COUNT];
-static bool       s_ready = false;
+static uint32_t   s_gen   = 0;
 
 lv_color_t uiMixRed(uint32_t red, uint32_t base, int red_pct) {
   return lv_color_mix(lv_color_hex(red), lv_color_hex(base), (uint8_t)(red_pct * 255 / 100));
@@ -54,7 +54,13 @@ static void initNeutral() {
 // Once, on the first button: the palette is chosen at boot and fixed until a
 // restart, so the styles never need to follow it.
 static void initStyles() {
-  if (s_ready) return;
+  const uint32_t gen = uiThemeGeneration();
+  if (s_gen == gen) return;
+  if (s_gen != 0) {
+    for (int r = 0; r < BTN_ROLE_COUNT; r++) {
+      lv_style_reset(&s_frame[r]); lv_style_reset(&s_pressed[r]); lv_style_reset(&s_text[r]);
+    }
+  }
   initRole(BTN_CONFIRM, UI_COL_OK_BG, UI_COL_OK_BG_PRESSED, lv_color_hex(UI_COL_OK_TEXT));
   initRole(BTN_DANGER, UI_COL_BAD_BG, UI_COL_BAD_BG_PRESSED, lv_color_hex(UI_COL_BAD_TEXT));
   setBorder(BTN_DANGER, BTN_DANGER_BORDER_W,
@@ -64,7 +70,7 @@ static void initStyles() {
   // pressed tone instead of the bright one, so it stands out without warning.
   initRole(BTN_CLOSE, UI_COL_BAD_BG, UI_COL_BAD_BG_PRESSED, lv_color_hex(UI_COL_BAD_TEXT));
   setBorder(BTN_CLOSE, BTN_CLOSE_BORDER_W, lv_color_hex(UI_COL_BAD_BG_PRESSED));
-  s_ready = true;
+  s_gen = gen;
 }
 
 static void dropLocalColours(lv_obj_t* btn) {
@@ -112,7 +118,7 @@ void uiBtnRole(lv_obj_t* btn, BtnRole role) {
 static lv_style_t s_seg_frame[SEG_STATE_COUNT];
 static lv_style_t s_seg_text[SEG_STATE_COUNT];
 static lv_style_t s_seg_pressed;
-static bool       s_seg_ready = false;
+static uint32_t   s_seg_gen   = 0;
 
 static void initSegment(SegState st, uint32_t fill, int border_w, uint32_t edge, uint32_t ink) {
   lv_style_init(&s_seg_frame[st]);
@@ -128,7 +134,14 @@ static void initSegment(SegState st, uint32_t fill, int border_w, uint32_t edge,
 }
 
 static void initSegmentStyles() {
-  if (s_seg_ready) return;
+  const uint32_t gen = uiThemeGeneration();
+  if (s_seg_gen == gen) return;
+  if (s_seg_gen != 0) {
+    for (int st = 0; st < SEG_STATE_COUNT; st++) {
+      lv_style_reset(&s_seg_frame[st]); lv_style_reset(&s_seg_text[st]);
+    }
+    lv_style_reset(&s_seg_pressed);
+  }
   initSegment(SEG_PICKED, UI_COL_PICKED_BG, SEG_PICKED_BORDER_W, UI_COL_ACCENT, UI_COL_ACCENT);
   initSegment(SEG_OFF, UI_COL_SURFACE, SEG_OFF_BORDER_W, UI_COL_LINE_SOFT, UI_COL_OFF_TEXT);
   initSegment(SEG_UNAVAILABLE, UI_COL_SURFACE, SEG_OFF_BORDER_W, UI_COL_LINE_SOFT, UI_COL_UNAVAILABLE);
@@ -137,7 +150,7 @@ static void initSegmentStyles() {
   lv_style_set_border_opa(&s_seg_frame[SEG_UNAVAILABLE], LV_OPA_60);
   lv_style_init(&s_seg_pressed);
   lv_style_set_bg_color(&s_seg_pressed, lv_color_hex(UI_COL_PRESS_FILL));
-  s_seg_ready = true;
+  s_seg_gen = gen;
 }
 
 // As dropRoleStyles(), for a segment whose state is set again.

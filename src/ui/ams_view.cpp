@@ -437,11 +437,16 @@ static void tileClicked(lv_event_t* e) {
 enum AmsvText { AMSV_TEXT_MUTED, AMSV_TEXT_ON_BRIGHT, AMSV_TEXT_ON_DARK, AMSV_TEXT_KINDS };
 static lv_style_t s_st_tile, s_st_tile_active;
 static lv_style_t s_st_text[AMSV_TEXT_KINDS];
-static bool       s_tile_styles_ready = false;
+static uint32_t   s_tile_styles_gen   = 0;
 
 // Once, after boot: the palette is chosen at boot and fixed until a restart.
 static void initTileStyles() {
-  if (s_tile_styles_ready) return;
+  const uint32_t gen = uiThemeGeneration();
+  if (s_tile_styles_gen == gen) return;
+  if (s_tile_styles_gen != 0) {
+    lv_style_reset(&s_st_tile); lv_style_reset(&s_st_tile_active);
+    for (int i = 0; i < AMSV_TEXT_KINDS; i++) lv_style_reset(&s_st_text[i]);
+  }
   lv_style_init(&s_st_tile);
   lv_style_set_radius(&s_st_tile, UI_RADIUS_INPUT);
   lv_style_set_pad_all(&s_st_tile, 0);
@@ -465,7 +470,7 @@ static void initTileStyles() {
     lv_style_set_text_font(&s_st_text[i], &lv_font_montserrat_ext_12);
     lv_style_set_text_align(&s_st_text[i], LV_TEXT_ALIGN_CENTER);
   }
-  s_tile_styles_ready = true;
+  s_tile_styles_gen = gen;
 }
 
 // The bay the printer feeds from gets the heavy accent frame; on a

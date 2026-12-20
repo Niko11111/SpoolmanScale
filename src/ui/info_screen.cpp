@@ -239,7 +239,7 @@ void showQRPopup(int idx) {
 
   addBackButton(qr_page, [](lv_event_t* e) { closeQrPage(); });
   lv_obj_t* title = label(qr_page, qrTitle(idx), UI_FONT_TITLE, UI_COL_INK);
-  lv_obj_align(title, LV_ALIGN_TOP_LEFT, 52, 12);
+  uiStyleSubTitle(title, 12);
   // Opened from the setup as well ("no server yet?"): there the close button
   // would end the setup behind the user's back, so back is the only way out.
   if (!setup_active) lv_obj_add_event_cb(addCloseButton(qr_page), onInfoClose, LV_EVENT_CLICKED, NULL);
@@ -323,7 +323,7 @@ void showInfoScreen() {
     show_system_pending = true;
   });
   lv_obj_t* hdr = label(scr_info, T(STR_BTN_INFO), UI_FONT_TITLE, UI_COL_INK);
-  lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 52, 12);
+  uiStyleSubTitle(hdr, 12);
   lv_obj_add_event_cb(addCloseButton(scr_info), onInfoClose, LV_EVENT_CLICKED, NULL);
 
   infoVersionLine(scr_info);

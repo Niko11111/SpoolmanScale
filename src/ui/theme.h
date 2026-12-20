@@ -32,7 +32,7 @@
 // ============================================================
 
 // ---- colours -------------------------------------------------
-#define UI_COLOUR(name, dark, light, sm_dark, sm_light, fm_dark, fm_light, bb_dark, bb_light, sy_dark, sy_light) extern uint32_t UI_COL_##name;
+#define UI_COLOUR(name, dark, light, sm_dark, sm_light, fm_dark, fm_light, bb_dark, bb_light, sy_dark, sy_light, slim) extern uint32_t UI_COL_##name;
 #include "theme_palette.h"
 #undef UI_COLOUR
 
@@ -65,6 +65,11 @@ enum UiThemeId : uint8_t {
 // default theme its two colours. After loadPrefs() and the display driver,
 // before the first screen is built.
 void uiThemeBegin();
+// Switches between the Slim Neutral Graphite palette (pure black ground)
+// and the user's stored/backend Detail palette, updating LVGL's default
+// theme and bumping uiThemeGeneration() so cached static styles refresh.
+void uiThemeApplySlimMode(bool slim);
+uint32_t uiThemeGeneration();
 UiThemeId uiThemeActive();
 // Whether the running palette is a dark one.
 bool uiThemeIsDark();

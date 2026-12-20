@@ -8,6 +8,8 @@
 #include "theme.h"
 #include "buttons.h"
 
+void uiStyleBackBtn(lv_obj_t *btn);
+void uiStyleSubTitle(lv_obj_t *lbl, lv_coord_t y, bool in_bar = false);
 void addBackButton(lv_obj_t *parent, lv_event_cb_t cb);
 // The "?" circle in the header row, between the centred title and the close
 // button - the one gap on a sub screen nothing else wants. Opens the info

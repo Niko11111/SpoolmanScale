@@ -20,6 +20,7 @@
 #include "ui/spool_flow_internal.h"
 #include "ui/tag_create_popup.h"
 #include "ui/copy_tagless.h"
+#include "ui/main_screen.h"
 #include "ui/theme.h"
 #include "ui/ui_common.h"
 
@@ -105,11 +106,17 @@ static LvCutRetry s_cut = {};   // a list cut for want of room, see rebuildCutLi
 // styles the pool ran low at tile 62 in the simulator.
 static lv_style_t s_st_tile, s_st_tile_pressed, s_st_letter, s_st_swatch;
 static lv_style_t s_st_text, s_st_text_body, s_st_text_soft;
-static bool       s_styles_ready = false;
+static uint32_t   s_styles_gen   = 0;
 
 // Once, after boot: the palette is chosen at boot and fixed until a restart.
 static void initStyles() {
-  if (s_styles_ready) return;
+  const uint32_t gen = uiThemeGeneration();
+  if (s_styles_gen == gen) return;
+  if (s_styles_gen != 0) {
+    lv_style_reset(&s_st_tile); lv_style_reset(&s_st_tile_pressed); lv_style_reset(&s_st_letter);
+    lv_style_reset(&s_st_swatch); lv_style_reset(&s_st_text); lv_style_reset(&s_st_text_body);
+    lv_style_reset(&s_st_text_soft);
+  }
   lv_style_init(&s_st_tile);
   lv_style_set_bg_opa(&s_st_tile, LV_OPA_COVER);
   lv_style_set_bg_color(&s_st_tile, lv_color_hex(UI_COL_SURFACE));
@@ -139,7 +146,7 @@ static void initStyles() {
   lv_style_init(&s_st_text_soft);
   lv_style_set_text_font(&s_st_text_soft, UI_FONT_CAPTION);
   lv_style_set_text_color(&s_st_text_soft, lv_color_hex(UI_COL_INK_SOFT));
-  s_styles_ready = true;
+  s_styles_gen = gen;
 }
 
 static const int FAMILY_TEXT[CF_COUNT] = {
@@ -187,11 +194,13 @@ static lv_obj_t* headButton(lv_obj_t* head, bool close) {
   lv_obj_set_size(b, DBP_HEAD_BTN, DBP_HEAD_BTN);
   if (close) lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -DBP_GAP, DBP_GAP);
   else       lv_obj_set_pos(b, DBP_GAP, DBP_GAP);
-  if (!close) lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_SURFACE), 0);
-  if (!close) lv_obj_set_style_bg_color(b, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-  lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
-  lv_obj_set_style_shadow_width(b, 0, 0);
-  lv_obj_set_style_border_width(b, 0, 0);
+  if (!close) {
+    uiStyleBackBtn(b);
+  } else {
+    lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_border_width(b, 0, 0);
+  }
   lv_obj_add_event_cb(b, onNav, LV_EVENT_CLICKED, navData(close ? NAV_CLOSE : NAV_BACK, 0));
   lv_obj_t* l = lv_label_create(b);
   lv_label_set_text(l, close ? LV_SYMBOL_CLOSE : LV_SYMBOL_LEFT);
@@ -215,12 +224,18 @@ static void buildFrame() {
   headButton(s_scr, false);
   headButton(s_scr, true);
   s_title = lv_label_create(s_scr);
-  lv_obj_set_style_text_color(s_title, lv_color_hex(UI_COL_ACCENT), 0);
   lv_obj_set_style_text_font(s_title, UI_FONT_BODY, 0);
   lv_label_set_long_mode(s_title, LV_LABEL_LONG_DOT);
-  lv_obj_set_style_text_align(s_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_width(s_title, LV_HOR_RES - 2 * (DBP_HEAD_BTN + 2 * DBP_GAP));
-  lv_obj_align(s_title, LV_ALIGN_TOP_MID, 0, (DBP_HEAD_H - 20) / 2);
+  if (mainScreenSlim()) {
+    lv_obj_set_style_text_color(s_title, lv_color_hex(UI_COL_INK), 0);
+    lv_obj_set_style_text_align(s_title, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_align(s_title, LV_ALIGN_TOP_LEFT, 52, (DBP_HEAD_H - 20) / 2);
+  } else {
+    lv_obj_set_style_text_color(s_title, lv_color_hex(UI_COL_ACCENT), 0);
+    lv_obj_set_style_text_align(s_title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_title, LV_ALIGN_TOP_MID, 0, (DBP_HEAD_H - 20) / 2);
+  }
 
   lv_obj_t* rule = lv_obj_create(s_scr);
   lv_obj_set_size(rule, LV_HOR_RES, 1);

@@ -991,7 +991,7 @@ bool slimVisible() {
 }
 
 // Palette matching the approved dark two-card layout
-constexpr uint32_t COL_BG          = 0x0f1115;
+constexpr uint32_t COL_BG          = 0x000000;
 constexpr uint32_t COL_CARD        = 0x181b22;
 constexpr uint32_t COL_CARD_PRESS  = 0x222630;
 constexpr uint32_t COL_LINE        = 0x2a2f3a;
@@ -1159,9 +1159,9 @@ lv_obj_t *makeLabel(lv_obj_t *parent, const char *txt, const lv_font_t *font, ui
 // a centred weight stays centred and a left-aligned one keeps its left edge.
 struct WeightLabel { lv_obj_t *num; lv_obj_t *unit; lv_coord_t x, y, w; bool center; };
 WeightLabel s_wl_re = {}, s_wl_rg = {}, s_wl_rr = {};
-const lv_font_t *const WEIGHT_NUM_FONT  = &lv_font_montserrat_ext_36;
-const lv_font_t *const WEIGHT_UNIT_FONT = &lv_font_montserrat_ext_20;
-constexpr lv_coord_t WEIGHT_UNIT_GAP = 4;
+const lv_font_t *const WEIGHT_NUM_FONT  = &lv_font_montserrat_ext_48;
+const lv_font_t *const WEIGHT_UNIT_FONT = &lv_font_montserrat_ext_22;
+constexpr lv_coord_t WEIGHT_UNIT_GAP = 5;
 
 void setWeight(WeightLabel &wl, const char *digits, bool with_unit) {
   if (!wl.num) return;
@@ -1739,22 +1739,34 @@ void buildLeftCardViews() {
   // ---- State 1: Empty (NO SPOOL) ----
   s_left_empty = makeLayer(s_card_left);
 
-  // Minimalist spool outline (two overlapping rings + inner core)
-  auto makeRing = [](lv_obj_t *p, int x, int y, int w, int h) {
-    lv_obj_t *r = lv_obj_create(p);
-    lv_obj_remove_style_all(r);
-    lv_obj_set_size(r, w, h);
-    lv_obj_set_pos(r, x, y);
-    lv_obj_set_style_radius(r, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_border_color(r, lv_color_hex(COL_MUTED), 0);
-    lv_obj_set_style_border_width(r, 2, 0);
-    lv_obj_set_style_border_opa(r, LV_OPA_70, 0);
-    lv_obj_clear_flag(r, LV_OBJ_FLAG_CLICKABLE);
-    return r;
+  // Minimalist spool outline: true smooth ellipses via lv_line (LV_RADIUS_CIRCLE
+  // on a non-square box draws a stadium/pill with straight vertical sides).
+  constexpr int ELLIPSE_SEGS = 48;
+  static lv_point_t s_spool_pts[3][ELLIPSE_SEGS + 1];
+  auto makeEllipse = [](lv_obj_t *p, int idx, int x, int y, int w, int h) {
+    const float rx = (w - 2) * 0.5f;
+    const float ry = (h - 2) * 0.5f;
+    const float cx = w * 0.5f;
+    const float cy = h * 0.5f;
+    for (int i = 0; i <= ELLIPSE_SEGS; i++) {
+      const float a = (float)i * (6.2831853f / (float)ELLIPSE_SEGS);
+      s_spool_pts[idx][i].x = (lv_coord_t)lroundf(cx + rx * cosf(a));
+      s_spool_pts[idx][i].y = (lv_coord_t)lroundf(cy + ry * sinf(a));
+    }
+    lv_obj_t *ln = lv_line_create(p);
+    lv_obj_remove_style_all(ln);
+    lv_obj_set_pos(ln, x, y);
+    lv_line_set_points(ln, s_spool_pts[idx], ELLIPSE_SEGS + 1);
+    lv_obj_set_style_line_color(ln, lv_color_hex(COL_MUTED), 0);
+    lv_obj_set_style_line_width(ln, 2, 0);
+    lv_obj_set_style_line_opa(ln, LV_OPA_70, 0);
+    lv_obj_set_style_line_rounded(ln, true, 0);
+    lv_obj_clear_flag(ln, LV_OBJ_FLAG_CLICKABLE);
+    return ln;
   };
-  makeRing(s_left_empty, 80, 40, 36, 72);
-  makeRing(s_left_empty, 102, 40, 36, 72);
-  makeRing(s_left_empty, 114, 63, 12, 26);
+  makeEllipse(s_left_empty, 0, 80, 40, 36, 72);
+  makeEllipse(s_left_empty, 1, 102, 40, 36, 72);
+  makeEllipse(s_left_empty, 2, 114, 63, 12, 26);
 
   lv_obj_t *l_ns = makeTLabel(s_left_empty, STR_SLIM_NO_SPOOL, &lv_font_montserrat_ext_22, COL_MUTED);
   s_lbl_ns_title = l_ns;
@@ -1896,15 +1908,15 @@ void buildRightCardViews() {
   lv_obj_set_width(l_re_cap, CARD_W - 20);
   lv_obj_set_style_text_align(l_re_cap, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_letter_space(l_re_cap, 1, 0);
-  lv_obj_set_pos(l_re_cap, 10, 56);
+  lv_obj_set_pos(l_re_cap, 10, 50);
 
-  makeWeight(s_wl_re, s_right_empty, 10, 102, CARD_W - 20, true);
+  makeWeight(s_wl_re, s_right_empty, 10, 92, CARD_W - 20, true);
   s_lbl_re_weight = s_wl_re.num;
 
   s_lbl_re_hint = makeLabel(s_right_empty, "Tap to Tare", &lv_font_montserrat_ext_14, COL_MUTED);
   lv_obj_set_width(s_lbl_re_hint, CARD_W - 20);
   lv_obj_set_style_text_align(s_lbl_re_hint, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(s_lbl_re_hint, 10, 160);
+  lv_obj_set_pos(s_lbl_re_hint, 10, 166);
 
   // ---- State 2 & 2b: Gross weight (no spool identified yet) ----
   s_right_gross = makeLayer(s_card_right);
@@ -1913,9 +1925,9 @@ void buildRightCardViews() {
   lv_obj_set_width(l_rg_cap, CARD_W - 20);
   lv_obj_set_style_text_align(l_rg_cap, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_letter_space(l_rg_cap, 1, 0);
-  lv_obj_set_pos(l_rg_cap, 10, 56);
+  lv_obj_set_pos(l_rg_cap, 10, 46);
 
-  makeWeight(s_wl_rg, s_right_gross, 10, 100, CARD_W - 20, true);
+  makeWeight(s_wl_rg, s_right_gross, 10, 86, CARD_W - 20, true);
   setWeight(s_wl_rg, "---", false);
   s_lbl_rg_weight = s_wl_rg.num;
 
@@ -1923,7 +1935,7 @@ void buildRightCardViews() {
                             &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_width(s_lbl_rg_hint, CARD_W - 20);
   lv_obj_set_style_text_align(s_lbl_rg_hint, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(s_lbl_rg_hint, 10, 152);
+  lv_obj_set_pos(s_lbl_rg_hint, 10, 156);
 
   lv_obj_t *bar_empty = lv_obj_create(s_right_gross);
   lv_obj_remove_style_all(bar_empty);
@@ -1939,15 +1951,15 @@ void buildRightCardViews() {
 
   lv_obj_t *l_rr_cap = makeTLabel(s_right_recog, STR_SLIM_NET_WEIGHT, &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_style_text_letter_space(l_rr_cap, 1, 0);
-  lv_obj_set_pos(l_rr_cap, 16, 16);
+  lv_obj_set_pos(l_rr_cap, 16, 14);
 
-  makeWeight(s_wl_rr, s_right_recog, 16, 38, CARD_W - 32, false);
+  makeWeight(s_wl_rr, s_right_recog, 16, 32, CARD_W - 32, false);
   s_lbl_rr_weight = s_wl_rr.num;
 
   s_lbl_rr_sub = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_width(s_lbl_rr_sub, CARD_W - 32);
   lv_label_set_long_mode(s_lbl_rr_sub, LV_LABEL_LONG_DOT);
-  lv_obj_set_pos(s_lbl_rr_sub, 16, 88);
+  lv_obj_set_pos(s_lbl_rr_sub, 16, 92);
 
   lv_obj_t *bar_bg = lv_obj_create(s_right_recog);
   lv_obj_remove_style_all(bar_bg);
@@ -2161,6 +2173,7 @@ void setMainScreenSlim(bool slim) {
   s_mode_loaded = true;
   prefsPutBool(MAIN_LAYOUT_PREF_KEY, slim);
   logSDf("UI: main layout -> %s", slim ? "Slim" : "Detail");
+  uiThemeApplySlimMode(slim);
   applyMainScreenMode();
 }
 
@@ -2199,8 +2212,13 @@ void applyMainScreenMode() {
 //  BUILD: Detail first (unchanged original), Slim layer on top
 // ============================================================
 void buildUI() {
+  const bool slim = mainScreenSlim();
+  // Always build the Detail main screen with the user's original/backend palette
+  // so toggling Slim -> Detail reverts the entire UI cleanly without a reboot.
+  if (slim) uiThemeApplySlimMode(false);
   buildDetailUI();
   s_detail_badge = lbl_burger_badge;
+  if (slim) uiThemeApplySlimMode(true);
   buildSlimLayer();
   applyMainScreenMode();
 }

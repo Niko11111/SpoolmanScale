@@ -16,6 +16,7 @@
 #include "update_badges.h"
 #include "services/backend.h"
 #include "services/user_options.h"
+#include "main_screen.h"
 #include "theme.h"
 
 
@@ -29,9 +30,14 @@ void buildSettingsScreen() {
 
   lv_obj_t *title = lv_label_create(scr_settings);
   lv_label_set_text(title, T(STR_SETTINGS_TITLE));
-  lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_ACCENT), 0);
   lv_obj_set_style_text_font(title, &lv_font_montserrat_ext_18, 0);
-  lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);
+  if (mainScreenSlim()) {
+    lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_INK), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 16, 12);
+  } else {
+    lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_ACCENT), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);
+  }
 
   lv_obj_t *btn_x = lv_btn_create(scr_settings);
   lv_obj_set_size(btn_x, 44, 44);

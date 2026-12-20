@@ -24,6 +24,7 @@
 #include "services/settings_registry.h"
 #include "services/user_options.h"
 #include "hardware/scale_state.h"
+#include "main_screen.h"
 #include "theme.h"
 #include "lang.h"
 
@@ -132,7 +133,7 @@ lv_obj_t* addInfoRow(lv_obj_t* parent, int y, const char* label,
 static lv_style_t s_lb_frame, s_lb_frame_active, s_lb_pressed;
 static lv_style_t s_lb_icon, s_lb_title, s_lb_sub, s_lb_sub_active, s_lb_arrow;
 static lv_style_t s_lb_help, s_lb_help_pressed, s_lb_help_q;
-static bool       s_lb_ready = false;
+static uint32_t   s_lb_gen   = 0;
 
 static void initListBtnText(lv_style_t* st, const lv_font_t* font, uint32_t colour) {
   lv_style_init(st);
@@ -155,7 +156,14 @@ static void initListBtnHelpStyles() {
 }
 
 static void initListBtnStyles() {
-  if (s_lb_ready) return;
+  const uint32_t gen = uiThemeGeneration();
+  if (s_lb_gen == gen) return;
+  if (s_lb_gen != 0) {
+    lv_style_reset(&s_lb_frame); lv_style_reset(&s_lb_frame_active); lv_style_reset(&s_lb_pressed);
+    lv_style_reset(&s_lb_icon); lv_style_reset(&s_lb_title); lv_style_reset(&s_lb_sub);
+    lv_style_reset(&s_lb_sub_active); lv_style_reset(&s_lb_arrow);
+    lv_style_reset(&s_lb_help); lv_style_reset(&s_lb_help_pressed); lv_style_reset(&s_lb_help_q);
+  }
   lv_style_init(&s_lb_frame);
   lv_style_set_bg_color(&s_lb_frame, lv_color_hex(UI_COL_ROW));
   lv_style_set_radius(&s_lb_frame, UI_RADIUS_ROW);
@@ -175,7 +183,7 @@ static void initListBtnStyles() {
   initListBtnText(&s_lb_arrow,      UI_FONT_BODY, UI_COL_INK_FAINT);
   lv_style_set_text_align(&s_lb_arrow, LV_TEXT_ALIGN_RIGHT);
   initListBtnHelpStyles();
-  s_lb_ready = true;
+  s_lb_gen = gen;
 }
 
 // A circled ASCII "?" rather than an icon: FontAwesome's question-circle is
@@ -279,14 +287,18 @@ void markListBtnChosen(lv_obj_t* btn, bool active) {
 #define ROW_SW_COAST_MS 120
 
 static lv_style_t s_sw_main, s_sw_ind_on, s_sw_knob;
-static bool       s_sw_ready = false;
+static uint32_t   s_sw_gen   = 0;
 static uint32_t   s_sw_scroll_tick = 0;
 static bool       s_sw_scroll_seen = false;
 // Press was a finger stopping the coasting list; it must not toggle.
 static bool       s_sw_ignore_tap = false;
 
 static void initSwitchStyles() {
-  if (s_sw_ready) return;
+  const uint32_t gen = uiThemeGeneration();
+  if (s_sw_gen == gen) return;
+  if (s_sw_gen != 0) {
+    lv_style_reset(&s_sw_main); lv_style_reset(&s_sw_ind_on); lv_style_reset(&s_sw_knob);
+  }
   // Off: a quiet grey pill. On: the accent. The knob stays white either way.
   lv_style_init(&s_sw_main);
   lv_style_set_bg_color(&s_sw_main, lv_color_hex(UI_COL_LINE));
@@ -310,7 +322,7 @@ static void initSwitchStyles() {
   lv_style_set_shadow_width(&s_sw_knob, 0);
   // Negative padding shrinks the knob away from the pill's edge.
   lv_style_set_pad_all(&s_sw_knob, -ROW_SW_KNOB_PAD);
-  s_sw_ready = true;
+  s_sw_gen = gen;
 }
 
 // The list reports LV_EVENT_SCROLL for every step of a drag and of the
@@ -578,17 +590,36 @@ void listBtnSetActive(lv_obj_t* btn, bool active) {
   }
 }
 
+void uiStyleBackBtn(lv_obj_t *btn) {
+  if (mainScreenSlim()) {
+    lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_PRESSED);
+  } else {
+    lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_SURFACE), 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
+  }
+  lv_obj_set_style_radius(btn, 8, 0);
+  lv_obj_set_style_shadow_width(btn, 0, 0);
+  lv_obj_set_style_border_width(btn, 0, 0);
+}
+
+void uiStyleSubTitle(lv_obj_t *lbl, lv_coord_t y, bool in_bar) {
+  if (mainScreenSlim()) {
+    lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_INK), 0);
+    lv_obj_align(lbl, in_bar ? LV_ALIGN_LEFT_MID : LV_ALIGN_TOP_LEFT, 52, in_bar ? 0 : y);
+  } else {
+    lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_ACCENT), 0);
+    lv_obj_align(lbl, in_bar ? LV_ALIGN_CENTER : LV_ALIGN_TOP_MID, 0, in_bar ? 0 : y);
+  }
+}
+
 void addBackButton(lv_obj_t *parent, lv_event_cb_t cb) {
   lv_obj_t *btn = lv_btn_create(parent);
   lv_obj_set_size(btn, 44, 44);
   lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 4, 2);
-  // Borderless: just the blue arrow, a soft fill only while the finger is on it.
-  lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_PRESSED);
-  lv_obj_set_style_radius(btn, 8, 0);
-  lv_obj_set_style_shadow_width(btn, 0, 0);
-  lv_obj_set_style_border_width(btn, 0, 0);
+  uiStyleBackBtn(btn);
   lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl = lv_label_create(btn);
   lv_label_set_text(lbl, LV_SYMBOL_LEFT);
@@ -654,9 +685,8 @@ void buildSubHeader(lv_obj_t *parent, const char *title,
 
   lv_obj_t *lbl_title = lv_label_create(parent);
   lv_label_set_text(lbl_title, title);
-  lv_obj_set_style_text_color(lbl_title, lv_color_hex(UI_COL_INK), 0);
   lv_obj_set_style_text_font(lbl_title, &lv_font_montserrat_ext_18, 0);
-  lv_obj_align(lbl_title, LV_ALIGN_TOP_LEFT, 52, 12);   // right beside the back arrow
+  uiStyleSubTitle(lbl_title, 12);
 
   addCloseButton(parent);
 }

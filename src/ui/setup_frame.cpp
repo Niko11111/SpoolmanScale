@@ -5,6 +5,7 @@
 
 #include "app/app_state.h"
 #include "lang.h"
+#include "main_screen.h"
 #include "theme.h"
 #include "ui_common.h"
 
@@ -23,11 +24,17 @@ void setupHeader(lv_obj_t* scr, const char* title, SetupStep step, lv_event_cb_t
   lv_obj_t* t = lv_label_create(scr);
   lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
   lv_obj_set_size(t, SETUP_TITLE_W, lv_font_get_line_height(UI_FONT_TITLE));
-  lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_font(t, UI_FONT_TITLE, 0);
-  lv_obj_set_style_text_color(t, lv_color_hex(UI_COL_ACCENT), 0);
   lv_label_set_text(t, title);
-  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, SETUP_TITLE_Y);
+  if (mainScreenSlim()) {
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_style_text_color(t, lv_color_hex(UI_COL_INK), 0);
+    lv_obj_align(t, LV_ALIGN_TOP_LEFT, back_cb ? 52 : 16, SETUP_TITLE_Y);
+  } else {
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(t, lv_color_hex(UI_COL_ACCENT), 0);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, SETUP_TITLE_Y);
+  }
 
   const int n = setupStepNumber(step);
   if (n <= 0) return;

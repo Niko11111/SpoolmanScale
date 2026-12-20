@@ -446,6 +446,7 @@
     LV_FONT_DECLARE(lv_font_montserrat_ext_32)  \
     LV_FONT_DECLARE(lv_font_montserrat_ext_34)  \
     LV_FONT_DECLARE(lv_font_montserrat_ext_36)  \
+    LV_FONT_DECLARE(lv_font_montserrat_ext_48)  \
     LV_FONT_DECLARE(lv_font_fr_supp_10)  \
     LV_FONT_DECLARE(lv_font_fr_supp_12)  \
     LV_FONT_DECLARE(lv_font_fr_supp_14)  \

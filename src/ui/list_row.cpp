@@ -12,7 +12,7 @@ static lv_style_t s_st_pressed;
 static lv_style_t s_st_text[LR_TEXT_KINDS];
 static lv_style_t s_st_swatch;
 static lv_style_t s_st_hit_frame, s_st_hit_text, s_st_current_frame, s_st_current_text;
-static bool       s_ready = false;
+static uint32_t   s_gen   = 0;
 
 static void initFrames() {
   lv_style_t* spool = &s_st_frame[LR_FRAME_SPOOL];
@@ -77,11 +77,18 @@ static void initMarks() {
 // Once, on the first row: the palette is chosen at boot and fixed until a
 // restart, so the styles never need to follow it.
 static void initStyles() {
-  if (s_ready) return;
+  const uint32_t gen = uiThemeGeneration();
+  if (s_gen == gen) return;
+  if (s_gen != 0) {
+    lv_style_reset(&s_st_frame[0]); lv_style_reset(&s_st_frame[1]); lv_style_reset(&s_st_pressed);
+    for (int k = 0; k < LR_TEXT_KINDS; k++) lv_style_reset(&s_st_text[k]);
+    lv_style_reset(&s_st_swatch); lv_style_reset(&s_st_hit_frame); lv_style_reset(&s_st_hit_text);
+    lv_style_reset(&s_st_current_frame); lv_style_reset(&s_st_current_text);
+  }
   initFrames();
   initTexts();
   initMarks();
-  s_ready = true;
+  s_gen = gen;
 }
 
 lv_obj_t* listRowCreate(lv_obj_t* list, ListRowFrame frame, lv_coord_t w, lv_coord_t h) {
