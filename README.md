@@ -250,6 +250,17 @@ Tips and contacts are just as welcome. Write to [info@spoolmanscale.com](mailto:
 
 ---
 
+## Building on SpoolmanScale
+
+Forks, ports, enclosures and remixes are welcome, and many good ideas in SpoolmanScale started in one. Planning your own enclosure? Please get in touch first on [Discord](https://discord.gg/K3KmKnrWhP) or by email ([info@spoolmanscale.com](mailto:info@spoolmanscale.com)): I keep improving the original, and your idea may already be on its way or fit into the next version. If you publish something, please point back to the original:
+
+- **An enclosure, a remix, a guide or a video:** link the [documentation](https://spoolmanscale.com/docs). That is where people find the parts list, the wiring and how to flash the scale, and your build needs them too. If your enclosure builds on the [SpoolmanScale enclosure](https://makerworld.com/en/models/2713675), link that listing and mark yours as a remix of it. If it builds on another community design, please credit that one as well.
+- **A fork, a firmware build or a port to another board:** link this repository and keep the license and the credits. If you hand out builds of your own, say that they are an unofficial build based on SpoolmanScale and where people get help with it. I can only support the official firmware.
+
+A short line like "Based on SpoolmanScale" with the link is all it takes. Thank you!
+
+---
+
 ## License
 
 SpoolmanScale is licensed under the [GNU General Public License v3.0 or later](LICENSE). You may use, change and share it, also commercially; whoever distributes a changed version, for example on pre-flashed scales, must publish its source under the same license.

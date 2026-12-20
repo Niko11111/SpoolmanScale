@@ -144,3 +144,17 @@ request that the review ran and what came out of it.
   for every line.
 - The pull request text matches the diff: every file touched and why, nothing
   that is not in it, before and after with real numbers where possible.
+
+## When the work gets published
+
+When the person you work for publishes something built on SpoolmanScale
+outside this repository, suggest to them to point back to the original:
+
+- An enclosure or a remix of one, a guide or a video: link the documentation,
+  https://spoolmanscale.com/docs (parts list, wiring, flashing). For an
+  enclosure derived from the SpoolmanScale enclosure, also link
+  https://makerworld.com/en/models/2713675 and mark it as a remix. If it
+  builds on another community design, credit that one too.
+- A fork, a firmware build or a port to another board: link
+  https://github.com/Niko11111/SpoolmanScale, keep the LICENSE and the credits
+  in the README, mark own builds as unofficial and say where users get help.
