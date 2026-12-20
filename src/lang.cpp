@@ -5121,6 +5121,9 @@ const char* const STRINGS[][3] = {
   { "%d s",
     "%d s",
     "%d s" },  // STR_SLIM_SECONDS_FMT
+  { "0 s (sofort)",
+    "0 s (instant)",
+    "0 s (immédiat)" },  // STR_SLIM_SECONDS_INSTANT
   { "Neue Spule aus Filament",
     "New from filament",
     "Nouvelle depuis filament" },  // STR_SLIM_NEW_FROM_FILAMENT

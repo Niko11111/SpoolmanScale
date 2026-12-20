@@ -1,9 +1,9 @@
 {
-  "stable": "v0.9.3-slim.2",
-  "stable_sha256": "0a891976c9b484e21e09d23083df8415790578de00135fd351f703184ef98d8b",
-  "prerelease": "v0.9.3-slim.2",
-  "prerelease_sha256": "0a891976c9b484e21e09d23083df8415790578de00135fd351f703184ef98d8b",
+  "stable": "v0.9.3-slim.3",
+  "stable_sha256": "85a5ad12cdb8fc38ba090d9683f4677ae238fa36c3f4a00e8bf52da6606b26dc",
+  "prerelease": "v0.9.3-slim.3",
+  "prerelease_sha256": "85a5ad12cdb8fc38ba090d9683f4677ae238fa36c3f4a00e8bf52da6606b26dc",
   "url": "https://github.com/rockybeachradio/SpoolmanScale/releases/latest",
-  "prerelease_size": 4181824,
-  "stable_size": 4181824
+  "prerelease_size": 4182944,
+  "stable_size": 4182944
 }

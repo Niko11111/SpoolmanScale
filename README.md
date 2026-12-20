@@ -30,36 +30,38 @@ What the scale can do at a glance is on the [website](https://spoolmanscale.com/
 
 ---
 
-## Slim UI (2-Karten-Layout)
+## Slim UI (two-card layout)
 
 > [!NOTE]
-> Dieser Fork ([rockybeachradio/SpoolmanScale](https://github.com/rockybeachradio/SpoolmanScale), Branch `slim-ui`) baut auf SpoolmanScale **v0.9.3** auf und ergänzt ein aufgeräumtes Hauptdisplay. Versionen heißen wie das Original plus Zusatz, z. B. `v0.9.3-slim.2`.
+> This fork ([rockybeachradio/SpoolmanScale](https://github.com/rockybeachradio/SpoolmanScale), branch `slim-ui`) builds on SpoolmanScale **v0.9.3** and adds a decluttered main display. Versions are named like the original plus a suffix, e.g. `v0.9.3-slim.3`.
 
-Das **Slim-Layout** zeigt auf dem 480×320-Display nur zwei große Karten: links *welche Spule* auf der Waage liegt, rechts *wie viel noch drauf ist*. Alles andere (Details, Standort, Trocknung, AMS …) erreichst du mit einem Tipp auf die linke Karte oder über das Zahnrad.
+The **Slim layout** shows just two large cards on the 480×320 display: on the left *which spool* is on the scale, on the right *how much is left on it*. Everything else (details, location, drying, AMS …) is one tap on the left card or the gear icon away.
 
 | | |
 |---|---|
-| <img src="docs/slim-ui/01-no-spool.png" width="360"><br>**1 · Keine Spule** – Waage leer. Rechts: Tipp zum Tarieren. | <img src="docs/slim-ui/02a-no-nfc-tag.png" width="360"><br>**2a · Spule ohne NFC-Tag** – Tipp auf die linke Karte öffnet *Spule per ID*. Rechts das Bruttogewicht. |
-| <img src="docs/slim-ui/02b-unknown-nfc.png" width="360"><br>**2b · Unbekannter NFC-Tag** – Tipp: Hersteller → Filament wählen, die neue Spule wird angelegt und mit dem Tag verknüpft. | <img src="docs/slim-ui/03-spool-recognized.png" width="360"><br>**3 · Spule erkannt** – linke Karte in Filamentfarbe, rechts Nettogewicht, Fortschrittsbalken und grüne Leiste zum Speichern des Gewichts. |
-| <img src="docs/slim-ui/04-spool-removed.png" width="360"><br>**Spule entfernt** – nach dem Abheben erscheint rechts ein Countdown. Ein Tipp auf *Zurück zum Start* beendet die Wartezeit sofort; wird die Spule rechtzeitig zurückgelegt, verschwindet die Karte wieder. | |
+| <img src="docs/slim-ui/01-no-spool.png" width="360"><br>**1 · No spool** – scale empty. Right: tap to tare. A tappable **↓ Update** pill appears next to the WiFi / BT / FilaMan badges when a new version is available and jumps straight to the GitHub update screen. | <img src="docs/slim-ui/02a-no-nfc-tag.png" width="360"><br>**2a · Spool without NFC tag** – tapping the left card opens *Spool by ID*. Right: the gross weight. |
+| <img src="docs/slim-ui/02b-unknown-nfc.png" width="360"><br>**2b · Unknown NFC tag** – tapping the left card opens the *New / Copy* menu (active spools, archived spools, enter ID, new spool from filament); the tag on the scale is linked to the spool you pick or create. | <img src="docs/slim-ui/03-spool-recognized.png" width="360"><br>**3 · Spool recognized** – left card in the filament colour, right: net weight, progress bar and a green bar to save the weight. |
+| <img src="docs/slim-ui/04-spool-removed.png" width="360"><br>**Spool removed** – after lifting the spool, a countdown appears on the right. Tapping *Back to start* ends the wait at once; if the spool is put back in time, the card disappears again. With a hold time of 0 s the scale returns to *No spool* immediately, without this card. | |
 
-*(Vorschaubilder: nachgezeichnete Darstellung des Layouts in deutscher Sprache.)*
+*(Preview images: redrawn illustration of the layout, in German.)*
 
-### Was ist neu?
+### What's new?
 
-- **Umschalter Slim / Detail** – unter **Settings › Display › Layout**. Slim ist der Standard; *Detail* ist das unveränderte Originaldisplay. Die Umschaltung wirkt sofort und wird gespeichert.
-- **Einstellbare Nachlaufzeit** – ebenfalls unter **Settings › Display › Layout**: **2 s · 5 s · 15 s · 30 s · 60 s** (Standard 60 s). So lange bleibt eine abgehobene Spule (bekannter oder unbekannter NFC-Tag sowie per ID gewählt) noch angezeigt, bevor die Waage zu *Keine Spule* zurückkehrt – genug Zeit, um Standort oder AMS-Fach zu bestätigen.
-- **Deutsch, Englisch, Französisch** – alle Texte des Slim-Layouts folgen der Sprache der Waage, genau wie im Original.
-- **Vereinfachter Anlege-Flow (2b / 2c)** – Hersteller → Filament → neue Spule in FilaMan bzw. Spoolman. Der Ablauf funktioniert mit NFC-Tag (wird verknüpft) und ohne Tag (die neue Spule wird per ID übernommen).
-- **Überarbeitetes „Neu / Kopie“-Menü** – vier gleich große Kacheln im 2×2-Raster (*Aktive Spulen*, *Archivierte Spulen*, *ID eingeben*, *Neue Spule aus Filament*), oben links ein Zurück-Pfeil zu *Spule per ID*, oben rechts das X.
-- **Eigene Updates** – der Update-Button der Waage und die Update-Prüfung ziehen die Firmware aus diesem Fork.
+- **Slim / Detail switch** – under **Settings › Display › Layout**. Slim is the default; *Detail* is the unchanged original display. The switch takes effect immediately and is saved.
+- **Adjustable hold time** – also under **Settings › Display › Layout**: a slider from **0 s (instant) to 60 s** in 1 s steps (default 60 s). It sets how long a lifted spool (known or unknown NFC tag, or selected by ID) stays on screen before the scale returns to *No spool* – long enough to confirm the location or AMS slot. At 0 s the scale returns to *No spool* as soon as the spool is lifted.
+- **iOS-style toggle switches** – every on/off option in the Settings now has a switch on the right of its row. Only a tap on the switch itself toggles it; tapping the row or scrolling (including the coasting of the list after a swipe) never changes a setting, and the list no longer jumps back to the top when you toggle something.
+- **Update shortcut on screen 1** – the amber **↓ Update** pill in the badge row opens the GitHub update menu directly; *Back* returns to the main screen.
+- **German, English, French** – all Slim layout texts follow the scale's language, just like the original.
+- **Simplified create flow (2b / 2c)** – manufacturer → filament → new spool in FilaMan or Spoolman. It works with an NFC tag (which gets linked) and without one (the new spool is taken over by ID).
+- **Reworked "New / Copy" menu** – four equal tiles in a 2×2 grid (*Active spools*, *Archived spools*, *Enter ID*, *New spool from filament*), with a back arrow to *Spool by ID* at the top left and the X at the top right.
+- **Own updates** – the scale's update button and update check pull the firmware from this fork.
 
-### Installieren
+### Installation
 
-- **Erstinstallation / Umstieg vom Original:** den eigenen [Web-Flasher](https://rockybeachradio.github.io/SpoolmanScale/) im Chrome/Edge-Browser öffnen und die Waage per USB flashen (Speicher *nicht* löschen, dann bleiben WLAN-, Backend- und Waagen-Einstellungen erhalten). Alternativ `SpoolmanScale.bin` aus den [Releases](https://github.com/rockybeachradio/SpoolmanScale/releases) im Web-Interface der Waage hochladen.
-- **Danach:** **Settings › System › Firmware Update › Update via GitHub** lädt künftig die neueste Slim-Version.
+- **First install / switching from the original:** open the dedicated [web flasher](https://rockybeachradio.github.io/SpoolmanScale/) in Chrome/Edge and flash the scale over USB (do *not* erase memory, so your WiFi, backend and scale settings are kept). Alternatively, upload `SpoolmanScale.bin` from the [Releases](https://github.com/rockybeachradio/SpoolmanScale/releases) page in the scale's web interface.
+- **Afterwards:** **Settings › System › Firmware Update › Update via GitHub** fetches the latest Slim version from now on.
 
-[![Letztes Slim-Release](https://img.shields.io/github/v/release/rockybeachradio/SpoolmanScale?style=for-the-badge&color=28d49a&label=Slim-Release)](https://github.com/rockybeachradio/SpoolmanScale/releases/latest)
+[![Latest Slim release](https://img.shields.io/github/v/release/rockybeachradio/SpoolmanScale?style=for-the-badge&color=28d49a&label=Slim%20release)](https://github.com/rockybeachradio/SpoolmanScale/releases/latest)
 
 ---
 

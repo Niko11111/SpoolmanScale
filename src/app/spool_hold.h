@@ -18,11 +18,12 @@
 
 // The range of the slider on the Layout tab, in seconds, in steps of one. A
 // stored value outside it (an older build allowed more) is clamped to it.
-#define SPOOL_HOLD_MIN_S         2
+#define SPOOL_HOLD_MIN_S         0   // 0 = back to "no spool" at once
 #define SPOOL_HOLD_MAX_S         60
 
 uint16_t spoolHoldSeconds();
 void     setSpoolHoldSeconds(uint16_t seconds);
+// 0 when the hold time is 0 s: the spool is dropped at once, no return card.
 unsigned long spoolHoldTimeoutMs();
 
 // > 0 while a spool stays shown after its lift, the milliseconds left (at

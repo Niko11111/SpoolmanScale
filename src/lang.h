@@ -2322,6 +2322,7 @@ enum StringID {
   STR_SLIM_HOLD_CAPTION,          // Layout tab: caption over the hold time choices
   STR_SLIM_HOLD_NOTE,             // Layout tab: under the hold time choices
   STR_SLIM_SECONDS_FMT,           // Layout tab: a hold time choice, %d seconds
+  STR_SLIM_SECONDS_INSTANT,       // Layout tab: the hold time 0 s, back to No spool at once
   STR_SLIM_NEW_FROM_FILAMENT,     // New / Copy without a tag: tile for maker -> filament -> new spool
   STR_COUNT
 };

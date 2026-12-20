@@ -447,8 +447,9 @@ static const char *layoutText(int which) {
 
 // "15 s": the hold time as the slider reads it.
 static void holdValueText(lv_obj_t *label, int secs) {
-  char buf[16];
-  snprintf(buf, sizeof(buf), T(STR_SLIM_SECONDS_FMT), secs);
+  char buf[24];
+  if (secs <= 0) snprintf(buf, sizeof(buf), "%s", T(STR_SLIM_SECONDS_INSTANT));
+  else           snprintf(buf, sizeof(buf), T(STR_SLIM_SECONDS_FMT), secs);
   lv_label_set_text(label, buf);
 }
 

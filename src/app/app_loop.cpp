@@ -1481,7 +1481,7 @@ void appLoop() {
                              pick_popup_pending_id > 0) &&
                             millis() - last_tag_seen_ms < hold_ms + REMOVAL_QUESTION_GRACE_MS;
   if (lifted_shown &&
-      ((millis() - last_tag_seen_ms > hold_ms && !question_due) ||
+      (((hold_ms == 0 || millis() - last_tag_seen_ms > hold_ms) && !question_due) ||
        statusClearTaken() || end_now)) {
     // clearTagDisplay() drops sm_id, so the note loses the spool it refers
     // to. Nothing is lost by forgetting it, the weight was written already.
@@ -2040,6 +2040,7 @@ unsigned long tagLiftedRemainingMs() {
   if (tag_present || idSpoolActive() || last_tag_seen_ms == 0) return 0;
   if (!(sm_found || g_tag.uid_str[0])) return 0;   // nothing left on screen to wait out
   const unsigned long hold  = spoolHoldTimeoutMs();
+  if (hold == 0) return 0;   // 0 s = immediate: no return card, the loop clears the display
   const unsigned long since = millis() - last_tag_seen_ms;
   return since < hold ? hold - since : 1;
 }

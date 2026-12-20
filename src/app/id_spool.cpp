@@ -108,7 +108,8 @@ void idSpoolTick() {
     s_lifted_ms = millis();
     s_lift_news = true;
     logSDf("IdSpool: spool %d lifted, shown for %lu s more", s_id, spoolHoldTimeoutMs() / 1000UL);
-  } else if (millis() - s_lifted_ms > spoolHoldTimeoutMs() && !uiMainScreenCovered()) {
+  } else if ((spoolHoldTimeoutMs() == 0 || millis() - s_lifted_ms > spoolHoldTimeoutMs()) &&
+             !uiMainScreenCovered()) {
     endIdSpool("taken off the pad", true);
   }
 }
@@ -123,6 +124,7 @@ bool idSpoolTakeLift(float* load_g) {
 unsigned long idSpoolLiftedRemainingMs() {
   if (!s_active || !s_lifted_ms) return 0;
   const unsigned long hold  = spoolHoldTimeoutMs();
+  if (hold == 0) return 0;   // 0 s = immediate: no return card
   const unsigned long since = millis() - s_lifted_ms;
   return since < hold ? hold - since : 1;
 }
