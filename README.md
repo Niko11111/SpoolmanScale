@@ -1,5 +1,5 @@
 # FORK INFO
-Changes compared to original Repo: Display UI.
+Changes compared to original Repo: Display UI. <br>
 Branch: slim-ui - https://github.com/rockybeachradio/SpoolmanScale/tree/slim-ui
 <br>
 <br>
