@@ -991,26 +991,27 @@ bool slimVisible() {
 }
 
 // Palette matching the approved dark two-card layout
-constexpr uint32_t COL_BG          = 0x141a22;
-constexpr uint32_t COL_CARD        = 0x1e2631;
-constexpr uint32_t COL_CARD_PRESS  = 0x273241;
-constexpr uint32_t COL_LINE        = 0x2e3845;
-constexpr uint32_t COL_TEXT        = 0xf2f4f7;
-constexpr uint32_t COL_MUTED       = 0x94a0b0;
-constexpr uint32_t COL_OK          = 0x2e9b47;
-constexpr uint32_t COL_OK_PRESS    = 0x247d38;
-constexpr uint32_t COL_ERR         = 0xe5484d;
-constexpr uint32_t COL_ERR_BG      = 0x3d1c20;
-constexpr uint32_t COL_ERR_TEXT    = 0xff8a8e;
-constexpr uint32_t COL_WARN        = 0xf08c00;
-constexpr uint32_t COL_WARN_BG     = 0x3d2a10;
+constexpr uint32_t COL_BG          = 0x0f1115;
+constexpr uint32_t COL_CARD        = 0x181b22;
+constexpr uint32_t COL_CARD_PRESS  = 0x222630;
+constexpr uint32_t COL_LINE        = 0x2a2f3a;
+constexpr uint32_t COL_TEXT        = 0xf3f4f6;
+constexpr uint32_t COL_MUTED       = 0x8b92a0;
+constexpr uint32_t COL_OK          = 0x22c55e;
+constexpr uint32_t COL_OK_PRESS    = 0x16a34a;
+constexpr uint32_t COL_ERR         = 0xef4444;
+constexpr uint32_t COL_ERR_BG      = 0x3b1618;
+constexpr uint32_t COL_ERR_TEXT    = 0xf87171;
+constexpr uint32_t COL_WARN        = 0xf59e0b;
+constexpr uint32_t COL_WARN_BG     = 0x3a2a0e;
 constexpr uint32_t COL_WARN_PRESS  = 0x6b4a14;
 constexpr uint32_t COL_WARN_TEXT   = 0xffc266;
-constexpr uint32_t COL_PILL_BLUE   = 0x1d3a5c;
-constexpr uint32_t COL_PILL_BLUE_T = 0x7cc4ff;
+constexpr uint32_t COL_PILL_BLUE   = 0x172a4d;
+constexpr uint32_t COL_PILL_BLUE_T = 0x93c5fd;
 constexpr uint32_t COL_PILL_AMB    = 0x4a3410;
 constexpr uint32_t COL_PILL_AMB_T  = 0xffc266;
-constexpr uint32_t COL_ID_PILL     = 0x1b2027;
+constexpr uint32_t COL_ACCENT      = 0x3b82f6;
+constexpr uint32_t COL_ID_PILL     = 0x1a1d24;
 constexpr uint32_t COL_INK_DARK    = 0x111418;
 constexpr uint32_t COL_SUB_DARK    = 0x3d4652;
 constexpr uint32_t COL_INK_LIGHT   = 0xffffff;
@@ -1095,7 +1096,7 @@ lv_obj_t *s_lbl_save         = nullptr;   // text on that strip: "Save weight", 
 unsigned long s_saved_until  = 0;         // millis() end of the "Saved" confirmation, 0 = none
 bool          s_saved_shown  = false;
 constexpr unsigned long SAVED_FEEDBACK_MS = 1500;
-constexpr uint32_t COL_OK_CALM = 0x1f6a34;   // the strip's green, a shade calmer while it confirms
+constexpr uint32_t COL_OK_CALM = 0x16803c;   // the strip's green, a shade calmer while it confirms
 
 // Cached state to avoid unnecessary LVGL repaints
 CardUiState   s_cur_state        = UI_ST_NONE;
@@ -1151,6 +1152,40 @@ lv_obj_t *makeLabel(lv_obj_t *parent, const char *txt, const lv_font_t *font, ui
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
   return l;
+}
+
+// A weight as the number in the big font with the unit beside it, smaller and
+// muted, sitting on the same baseline. The two labels are placed together, so
+// a centred weight stays centred and a left-aligned one keeps its left edge.
+struct WeightLabel { lv_obj_t *num; lv_obj_t *unit; lv_coord_t x, y, w; bool center; };
+WeightLabel s_wl_re = {}, s_wl_rg = {}, s_wl_rr = {};
+const lv_font_t *const WEIGHT_NUM_FONT  = &lv_font_montserrat_ext_36;
+const lv_font_t *const WEIGHT_UNIT_FONT = &lv_font_montserrat_ext_20;
+constexpr lv_coord_t WEIGHT_UNIT_GAP = 4;
+
+void setWeight(WeightLabel &wl, const char *digits, bool with_unit) {
+  if (!wl.num) return;
+  lv_label_set_text(wl.num, digits);
+  const lv_coord_t wn = uiTextWidth(digits, WEIGHT_NUM_FONT);
+  const lv_coord_t wu = with_unit ? uiTextWidth("g", WEIGHT_UNIT_FONT) : 0;
+  const lv_coord_t total = wn + (with_unit ? WEIGHT_UNIT_GAP + wu : 0);
+  const lv_coord_t x0 = wl.center ? wl.x + (wl.w - total) / 2 : wl.x;
+  lv_obj_set_pos(wl.num, x0, wl.y);
+  if (with_unit) {
+    const lv_coord_t base_num  = WEIGHT_NUM_FONT->line_height  - WEIGHT_NUM_FONT->base_line;
+    const lv_coord_t base_unit = WEIGHT_UNIT_FONT->line_height - WEIGHT_UNIT_FONT->base_line;
+    lv_obj_set_pos(wl.unit, x0 + wn + WEIGHT_UNIT_GAP, wl.y + base_num - base_unit);
+    lv_obj_clear_flag(wl.unit, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(wl.unit, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+void makeWeight(WeightLabel &wl, lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, bool center) {
+  wl.x = x; wl.y = y; wl.w = w; wl.center = center;
+  wl.num  = makeLabel(parent, "0", WEIGHT_NUM_FONT, COL_TEXT);
+  wl.unit = makeLabel(parent, "g", WEIGHT_UNIT_FONT, COL_MUTED);
+  setWeight(wl, "0", true);
 }
 
 // Labels whose text is a table string. Registered when built, so a change of
@@ -1438,11 +1473,11 @@ void refreshTwoCardUI() {
     if (w_i != s_prev_weight_i) {
       s_prev_weight_i = w_i;
       if (w_i == -99998) {
-        lv_label_set_text(s_lbl_re_weight, "---");
+        setWeight(s_wl_re, "---", false);
       } else {
         char buf[20];
-        snprintf(buf, sizeof(buf), "%d g", (w_i == 0 || (w_i > -2 && w_i < 2)) ? 0 : w_i);
-        lv_label_set_text(s_lbl_re_weight, buf);
+        snprintf(buf, sizeof(buf), "%d", (w_i == 0 || (w_i > -2 && w_i < 2)) ? 0 : w_i);
+        setWeight(s_wl_re, buf, true);
       }
     }
 
@@ -1468,11 +1503,11 @@ void refreshTwoCardUI() {
     if (gross_i != s_prev_gross_i) {
       s_prev_gross_i = gross_i;
       if (gross_i == -99998) {
-        lv_label_set_text(s_lbl_rg_weight, "---");
+        setWeight(s_wl_rg, "---", false);
       } else {
         char buf[20];
-        snprintf(buf, sizeof(buf), "%d g", gross_i < 0 ? 0 : gross_i);
-        lv_label_set_text(s_lbl_rg_weight, buf);
+        snprintf(buf, sizeof(buf), "%d", gross_i < 0 ? 0 : gross_i);
+        setWeight(s_wl_rg, buf, true);
       }
     }
 
@@ -1509,7 +1544,7 @@ void refreshTwoCardUI() {
   const uint32_t ink        = is_light ? COL_INK_DARK : COL_INK_LIGHT;
   const uint32_t sub        = is_light ? COL_SUB_DARK : COL_SUB_LIGHT;
   const uint32_t border_col = (!resolved.valid || is_light || lum < 0.04f) ? COL_LINE : card_rgb;
-  const uint32_t bar_col    = (!resolved.valid || is_light || lum < 0.05f) ? COL_OK   : card_rgb;
+  const uint32_t bar_col    = (!resolved.valid || is_light || lum < 0.05f) ? COL_ACCENT : card_rgb;
 
   if (card_rgb != s_prev_card_rgb) {
     s_prev_card_rgb = card_rgb;
@@ -1583,8 +1618,8 @@ void refreshTwoCardUI() {
   if (state_changed || net_i != s_prev_weight_i) {
     s_prev_weight_i = net_i;
     char wbuf[20];
-    snprintf(wbuf, sizeof(wbuf), "%d g", net_i);
-    lv_label_set_text(s_lbl_rr_weight, wbuf);
+    snprintf(wbuf, sizeof(wbuf), "%d", net_i);
+    setWeight(s_wl_rr, wbuf, true);
   }
 
   if (state_changed || gross_i != s_prev_gross_i || tare_i != s_prev_tare_i) {
@@ -1806,7 +1841,7 @@ void buildLeftCardViews() {
   lv_obj_set_style_text_align(l_unk_sub, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l_unk_sub, 10, 174);
 
-  s_lbl_unk_uid = makeLabel(s_left_unknown, "", &lv_font_montserrat_ext_10, 0x6b7785);
+  s_lbl_unk_uid = makeLabel(s_left_unknown, "", &lv_font_montserrat_ext_10, 0x6b7280);
   lv_obj_set_width(s_lbl_unk_uid, CARD_W - 20);
   lv_obj_set_style_text_align(s_lbl_unk_uid, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(s_lbl_unk_uid, LV_LABEL_LONG_DOT);
@@ -1863,10 +1898,8 @@ void buildRightCardViews() {
   lv_obj_set_style_text_letter_space(l_re_cap, 1, 0);
   lv_obj_set_pos(l_re_cap, 10, 56);
 
-  s_lbl_re_weight = makeLabel(s_right_empty, "0 g", &lv_font_montserrat_ext_36, COL_TEXT);
-  lv_obj_set_width(s_lbl_re_weight, CARD_W - 20);
-  lv_obj_set_style_text_align(s_lbl_re_weight, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(s_lbl_re_weight, 10, 102);
+  makeWeight(s_wl_re, s_right_empty, 10, 102, CARD_W - 20, true);
+  s_lbl_re_weight = s_wl_re.num;
 
   s_lbl_re_hint = makeLabel(s_right_empty, "Tap to Tare", &lv_font_montserrat_ext_14, COL_MUTED);
   lv_obj_set_width(s_lbl_re_hint, CARD_W - 20);
@@ -1882,10 +1915,9 @@ void buildRightCardViews() {
   lv_obj_set_style_text_letter_space(l_rg_cap, 1, 0);
   lv_obj_set_pos(l_rg_cap, 10, 56);
 
-  s_lbl_rg_weight = makeLabel(s_right_gross, "---", &lv_font_montserrat_ext_36, COL_TEXT);
-  lv_obj_set_width(s_lbl_rg_weight, CARD_W - 20);
-  lv_obj_set_style_text_align(s_lbl_rg_weight, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(s_lbl_rg_weight, 10, 100);
+  makeWeight(s_wl_rg, s_right_gross, 10, 100, CARD_W - 20, true);
+  setWeight(s_wl_rg, "---", false);
+  s_lbl_rg_weight = s_wl_rg.num;
 
   s_lbl_rg_hint = makeLabel(s_right_gross, "Select spool to calculate net",
                             &lv_font_montserrat_ext_12, COL_MUTED);
@@ -1909,9 +1941,8 @@ void buildRightCardViews() {
   lv_obj_set_style_text_letter_space(l_rr_cap, 1, 0);
   lv_obj_set_pos(l_rr_cap, 16, 16);
 
-  s_lbl_rr_weight = makeLabel(s_right_recog, "0 g", &lv_font_montserrat_ext_36, COL_TEXT);
-  lv_obj_set_width(s_lbl_rr_weight, CARD_W - 32);
-  lv_obj_set_pos(s_lbl_rr_weight, 16, 38);
+  makeWeight(s_wl_rr, s_right_recog, 16, 38, CARD_W - 32, false);
+  s_lbl_rr_weight = s_wl_rr.num;
 
   s_lbl_rr_sub = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_12, COL_MUTED);
   lv_obj_set_width(s_lbl_rr_sub, CARD_W - 32);
@@ -1932,7 +1963,7 @@ void buildRightCardViews() {
   lv_obj_remove_style_all(s_bar_rr_fill);
   lv_obj_set_size(s_bar_rr_fill, 0, 10);
   lv_obj_set_pos(s_bar_rr_fill, 0, 0);
-  lv_obj_set_style_bg_color(s_bar_rr_fill, lv_color_hex(COL_OK), 0);
+  lv_obj_set_style_bg_color(s_bar_rr_fill, lv_color_hex(COL_ACCENT), 0);
   lv_obj_set_style_bg_opa(s_bar_rr_fill, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(s_bar_rr_fill, 5, 0);
   lv_obj_clear_flag(s_bar_rr_fill, LV_OBJ_FLAG_CLICKABLE);

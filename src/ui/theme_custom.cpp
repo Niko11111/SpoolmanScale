@@ -248,6 +248,7 @@ void uiThemeApplyCustom(const UiThemeCustom& c) {
     const uint32_t text = readableOn(c.accent, UI_COL_GROUND);
     UI_COL_ACCENT = text;
     UI_COL_LV_PRIMARY = c.accent;
+    UI_COL_SWITCH_ON  = text;   // a chosen accent still colours the switches
     // The label on a button filled with ACCENT, so measured against that.
     UI_COL_ON_ACCENT = contrast(UI_COL_ON_ACCENT_DARK, text) >= contrast(UI_COL_ON_ACCENT_LIGHT, text)
                        ? UI_COL_ON_ACCENT_DARK : UI_COL_ON_ACCENT_LIGHT;

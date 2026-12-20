@@ -298,7 +298,7 @@ static void initSwitchStyles() {
   lv_style_set_pad_all(&s_sw_main, 0);
 
   lv_style_init(&s_sw_ind_on);
-  lv_style_set_bg_color(&s_sw_ind_on, lv_color_hex(UI_COL_ACCENT));
+  lv_style_set_bg_color(&s_sw_ind_on, lv_color_hex(UI_COL_SWITCH_ON));
   lv_style_set_bg_opa(&s_sw_ind_on, LV_OPA_COVER);
   lv_style_set_radius(&s_sw_ind_on, LV_RADIUS_CIRCLE);
 
@@ -582,8 +582,10 @@ void addBackButton(lv_obj_t *parent, lv_event_cb_t cb) {
   lv_obj_t *btn = lv_btn_create(parent);
   lv_obj_set_size(btn, 44, 44);
   lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 4, 2);
-  lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_SURFACE), 0);
+  // Borderless: just the blue arrow, a soft fill only while the finger is on it.
+  lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, 0);
   lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_PRESSED);
   lv_obj_set_style_radius(btn, 8, 0);
   lv_obj_set_style_shadow_width(btn, 0, 0);
   lv_obj_set_style_border_width(btn, 0, 0);
@@ -652,9 +654,9 @@ void buildSubHeader(lv_obj_t *parent, const char *title,
 
   lv_obj_t *lbl_title = lv_label_create(parent);
   lv_label_set_text(lbl_title, title);
-  lv_obj_set_style_text_color(lbl_title, lv_color_hex(UI_COL_ACCENT), 0);
+  lv_obj_set_style_text_color(lbl_title, lv_color_hex(UI_COL_INK), 0);
   lv_obj_set_style_text_font(lbl_title, &lv_font_montserrat_ext_18, 0);
-  lv_obj_align(lbl_title, LV_ALIGN_TOP_MID, 0, 12);
+  lv_obj_align(lbl_title, LV_ALIGN_TOP_LEFT, 52, 12);   // right beside the back arrow
 
   addCloseButton(parent);
 }

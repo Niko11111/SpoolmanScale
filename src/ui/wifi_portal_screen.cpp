@@ -140,7 +140,8 @@ static void buildWifiPortalScreen() {
     setupHeader(scr_wifi_portal, T(STR_PORTAL_TITLE), SETUP_STEP_WIFI,
                 [](lv_event_t *e) { portal_close_pending = true; });
   } else {
-    portalLabel(scr_wifi_portal, T(STR_PORTAL_TITLE), &lv_font_montserrat_ext_18, UI_COL_ACCENT, 14);
+    lv_obj_t *portal_title = portalLabel(scr_wifi_portal, T(STR_PORTAL_TITLE), &lv_font_montserrat_ext_18, UI_COL_INK, 14);
+    lv_obj_align(portal_title, LV_ALIGN_TOP_LEFT, 52, 14);
     addBackButton(scr_wifi_portal, [](lv_event_t *e) { portal_close_pending = true; });
     addCloseButton(scr_wifi_portal);
   }
