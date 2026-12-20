@@ -4,13 +4,7 @@ Branch: slim-ui - https://github.com/rockybeachradio/SpoolmanScale/tree/slim-ui 
 Details about what is changed compared to the Niko's Repo can be found in the release notes or on this page in the chapter "Slim UI (two-card layout)" <br>
 Pull Request in Niko's Repo: https://github.com/Niko11111/SpoolmanScale/pull/132 <br>
 <br>
-<br>
-<br>
-<br>
-<br>
-<br>
-<br>
-<br>
+
 
 
 ## Slim UI (two-card layout)
@@ -74,6 +68,16 @@ The **Slim layout** shows just two large cards on the 480×320 display: on the l
 ---
 
 
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+
+---
 
 <div align="center">
 <picture>
