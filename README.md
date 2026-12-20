@@ -4,8 +4,10 @@ Branch: slim-ui - https://github.com/rockybeachradio/SpoolmanScale/tree/slim-ui 
 Details about what is changed compared to the Niko's Repo can be found in the release notes or on this page in the chapter "Slim UI (two-card layout)" <br>
 Pull Request in Niko's Repo: https://github.com/Niko11111/SpoolmanScale/pull/132 <br>
 <br>
-
-
+I am more on the side of KIS and designed the UI with what I need for my day by day usage. As everybody is different, I created the UI in a way that both layout can life side by side.<br>
+<br>
+As my Fork is using Niko's Main Branch as base, I will update mine with you releases. When i find the time...<br>
+<br>
 
 ## Slim UI (two-card layout)
 
