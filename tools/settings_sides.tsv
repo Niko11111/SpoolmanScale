@@ -221,3 +221,4 @@ zero_offset	device	ui/factor_screen.cpp:saveTareOffset	-	set while calibrating
 @site	ui/display_screen.cpp	key,row.key	SOUND_ROWS.key	saveBool() below, fed from the sound table
 @wrapper	ui/display_screen.cpp	saveBool	the sound switches save through it
 @site	ui/spool_options_popup.cpp	RECENT_KEYS[i]	RECENT_KEYS	the recent spools, one key per place
+ui_slim	device	ui/display_screen.cpp:buildLayoutTab	-	main screen layout (Slim/Detail) is switched on the scale under Display > Layout

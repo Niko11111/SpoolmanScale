@@ -23,9 +23,20 @@ constexpr uint64_t BETA_PUBLIC = 0;    // "-beta", no counter
 constexpr uint64_t BETA_FINAL  = 999;  // no "beta" in the tag at all
 constexpr int BETA_COUNTER_MAX = 998;
 
-constexpr uint64_t WEIGHT_MAJOR = 1000000000ULL;
-constexpr uint64_t WEIGHT_MINOR = 1000000ULL;
-constexpr uint64_t WEIGHT_PATCH = 1000ULL;
+// Fork builds ("-slim.N", e.g. v0.9.3-slim.1) keep the upstream version and add
+// a suffix. They rank above the final release they are based on and below the
+// next upstream patch:
+//
+//   v0.9.3-beta.1  <  v0.9.3  <  v0.9.3-slim.1  <  v0.9.3-slim.2  <  v0.9.4
+//
+// "-slim" with no counter ranks like "-slim.0". The weights leave room for
+// the counters: slim.N sits at 1000 + N, still far below one patch step.
+constexpr uint64_t SLIM_BASE = 1000;
+constexpr int SLIM_COUNTER_MAX = 998;
+
+constexpr uint64_t WEIGHT_MAJOR = 1000000000000ULL;
+constexpr uint64_t WEIGHT_MINOR = 1000000000ULL;
+constexpr uint64_t WEIGHT_PATCH = 1000000ULL;
 }  // namespace
 
 uint64_t parseVersion(const char* v) {
@@ -47,6 +58,20 @@ uint64_t parseVersion(const char* v) {
       int n = 0;
       if (sscanf(b + 1, "%d", &n) == 1 && n > 0 && n <= BETA_COUNTER_MAX) {
         beta = (uint64_t)n;
+      }
+    }
+  }
+
+  // "-slim[.N]" wins over any beta wording: it is a final release plus a fork
+  // revision.
+  const char* sl = strstr(v, "slim");
+  if (sl) {
+    beta = SLIM_BASE;
+    sl += 4;  // strlen("slim")
+    if (*sl == '.') {
+      int n = 0;
+      if (sscanf(sl + 1, "%d", &n) == 1 && n > 0 && n <= SLIM_COUNTER_MAX) {
+        beta = SLIM_BASE + (uint64_t)n;
       }
     }
   }
