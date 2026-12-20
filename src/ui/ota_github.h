@@ -6,6 +6,9 @@ void showOtaGithubScreen();
 // Same screen, opened from the main screen's update shortcut: Back returns to
 // the main screen instead of the OTA menu.
 void showOtaGithubScreenFromMain();
+// Back from the browser upload screen: reopens this screen without a new
+// automatic check and keeps the origin (System or main screen) it had.
+void showOtaGithubScreenReturn();
 void buildOtaGithubScreen();
 // The screen is deleted from several navigation paths that know nothing of
 // the labels on it, while the parked check and the downgrade path write them

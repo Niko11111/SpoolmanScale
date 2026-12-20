@@ -21,6 +21,7 @@
 #include "confirm_popup.h"
 #include "update_badges.h"
 #include "ui_common.h"
+#include "ota_browser.h"
 
 // The parts of the screen that change after it is built: a ring with one
 // symbol, the headline under it, the two setting rows and the one button.
@@ -31,8 +32,10 @@ static lv_obj_t *gh_row_auto        = nullptr;
 static lv_obj_t *gh_row_pre         = nullptr;
 static lv_obj_t *btn_gh_update      = nullptr;
 static lv_obj_t *lbl_gh_update_btn  = nullptr;
+static lv_obj_t *btn_gh_browser     = nullptr;
 
 void otaGithubForgetLabels() {
+  btn_gh_browser    = nullptr;
   gh_ring           = nullptr;
   gh_ring_ico       = nullptr;
   lbl_gh_status     = nullptr;
@@ -332,6 +335,7 @@ void doGithubOtaFlash(const char* version) {
 
   ghShowStatus(GH_LOOK_BUSY, T(STR_GH_OTA_FLASHING));
   if (btn_gh_update) lv_obj_add_flag(btn_gh_update, LV_OBJ_FLAG_HIDDEN);
+  if (btn_gh_browser) lv_obj_add_flag(btn_gh_browser, LV_OBJ_FLAG_HIDDEN);
   lv_timer_handler();
 
   char ferr[80] = "";
@@ -359,7 +363,9 @@ void doGithubOtaFlash(const char* version) {
 // user never visited.
 static bool s_from_main = false;
 
-static void showOtaGithubImpl() {
+static void ghAutoCheckOnOpen();
+
+static void showOtaGithubImpl(bool auto_check) {
   logSD("SHOW: OtaGithubScreen");
   logSD("UI: Screen -> OTA GitHub");
   otaGithubForgetLabels();
@@ -369,16 +375,23 @@ static void showOtaGithubImpl() {
   buildOtaGithubScreen();
   hideAllOverlays();
   lv_obj_clear_flag(scr_ota_github, LV_OBJ_FLAG_HIDDEN);
+  if (auto_check) ghAutoCheckOnOpen();
 }
 
 void showOtaGithubScreen() {
   s_from_main = false;
-  showOtaGithubImpl();
+  showOtaGithubImpl(true);
 }
 
 void showOtaGithubScreenFromMain() {
   s_from_main = true;
-  showOtaGithubImpl();
+  showOtaGithubImpl(true);
+}
+
+// Back from the browser upload screen: the same screen again, still knowing
+// where it was opened from, and without a second automatic check.
+void showOtaGithubScreenReturn() {
+  showOtaGithubImpl(false);
 }
 
 // The ring, the headline and the installed version: the top half, which says
@@ -413,7 +426,7 @@ static void ghBuildStatus(lv_obj_t *scr) {
 }
 
 // A setting in a half-width row: its name on the left, a switch on the
-// right, the border in the accent while it is on - the settings lists' switch
+// right, neutral border, the switch alone shows the state - the settings lists' switch
 // rows, side by side. Only the switch reacts to a touch.
 static lv_obj_t* ghMakeToggleRow(lv_obj_t *scr, lv_coord_t x, const char *title,
                                  lv_event_cb_t cb) {
@@ -424,6 +437,7 @@ static lv_obj_t* ghMakeToggleRow(lv_obj_t *scr, lv_coord_t x, const char *title,
   lv_obj_set_style_radius(row, UI_RADIUS_ROW, 0);
   lv_obj_set_style_shadow_width(row, 0, 0);
   lv_obj_set_style_border_width(row, 1, 0);
+  lv_obj_set_style_border_color(row, lv_color_hex(UI_COL_ROW_PRESSED), 0);   // neutral: only the switch shows ON
   lv_obj_set_style_pad_all(row, 0, 0);
 
   // The name keeps clear of the switch: 222 px less 14 on the left, the 51 px
@@ -443,7 +457,6 @@ static lv_obj_t* ghMakeToggleRow(lv_obj_t *scr, lv_coord_t x, const char *title,
 
 static void ghPaintToggle(lv_obj_t *row, bool on) {
   if (!row) return;
-  lv_obj_set_style_border_color(row, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_ROW_PRESSED), 0);
   lv_obj_t *sw = lv_obj_get_child(row, -1);
   if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
   else    lv_obj_clear_state(sw, LV_STATE_CHECKED);
@@ -501,18 +514,59 @@ static void ghOnAction(lv_event_t *e) {
   gh_flash_pending = true;
 }
 
+// Two buttons side by side under the switches: the check / install button on
+// the left, "Upload via web browser" on the right. 222 px each with a 12 px
+// gap, the same grid as the two switch rows above them.
+static constexpr lv_coord_t GH_BTN_W = 222;
+static constexpr lv_coord_t GH_BTN_H = 52;
+static constexpr lv_coord_t GH_BTN_Y = 244;
+
+static void ghBuildBrowserButton(lv_obj_t *scr) {
+  btn_gh_browser = lv_btn_create(scr);
+  lv_obj_set_size(btn_gh_browser, GH_BTN_W, GH_BTN_H);
+  lv_obj_set_pos(btn_gh_browser, 246, GH_BTN_Y);
+  lv_obj_set_style_bg_color(btn_gh_browser, lv_color_hex(UI_COL_ROW), 0);
+  lv_obj_set_style_bg_color(btn_gh_browser, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
+  lv_obj_set_style_radius(btn_gh_browser, UI_RADIUS_ROW, 0);
+  lv_obj_set_style_shadow_width(btn_gh_browser, 0, 0);
+  lv_obj_set_style_border_width(btn_gh_browser, 1, 0);
+  lv_obj_set_style_border_color(btn_gh_browser, lv_color_hex(UI_COL_LINE), 0);
+  lv_obj_set_style_pad_all(btn_gh_browser, 0, 0);
+  lv_obj_add_event_cb(btn_gh_browser, [](lv_event_t *e) {
+    logSD("BTN: OtaGithub -> Upload via web browser");
+    showOtaBrowserScreen();
+  }, LV_EVENT_CLICKED, NULL);
+
+  lv_obj_t *lbl = lv_label_create(btn_gh_browser);
+  char buf[64];
+  snprintf(buf, sizeof(buf), "%s  %s", LV_SYMBOL_UPLOAD, T(STR_OTA_BROWSER));
+  lv_label_set_text(lbl, buf);
+  lv_obj_set_style_text_font(lbl, UI_FONT_SMALL, 0);
+  lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_ACCENT), 0);
+  lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(lbl, GH_BTN_W - 20);
+  lv_obj_center(lbl);
+}
+
 static void ghBuildAction(lv_obj_t *scr) {
   btn_gh_update = lv_btn_create(scr);
-  lv_obj_set_size(btn_gh_update, 456, 52);
-  lv_obj_set_pos(btn_gh_update, 12, 244);
+  lv_obj_set_size(btn_gh_update, GH_BTN_W, GH_BTN_H);
+  lv_obj_set_pos(btn_gh_update, 12, GH_BTN_Y);
+  lv_obj_set_style_pad_all(btn_gh_update, 0, 0);
   lv_obj_set_style_radius(btn_gh_update, UI_RADIUS_ROW, 0);
   lv_obj_set_style_shadow_width(btn_gh_update, 0, 0);
   lv_obj_set_style_border_width(btn_gh_update, 1, 0);
   lv_obj_add_event_cb(btn_gh_update, ghOnAction, LV_EVENT_CLICKED, NULL);
 
   lbl_gh_update_btn = lv_label_create(btn_gh_update);
-  lv_obj_set_style_text_font(lbl_gh_update_btn, UI_FONT_BODY, 0);
+  lv_obj_set_style_text_font(lbl_gh_update_btn, UI_FONT_SMALL, 0);
+  lv_obj_set_style_text_align(lbl_gh_update_btn, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(lbl_gh_update_btn, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(lbl_gh_update_btn, GH_BTN_W - 20);
   lv_obj_center(lbl_gh_update_btn);
+
+  ghBuildBrowserButton(scr);
 }
 
 void buildOtaGithubScreen() {
@@ -530,8 +584,8 @@ void buildOtaGithubScreen() {
         showMainScreen();
         return;
       }
-      logSD("BTN: OtaGithub -> Back");
-      show_ota_pending = true;
+      logSD("BTN: OtaGithub -> Back (to System)");
+      show_system_pending = true;
     });
 
   ghBuildStatus(scr_ota_github);
@@ -541,4 +595,17 @@ void buildOtaGithubScreen() {
   ghPaintToggle(gh_row_pre, gh_prerelease);
   ghBuildAction(scr_ota_github);
   ghShowInitial();
+}
+
+// Called by the loop once the screen is up: look for an update without being
+// asked. Only with WiFi, only when nothing is running, and not when the
+// background check already found one (the install button is showing then).
+static void ghAutoCheckOnOpen() {
+  if (!wifi_ok) return;                       // the status line already says so on a tap
+  if (update_available) return;
+  if (gh_check_pending || updateCheckBusy()) return;
+  logSD("OTA: GitHub screen opened -> automatic check");
+  ghShowStatus(GH_LOOK_BUSY, T(STR_GH_OTA_CHECKING));
+  gh_check_pending = true;                    // from the loop, never from the opening call
+  gh_check_wait_since = millis();
 }

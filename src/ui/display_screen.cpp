@@ -115,14 +115,135 @@ void buildDisplayScreen() {
   if (sd_verbose) logSD("[verbose] buildDisplayScreen: done");
 }
 
+// ---------------------------------------------------------------------------
+//  Minute timeouts as sliders (dim / screen off / deep sleep)
+// ---------------------------------------------------------------------------
+enum { TMO_DIM = 0, TMO_OFF = 1, TMO_SLEEP = 2, TMO_COUNT = 3 };
+// Slider ends in minutes. 0 is "never" and sits at the left end. A stage that
+// is on cannot go below its floor (an off or sleep stage of a minute would be
+// shorter than any dim stage that can precede it).
+static const int TMO_MAX[TMO_COUNT]   = { 15, 30, 120 };
+static const int TMO_FLOOR[TMO_COUNT] = { 1,  2,  3 };
+static const char *const TMO_PREF[TMO_COUNT] = { "dim_min", "off_min", "sleep_min" };
+
+static lv_obj_t *s_tmo_slider[TMO_COUNT] = { nullptr, nullptr, nullptr };
+static lv_obj_t *s_tmo_value[TMO_COUNT]  = { nullptr, nullptr, nullptr };
+static int       s_tmo_val[TMO_COUNT]    = { 0, 0, 0 };
+
+static int tmoClamp(int stage, int v) {
+  if (v <= 0) return 0;
+  if (v < TMO_FLOOR[stage]) v = TMO_FLOOR[stage];
+  if (v > TMO_MAX[stage])   v = TMO_MAX[stage];
+  return v;
+}
+
+static void tmoValueText(int stage) {
+  if (!s_tmo_value[stage]) return;
+  char buf[24];
+  if (s_tmo_val[stage] <= 0) copyT(buf, sizeof(buf), STR_SCREENOFF_NEVER);
+  else snprintf(buf, sizeof(buf), T(STR_MINUTES_FMT), s_tmo_val[stage]);
+  lv_label_set_text(s_tmo_value[stage], buf);
+}
+
+// Keeps dim < off < sleep (stages set to never are skipped), holding the stage
+// the finger is on and pushing its neighbours instead. Sliders and labels of
+// the pushed stages follow at once.
+static void tmoNormalize(int anchor) {
+  int last = s_tmo_val[anchor];
+  if (last > 0) {
+    for (int i = anchor + 1; i < TMO_COUNT; i++) {
+      if (s_tmo_val[i] > 0 && s_tmo_val[i] <= last) s_tmo_val[i] = last + 1;
+      if (s_tmo_val[i] > 0) last = s_tmo_val[i];
+    }
+    last = s_tmo_val[anchor];
+    for (int i = anchor - 1; i >= 0; i--) {
+      if (s_tmo_val[i] > 0 && s_tmo_val[i] >= last) s_tmo_val[i] = last - 1;
+      if (s_tmo_val[i] > 0) last = s_tmo_val[i];
+    }
+  }
+  for (int i = 0; i < TMO_COUNT; i++) {
+    s_tmo_val[i] = tmoClamp(i, s_tmo_val[i]);
+    if (s_tmo_slider[i] && lv_slider_get_value(s_tmo_slider[i]) != s_tmo_val[i])
+      lv_slider_set_value(s_tmo_slider[i], s_tmo_val[i], LV_ANIM_OFF);
+    tmoValueText(i);
+  }
+}
+
+static void tmoChanged(lv_event_t *e) {
+  const int stage = (int)(intptr_t)lv_event_get_user_data(e);
+  s_tmo_val[stage] = tmoClamp(stage, lv_slider_get_value(lv_event_get_target(e)));
+  // The floor: dragging up from "never" lands on the first usable minute.
+  if (lv_slider_get_value(lv_event_get_target(e)) != s_tmo_val[stage])
+    lv_slider_set_value(lv_event_get_target(e), s_tmo_val[stage], LV_ANIM_OFF);
+  tmoNormalize(stage);
+}
+
+static void tmoReleased(lv_event_t *e) {
+  const int stage = (int)(intptr_t)lv_event_get_user_data(e);
+  tmoChanged(e);
+  const int cur[TMO_COUNT] = { dim_timeout_ms / 60000, off_timeout_ms / 60000,
+                               sleep_timeout_ms / 60000 };
+  for (int i = 0; i < TMO_COUNT; i++) {
+    if (s_tmo_val[i] == cur[i]) continue;
+    prefsPutUInt(TMO_PREF[i], (uint32_t)s_tmo_val[i]);
+    if (i == TMO_DIM)        dim_timeout_ms   = s_tmo_val[i] * 60000;
+    else if (i == TMO_OFF)   off_timeout_ms   = s_tmo_val[i] * 60000;
+    else                     sleep_timeout_ms = s_tmo_val[i] * 60000;
+    logSDf("UI: %s -> %d min", TMO_PREF[i], s_tmo_val[i]);
+  }
+  (void)stage;
+}
+
+// One stage: the caption centred, its value at the right edge in the accent,
+// the slider underneath (20 px in from both edges, like the brightness one).
+static void tmoBuildRow(lv_obj_t *body, int stage, const char *caption,
+                        int y_lbl, int y_slider, int minutes) {
+  lv_obj_t *lbl = lv_label_create(body);
+  lv_label_set_text(lbl, caption);
+  lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_INK_2), 0);
+  lv_obj_set_style_text_font(lbl, &lv_font_montserrat_ext_16, 0);
+  lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(lbl, LV_ALIGN_TOP_MID, 0, y_lbl);
+
+  s_tmo_val[stage] = tmoClamp(stage, minutes);
+
+  s_tmo_value[stage] = lv_label_create(body);
+  lv_obj_set_width(s_tmo_value[stage], 90);
+  lv_obj_set_style_text_color(s_tmo_value[stage], lv_color_hex(UI_COL_ACCENT), 0);
+  lv_obj_set_style_text_font(s_tmo_value[stage], &lv_font_montserrat_ext_16, 0);
+  lv_obj_set_style_text_align(s_tmo_value[stage], LV_TEXT_ALIGN_RIGHT, 0);
+  lv_obj_set_pos(s_tmo_value[stage], 480 - 20 - 90, y_lbl);
+  tmoValueText(stage);
+
+  lv_obj_t *sl = lv_slider_create(body);
+  s_tmo_slider[stage] = sl;
+  lv_obj_set_size(sl, 440, 20);
+  lv_obj_set_pos(sl, 20, y_slider);
+  lv_obj_set_ext_click_area(sl, 10);
+  lv_slider_set_range(sl, 0, TMO_MAX[stage]);
+  lv_slider_set_value(sl, s_tmo_val[stage], LV_ANIM_OFF);
+  lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(sl, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
+  lv_obj_add_event_cb(sl, tmoChanged,  LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)stage);
+  lv_obj_add_event_cb(sl, tmoReleased, LV_EVENT_RELEASED,      (void *)(intptr_t)stage);
+  // The screen is deleted without notice from many paths: forget the widgets
+  // with it, so a late callback never touches a freed pointer.
+  lv_obj_add_event_cb(sl, [](lv_event_t *e) {
+    const int st = (int)(intptr_t)lv_event_get_user_data(e);
+    s_tmo_slider[st] = nullptr;
+    s_tmo_value[st]  = nullptr;
+  }, LV_EVENT_DELETE, (void *)(intptr_t)stage);
+}
+
 static void buildDisplayTab(lv_obj_t *body) {
   // Row coordinates in one place: a stage is a label plus a button row 22 px
   // under it. Collected here so adding a stage does not mean re-deriving every
   // offset below it by hand.
   const int Y_BRIGHT_LBL = 4,   Y_BRIGHT_SLIDER = 26;
-  const int Y_DIM_LBL    = 58,  Y_DIM_ROW       = 80;
-  const int Y_OFF_LBL    = 128, Y_OFF_ROW       = 150;
-  const int Y_SLEEP_LBL  = 198, Y_SLEEP_ROW     = 220;
+  const int Y_DIM_LBL    = 70,  Y_DIM_ROW       = 96;
+  const int Y_OFF_LBL    = 134, Y_OFF_ROW       = 160;
+  const int Y_SLEEP_LBL  = 198, Y_SLEEP_ROW     = 224;
 
   lv_obj_t *lbl_bright = lv_label_create(body);
   lv_label_set_text(lbl_bright, T(STR_BRIGHT_LABEL));
@@ -154,131 +275,14 @@ static void buildDisplayTab(lv_obj_t *body) {
     Serial.printf("Brightness saved: %d\n", val);
   }, LV_EVENT_RELEASED, NULL);
 
-  // Stages must stay in order: dim, screen off, sleep. Values that would
-  // break it are drawn disabled below. 0 = never, so it never conflicts.
-  const int cur_dim   = dim_timeout_ms / 60000;
-  const int cur_off   = off_timeout_ms / 60000;
-  const int cur_sleep = sleep_timeout_ms / 60000;
-
-  lv_obj_t *lbl_dim = lv_label_create(body);
-  lv_label_set_text(lbl_dim, T(STR_DIM_LABEL));
-  lv_obj_set_style_text_color(lbl_dim, lv_color_hex(UI_COL_INK_2), 0);
-  lv_obj_set_style_text_font(lbl_dim, &lv_font_montserrat_ext_16, 0);
-  lv_obj_set_style_text_align(lbl_dim, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(lbl_dim, LV_ALIGN_TOP_MID, 0, Y_DIM_LBL);
-
-  int dim_vals[] = {1, 2, 5, 10, 0};
-  const int BTN_W = 88, BTN_H = 36, BTN_GAP = 4;   // five buttons now, same spacing as the other rows
-  const int BTN_START_X = (480 - 5*BTN_W - 4*BTN_GAP) / 2;
-  for (int i = 0; i < 5; i++) {
-    lv_obj_t *b = lv_btn_create(body);
-    lv_obj_set_size(b, BTN_W, BTN_H);
-    lv_obj_set_pos(b, BTN_START_X + i * (BTN_W + BTN_GAP), Y_DIM_ROW);
-    bool active = (cur_dim == dim_vals[i]);
-    const bool allowed = dim_vals[i] == 0 ||
-                         ((cur_off == 0 || dim_vals[i] < cur_off) &&
-                          (cur_sleep == 0 || dim_vals[i] < cur_sleep));
-    lv_obj_set_style_radius(b, 8, 0);
-    char buf[16];
-    if (dim_vals[i] == 0) {
-      copyT(buf, sizeof(buf), STR_SCREENOFF_NEVER);
-    } else {
-      snprintf(buf, sizeof(buf), T(STR_MINUTES_FMT), dim_vals[i]);
-    }
-    lv_obj_t *l = lv_label_create(b);
-    lv_label_set_text(l, buf);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_14, 0);
-    lv_obj_center(l);
-    uiSegmentLook(b, active ? SEG_PICKED : allowed ? SEG_OFF : SEG_UNAVAILABLE);
-    lv_obj_add_event_cb(b, [](lv_event_t *e) {
-      int val = (intptr_t)lv_event_get_user_data(e);
-      dim_timeout_ms = val * 60000;
-      prefsPutUInt("dim_min", val);
-      rebuildDisplayScreen();
-      Serial.printf("Dim timeout: %d min\n", val);
-    }, LV_EVENT_CLICKED, (void*)(intptr_t)dim_vals[i]);
-  }
-
-  lv_obj_t *lbl_off = lv_label_create(body);
-  lv_label_set_text(lbl_off, T(STR_SCREENOFF_LABEL));
-  lv_obj_set_style_text_color(lbl_off, lv_color_hex(UI_COL_INK_2), 0);
-  lv_obj_set_style_text_font(lbl_off, &lv_font_montserrat_ext_16, 0);
-  lv_obj_set_style_text_align(lbl_off, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(lbl_off, LV_ALIGN_TOP_MID, 0, Y_OFF_LBL);
-
-  int off_vals[] = {2, 5, 10, 15, 0};
-  const int OFF_BTN_GAP = 4;   // five buttons, same tighter gap as sleep
-  const int OFF_START_X = (480 - 5*BTN_W - 4*OFF_BTN_GAP) / 2;
-  for (int i = 0; i < 5; i++) {
-    lv_obj_t *b = lv_btn_create(body);
-    lv_obj_set_size(b, BTN_W, BTN_H);
-    lv_obj_set_pos(b, OFF_START_X + i * (BTN_W + OFF_BTN_GAP), Y_OFF_ROW);
-    bool active = (cur_off == off_vals[i]);
-    const bool allowed = off_vals[i] == 0 ||
-                         ((cur_dim == 0 || off_vals[i] > cur_dim) &&
-                          (cur_sleep == 0 || off_vals[i] < cur_sleep));
-    lv_obj_set_style_radius(b, 8, 0);
-    char buf[16];
-    if (off_vals[i] == 0) {
-      copyT(buf, sizeof(buf), STR_SCREENOFF_NEVER);
-    } else {
-      snprintf(buf, sizeof(buf), T(STR_MINUTES_FMT), off_vals[i]);
-    }
-    lv_obj_t *l = lv_label_create(b);
-    lv_label_set_text(l, buf);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_14, 0);
-    lv_obj_center(l);
-    uiSegmentLook(b, active ? SEG_PICKED : allowed ? SEG_OFF : SEG_UNAVAILABLE);
-    lv_obj_add_event_cb(b, [](lv_event_t *e) {
-      int val = (intptr_t)lv_event_get_user_data(e);
-      off_timeout_ms = val * 60000;
-      prefsPutUInt("off_min", val);
-      rebuildDisplayScreen();
-      Serial.printf("Screen-off timeout: %d min\n", val);
-    }, LV_EVENT_CLICKED, (void*)(intptr_t)off_vals[i]);
-  }
-
-  lv_obj_t *lbl_sleep = lv_label_create(body);
-  lv_label_set_text(lbl_sleep, T(STR_SLEEP_LABEL));
-  lv_obj_set_style_text_color(lbl_sleep, lv_color_hex(UI_COL_INK_2), 0);
-  lv_obj_set_style_text_font(lbl_sleep, &lv_font_montserrat_ext_16, 0);
-  lv_obj_set_style_text_align(lbl_sleep, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(lbl_sleep, LV_ALIGN_TOP_MID, 0, Y_SLEEP_LBL);
-
-  // 0 means never sleep. Needed for the FilaMan remote link: in deep sleep
-  // the ESP32 is off, so the scale drops out of FilaMan after 180 seconds and
-  // the write-tag trigger cannot reach it at all.
-  int sleep_vals[] = {10, 20, 30, 60, 0};
-  const int SLEEP_BTN_GAP = 4;   // five buttons need a tighter gap than four
-  const int SLEEP_START_X = (480 - 5*BTN_W - 4*SLEEP_BTN_GAP) / 2;
-  for (int i = 0; i < 5; i++) {
-    lv_obj_t *b = lv_btn_create(body);
-    lv_obj_set_size(b, BTN_W, BTN_H);
-    lv_obj_set_pos(b, SLEEP_START_X + i * (BTN_W + SLEEP_BTN_GAP), Y_SLEEP_ROW);
-    bool active = (cur_sleep == sleep_vals[i]);
-    const bool allowed = sleep_vals[i] == 0 ||
-                         ((cur_dim == 0 || sleep_vals[i] > cur_dim) &&
-                          (cur_off == 0 || sleep_vals[i] > cur_off));
-    lv_obj_set_style_radius(b, 8, 0);
-    char buf[16];
-    if (sleep_vals[i] == 0) {
-      copyT(buf, sizeof(buf), STR_SCREENOFF_NEVER);
-    } else {
-      snprintf(buf, sizeof(buf), T(STR_MINUTES_FMT), sleep_vals[i]);
-    }
-    lv_obj_t *l = lv_label_create(b);
-    lv_label_set_text(l, buf);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_14, 0);
-    lv_obj_center(l);
-    uiSegmentLook(b, active ? SEG_PICKED : allowed ? SEG_OFF : SEG_UNAVAILABLE);
-    lv_obj_add_event_cb(b, [](lv_event_t *e) {
-      int val = (intptr_t)lv_event_get_user_data(e);
-      sleep_timeout_ms = val * 60000;
-      prefsPutUInt("sleep_min", val);
-      rebuildDisplayScreen();
-      Serial.printf("Sleep timeout: %d min\n", val);
-    }, LV_EVENT_CLICKED, (void*)(intptr_t)sleep_vals[i]);
-  }
+  // Stages must stay in order: dim < screen off < sleep (0 = never, which
+  // never conflicts). Three sliders, one per stage, in the style of the
+  // brightness slider: the value follows the finger, NVS is written once when
+  // the finger lifts. Moving one stage past a neighbour pushes that neighbour
+  // along (see tmoNormalize()) so the order always holds.
+  tmoBuildRow(body, TMO_DIM,   T(STR_DIM_LABEL),       Y_DIM_LBL,   Y_DIM_ROW,   dim_timeout_ms / 60000);
+  tmoBuildRow(body, TMO_OFF,   T(STR_SCREENOFF_LABEL), Y_OFF_LBL,   Y_OFF_ROW,   off_timeout_ms / 60000);
+  tmoBuildRow(body, TMO_SLEEP, T(STR_SLEEP_LABEL),     Y_SLEEP_LBL, Y_SLEEP_ROW, sleep_timeout_ms / 60000);
 }
 
 // ---------------------------------------------------------------------------

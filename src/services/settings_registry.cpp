@@ -349,7 +349,7 @@ const SettingDesc SETTINGS[] = {
     false, SEC_SCALE, SIDES_DEVICE },
 
   { "auto_loc_popup", SET_BOOL, SC_ALL, &g_auto_loc_popup,
-    STR_BTN_AUTO_LOC_POPUP, 0, 0, LV_SYMBOL_GPS,
+    STR_BTN_AUTO_LOC_POPUP, 0, STR_AUTO_LOC_POPUP_INFO, LV_SYMBOL_GPS,
     0, 0, nullptr,
     nullptr, nullptr, nullptr, OPEN_NONE, nullptr, false,
     false, SEC_SCALE },

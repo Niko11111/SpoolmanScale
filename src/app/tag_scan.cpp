@@ -11,6 +11,7 @@
 #include "app/app_state.h"
 #include "app/perf_monitor.h"
 #include "app/tag_scan_internal.h"
+#include "app/spool_hold.h"
 #include "bambu/bambu_scan.h"
 #include "creality/creality_scan.h"
 #include "hardware/i2c_scan.h"
@@ -42,6 +43,25 @@ using namespace tagscan;
 // right after the write tone. Cleared when the spool demonstrably left the
 // pad: on removal, or when a placement finds loc_left_pad set.
 char tagscan::beeped_uid[24] = "";
+
+// The markers of a removed tag are still standing, see tagScanForgetRemoved().
+static bool removal_forget_pending = false;
+
+static void forgetRemovedNow() {
+  removal_forget_pending = false;
+  ntag_handled_uid[0] = '\0';
+  tagscan::beeped_uid[0] = '\0';   // put back, it beeps again
+  // The spool left before its verdict was in: nothing to paint it
+  // on. The inventory still comes in for cache and index.
+  lookupAbandon();
+  // The card for an unknown spool goes with it; put down again, it
+  // may be asked about again.
+  unknownSpoolForget();
+}
+
+void tagScanForgetRemoved() {
+  if (removal_forget_pending) forgetRemovedNow();
+}
 
 void tagscan::beepOnNewTag(const char *uid_str) {
   if (strcmp(uid_str, beeped_uid) == 0) return;
@@ -323,17 +343,15 @@ static void tagScanNoTag() {
       if (weightSaysSpoolStayed()) {
         logSDf("NFC: tag lost, but the pad still carries %.0fg of %.0fg - kept",
                scale_weight_g, loc_weight_ref);
+      } else if (spoolHoldSeconds() == 0 && sm_found) {
+        // Hold time 0 s: the display clears ~250 ms from now (appLoop()). The
+        // same tag read again within that window must find the screen as it
+        // was - no new lookup, no flicker - so the markers are dropped only
+        // when the display really is cleared.
+        removal_forget_pending = true;
+        logSD("NFC: tag lost, hold time 0 s - 250 ms debounce before clearing");
       } else {
-        ntag_handled_uid[0] = '\0';
-        beeped_uid[0] = '\0';   // put back, it beeps again
-        // The spool left before its verdict was in: nothing to paint it
-        // on. The inventory still comes in for cache and index. Not in
-        // the branch above, where the spool is still there and nothing
-        // would look it up again.
-        lookupAbandon();
-        // The card for an unknown spool goes with it; put down again, it
-        // may be asked about again.
-        unknownSpoolForget();
+        forgetRemovedNow();
       }
       TagSeen::forget();
       link_popup_dismissed = false;   // Reset flag → next spool can show popup

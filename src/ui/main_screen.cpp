@@ -1091,6 +1091,11 @@ lv_obj_t *s_lbl_rr_sub      = nullptr;
 lv_obj_t *s_bar_rr_fill     = nullptr;
 lv_obj_t *s_lbl_rr_pct      = nullptr;
 lv_obj_t *s_strip_save      = nullptr;
+lv_obj_t *s_lbl_save         = nullptr;   // text on that strip: "Save weight", or "Saved" for a moment
+unsigned long s_saved_until  = 0;         // millis() end of the "Saved" confirmation, 0 = none
+bool          s_saved_shown  = false;
+constexpr unsigned long SAVED_FEEDBACK_MS = 1500;
+constexpr uint32_t COL_OK_CALM = 0x1f6a34;   // the strip's green, a shade calmer while it confirms
 
 // Cached state to avoid unnecessary LVGL repaints
 CardUiState   s_cur_state        = UI_ST_NONE;
@@ -1370,6 +1375,30 @@ void applyCardChrome(CardUiState st) {
   }
 }
 
+// The bottom strip of State 3's right card: "Save weight" normally, a calm
+// green "Saved" with a tick for 1.5 s after a weight went through to the
+// backend. `in_state3` is false anywhere else (and on the "spool removed" card),
+// which drops the confirmation at once. `force` repaints after a state or
+// language change.
+void applySavedFeedback(bool in_state3, bool force) {
+  if (!in_state3) s_saved_until = 0;
+  const bool on = s_saved_until != 0 && (long)(millis() - s_saved_until) < 0;
+  if (!on) s_saved_until = 0;
+  if (on == s_saved_shown && !force) return;
+  s_saved_shown = on;
+  if (!s_lbl_save || !s_strip_save) return;
+  if (on) {
+    char buf[48];
+    snprintf(buf, sizeof(buf), LV_SYMBOL_OK "  %s", T(STR_W_SAVED));
+    lv_label_set_text(s_lbl_save, buf);
+    lv_obj_set_style_bg_color(s_strip_save, lv_color_hex(COL_OK_CALM), 0);
+  } else {
+    lv_label_set_text(s_lbl_save, T(STR_SLIM_SAVE_WEIGHT));
+    lv_obj_set_style_bg_color(s_strip_save, lv_color_hex(COL_OK), 0);
+  }
+  lv_obj_center(s_lbl_save);
+}
+
 void refreshTwoCardUI() {
   if (!s_card_left || !s_card_right) return;
 
@@ -1402,6 +1431,7 @@ void refreshTwoCardUI() {
     s_prev_lift_s   = 0xFFFFFFFFUL;
   }
   applyUpdateShortcut();
+  applySavedFeedback(st == UI_ST_RECOGNIZED && !s_lifted_on, state_changed);
 
   if (st == UI_ST_EMPTY) {
     const int w_i = (g_scale_fitted && scale_ready) ? (int)lroundf(scale_weight_g) : -99998;
@@ -1925,6 +1955,7 @@ void buildRightCardViews() {
   lv_obj_set_width(l_save, CARD_W - 20);
   lv_obj_set_style_text_align(l_save, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_center(l_save);
+  s_lbl_save = l_save;
 
   // ---- State 3b: spool lifted, the hold time runs ("spool removed") ----
   // Replaces the right card until the display returns to "no spool" or the
@@ -2141,6 +2172,15 @@ void buildUI() {
   s_detail_badge = lbl_burger_badge;
   buildSlimLayer();
   applyMainScreenMode();
+}
+
+// A weight reached the backend (manual save or Auto-Weight): State 3's strip
+// confirms it for a moment. Picked up by the next refresh, so it is safe from
+// any task context that runs on the UI loop.
+void mainScreenWeightSaved() {
+  s_saved_until = millis() + SAVED_FEEDBACK_MS;
+  if (s_saved_until == 0) s_saved_until = 1;
+  logSD("UI: weight saved -> confirmation strip");
 }
 
 void mainScreenUpdateShortcut(bool update_waiting) {

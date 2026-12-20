@@ -25,6 +25,7 @@
 #include "spoolman_screen.h"
 #include "tare_entry.h"
 #include "weight_button.h"
+#include "main_screen.h"
 #include "weight_popup.h"
 #include "lang.h"
 #include "theme.h"
@@ -100,7 +101,7 @@ static void askFreeTag();
 static bool s_ask_free_tag_pending = false;
 
 static void beepForWeightSave(int rc) {
-  if (backendWriteOk(rc)) soundPlay(SND_WEIGHT_MANUAL);
+  if (backendWriteOk(rc)) { soundPlay(SND_WEIGHT_MANUAL); mainScreenWeightSaved(); }
   else if (rc != PATCH_WEIGHT_ASKING) soundPlay(SND_WEIGHT_FAIL);
 }
 

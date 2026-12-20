@@ -368,6 +368,10 @@ lv_obj_t* addRowSwitch(lv_obj_t* row, lv_obj_t* help, bool on,
 
   if (help) lv_obj_align(help, LV_ALIGN_RIGHT_MID, -ROW_SW_HELP_X, 0);
 
+  // Neutral row: the green switch alone shows the state (clears any accent
+  // border / subtitle makeListBtn() applied for an initially-on row).
+  listBtnSetActive(row, false);
+
   lv_obj_add_event_cb(sw, switchGuard, LV_EVENT_ALL, NULL);
   if (cb) lv_obj_add_event_cb(sw, cb, LV_EVENT_VALUE_CHANGED, user_data);
   return sw;
@@ -375,6 +379,12 @@ lv_obj_t* addRowSwitch(lv_obj_t* row, lv_obj_t* help, bool on,
 
 void listBtnSetActive(lv_obj_t* btn, bool active) {
   initListBtnStyles();
+  // A row that carries an iPhone style switch stays neutral: only the switch
+  // itself shows ON/OFF, never a coloured border or subtitle.
+  const uint32_t nch = lv_obj_get_child_cnt(btn);
+  for (uint32_t i = 0; i < nch; i++) {
+    if (lv_obj_check_type(lv_obj_get_child(btn, (int32_t)i), &lv_switch_class)) { active = false; break; }
+  }
   lv_obj_remove_style(btn, &s_lb_frame_active, 0);
   if (active) lv_obj_add_style(btn, &s_lb_frame_active, 0);
   const uint32_t n = lv_obj_get_child_cnt(btn);

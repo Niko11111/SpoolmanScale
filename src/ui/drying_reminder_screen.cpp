@@ -52,7 +52,7 @@ static void climateSwitch(lv_obj_t *parent) {
   lv_obj_set_style_radius(sw, DRY_CLIMATE_RADIUS, 0);
   lv_obj_set_style_shadow_width(sw, 0, 0);
   lv_obj_set_style_border_width(sw, 1, 0);
-  lv_obj_set_style_border_color(sw, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_LINE), 0);
+  lv_obj_set_style_border_color(sw, lv_color_hex(UI_COL_LINE), 0);   // neutral: the switch shows the state
   lv_obj_set_style_pad_all(sw, 0, 0);
 
   lv_obj_t *title = lv_label_create(sw);

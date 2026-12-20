@@ -34,3 +34,8 @@ void applyMainScreenMode();
 // showUpdateBadges() so a finished check shows or hides it at once; the state
 // changes are handled by the two-card refresh itself.
 void mainScreenUpdateShortcut(bool update_waiting);
+
+// Slim State 3: a weight was saved to the backend (manual Save, or
+// Auto-Weight). The right card's bottom strip shows a green tick and "Saved"
+// for 1.5 s, then goes back to its normal text; leaving State 3 clears it.
+void mainScreenWeightSaved();

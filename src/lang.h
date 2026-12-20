@@ -2324,6 +2324,7 @@ enum StringID {
   STR_SLIM_SECONDS_FMT,           // Layout tab: a hold time choice, %d seconds
   STR_SLIM_SECONDS_INSTANT,       // Layout tab: the hold time 0 s, back to No spool at once
   STR_SLIM_NEW_FROM_FILAMENT,     // New / Copy without a tag: tile for maker -> filament -> new spool
+  STR_AUTO_LOC_POPUP_INFO,        // "?" help of Settings > Spools & scale > Location on removal
   STR_COUNT
 };
 

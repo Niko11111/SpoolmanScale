@@ -17,6 +17,7 @@
 #include "services/ota_state.h"
 #include "ui_common.h"
 #include "update_badges.h"
+#include "ota_github.h"
 #include "web_screen.h"
 #include "reboot_popup.h"
 #include "theme.h"
@@ -165,7 +166,7 @@ void buildSystemScreen() {
 
   lv_obj_t *row_fw =
   addRow(list, LV_SYMBOL_DOWNLOAD, T(STR_BTN_FW_UPDATE), T(STR_BTN_FW_SUB),
-    [](lv_event_t *e){ logSD("BTN: -> OTA"); show_ota_pending = true; });
+    [](lv_event_t *e){ logSD("BTN: System -> Firmware Update (GitHub Update)"); showOtaGithubScreen(); });
 
   // What the screen holds, not the three languages: the room temperature's
   // unit only shows there with a climate sensor, so only then here.

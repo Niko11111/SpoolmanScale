@@ -271,7 +271,8 @@ lv_obj_t* addRowSwitch(lv_obj_t* row, lv_obj_t* help, bool on,
                        lv_event_cb_t cb, void* user_data = nullptr);
 
 // Repaints a row's "on" look (border and subtitle in the accent) without
-// rebuilding the screen, for a switch that changed in place.
+// rebuilding the screen. Rows that carry a switch (addRowSwitch) are always
+// kept neutral: only the switch itself shows the state.
 void listBtnSetActive(lv_obj_t* btn, bool active);
 
 // ---------------------------------------------------------------------------

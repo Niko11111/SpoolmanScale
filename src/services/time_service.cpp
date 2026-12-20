@@ -8,44 +8,62 @@
 #include "services/prefs_store.h"
 
 // A short list rather than every zone there is: these cover where the device
-// actually gets used. The value is the POSIX string the C library wants,
-// rules included, so daylight saving is handled rather than assumed. A zone
-// without daylight saving gets its own row even where one with the same
-// offset exists: Queensland on "Australia Eastern" would run an hour ahead
-// for half the year. Only UTC and CET are addressed by index (below); the
-// preference stores the string, so rows may go anywhere else.
+// actually gets used, ordered west to east like a standard zone picker. The
+// third column is what the picker shows: the UTC offset (with the summer-time
+// offset after the slash) and the typical cities. The value is the POSIX
+// string the C library wants, rules included, so daylight saving is handled
+// rather than assumed. A zone without daylight saving gets its own row even
+// where one with the same offset exists: Queensland on "Australia Eastern"
+// would run an hour ahead for half the year. Only UTC and CET are addressed by
+// index (TZ_INDEX_* below); the preference stores the string, so rows may be
+// added anywhere - keep those two indexes in step when they move.
 const TimeZoneEntry TZ_LIST[] = {
-  { "UTC",                   "UTC0",                            "UTC+0"            },
-  { "Europe (CET/CEST)",     "CET-1CEST,M3.5.0,M10.5.0/3",      "UTC+1 / +2"       },
-  { "Europe (UK)",           "GMT0BST,M3.5.0/1,M10.5.0",        "UTC+0 / +1"       },
-  { "Europe (EET/EEST)",     "EET-2EEST,M3.5.0/3,M10.5.0/4",    "UTC+2 / +3"       },
-  { "Turkey / Moscow",       "<+03>-3",                         "UTC+3"            },
-  { "South Africa",          "SAST-2",                          "UTC+2"            },
-  { "West Africa",           "WAT-1",                           "UTC+1"            },
-  { "Canada Atlantic",       "AST4ADT,M3.2.0,M11.1.0",          "UTC-4 / -3"       },
-  { "US Eastern",            "EST5EDT,M3.2.0,M11.1.0",          "UTC-5 / -4"       },
-  { "US Central",            "CST6CDT,M3.2.0,M11.1.0",          "UTC-6 / -5"       },
-  { "Mexico City",           "CST6",                            "UTC-6"            },
-  { "US Mountain",           "MST7MDT,M3.2.0,M11.1.0",          "UTC-7 / -6"       },
-  { "US Arizona",            "MST7",                            "UTC-7"            },
-  { "US Pacific",            "PST8PDT,M3.2.0,M11.1.0",          "UTC-8 / -7"       },
-  { "US Alaska",             "AKST9AKDT,M3.2.0,M11.1.0",        "UTC-9 / -8"       },
-  { "US Hawaii",             "HST10",                           "UTC-10"           },
-  { "New Zealand",           "NZST-12NZDT,M9.5.0,M4.1.0/3",     "UTC+12 / +13"     },
-  { "Australia Eastern",     "AEST-10AEDT,M10.1.0,M4.1.0/3",    "UTC+10 / +11"     },
-  { "Australia Queensland",  "AEST-10",                         "UTC+10"           },
-  { "Australia Central",     "ACST-9:30ACDT,M10.1.0,M4.1.0/3",  "UTC+9:30 / +10:30"},
-  { "Japan",                 "JST-9",                           "UTC+9"            },
-  { "Singapore",             "<+08>-8",                         "UTC+8"            },
-  { "Thailand / Vietnam",    "<+07>-7",                         "UTC+7"            },
-  { "India",                 "IST-5:30",                        "UTC+5:30"         },
-  { "Gulf (Dubai)",          "<+04>-4",                         "UTC+4"            },
-  { "Brazil (Sao Paulo)",    "<-03>3",                          "UTC-3"            },
+  { "Samoa",                  "SST11",                            "UTC-11 - Pago Pago, Midway" },
+  { "US Hawaii",              "HST10",                            "UTC-10 - Honolulu" },
+  { "US Alaska",              "AKST9AKDT,M3.2.0,M11.1.0",         "UTC-9 / -8 - Anchorage" },
+  { "US Pacific",             "PST8PDT,M3.2.0,M11.1.0",           "UTC-8 / -7 - Los Angeles, Vancouver" },
+  { "US Arizona",             "MST7",                             "UTC-7 - Phoenix" },
+  { "US Mountain",            "MST7MDT,M3.2.0,M11.1.0",           "UTC-7 / -6 - Denver, Calgary" },
+  { "Mexico City",            "CST6",                             "UTC-6 - Mexico City, Guatemala" },
+  { "US Central",             "CST6CDT,M3.2.0,M11.1.0",           "UTC-6 / -5 - Chicago, Dallas" },
+  { "Colombia / Peru",        "<-05>5",                           "UTC-5 - Bogota, Lima" },
+  { "US Eastern",             "EST5EDT,M3.2.0,M11.1.0",           "UTC-5 / -4 - New York, Toronto" },
+  { "Venezuela / Bolivia",    "<-04>4",                           "UTC-4 - Caracas, La Paz" },
+  { "Canada Atlantic",        "AST4ADT,M3.2.0,M11.1.0",           "UTC-4 / -3 - Halifax" },
+  { "Newfoundland",           "NST3:30NDT,M3.2.0,M11.1.0",        "UTC-3:30 / -2:30 - St. John's" },
+  { "Brazil (Sao Paulo)",     "<-03>3",                           "UTC-3 - Sao Paulo, Buenos Aires" },
+  { "Mid-Atlantic",           "<-02>2",                           "UTC-2 - South Georgia, Noronha" },
+  { "Azores",                 "<-01>1<+00>,M3.5.0/0,M10.5.0/1",   "UTC-1 / +0 - Ponta Delgada" },
+  { "UTC",                    "UTC0",                             "UTC+0 - Reykjavik, Dakar" },
+  { "Europe (UK)",            "GMT0BST,M3.5.0/1,M10.5.0",         "UTC+0 / +1 - London, Dublin, Lisbon" },
+  { "Europe (CET/CEST)",      "CET-1CEST,M3.5.0,M10.5.0/3",       "UTC+1 / +2 - Berlin, Paris, Rome" },
+  { "West Africa",            "WAT-1",                            "UTC+1 - Lagos, Kinshasa" },
+  { "Europe (EET/EEST)",      "EET-2EEST,M3.5.0/3,M10.5.0/4",     "UTC+2 / +3 - Athens, Helsinki, Kyiv" },
+  { "South Africa",           "SAST-2",                           "UTC+2 - Johannesburg, Cape Town" },
+  { "Turkey / Moscow",        "<+03>-3",                          "UTC+3 - Istanbul, Moscow" },
+  { "Iran",                   "<+0330>-3:30",                     "UTC+3:30 - Tehran" },
+  { "Gulf (Dubai)",           "<+04>-4",                          "UTC+4 - Dubai, Abu Dhabi" },
+  { "Afghanistan",            "<+0430>-4:30",                     "UTC+4:30 - Kabul" },
+  { "Pakistan / Uzbekistan",  "<+05>-5",                          "UTC+5 - Karachi, Tashkent" },
+  { "India",                  "IST-5:30",                         "UTC+5:30 - Mumbai, New Delhi" },
+  { "Nepal",                  "<+0545>-5:45",                     "UTC+5:45 - Kathmandu" },
+  { "Bangladesh / Kazakhstan", "<+06>-6",                          "UTC+6 - Dhaka, Almaty" },
+  { "Myanmar",                "<+0630>-6:30",                     "UTC+6:30 - Yangon" },
+  { "Thailand / Vietnam",     "<+07>-7",                          "UTC+7 - Bangkok, Hanoi, Jakarta" },
+  { "Singapore",              "<+08>-8",                          "UTC+8 - Singapore, Beijing, Hong Kong" },
+  { "Japan",                  "JST-9",                            "UTC+9 - Tokyo, Seoul" },
+  { "Australia Darwin",       "ACST-9:30",                        "UTC+9:30 - Darwin" },
+  { "Australia Central",      "ACST-9:30ACDT,M10.1.0,M4.1.0/3",   "UTC+9:30 / +10:30 - Adelaide" },
+  { "Australia Queensland",   "AEST-10",                          "UTC+10 - Brisbane" },
+  { "Australia Eastern",      "AEST-10AEDT,M10.1.0,M4.1.0/3",     "UTC+10 / +11 - Sydney, Melbourne" },
+  { "Solomon / New Caledonia", "<+11>-11",                         "UTC+11 - Noumea, Honiara" },
+  { "Fiji",                   "<+12>-12",                         "UTC+12 - Suva, Kamchatka" },
+  { "New Zealand",            "NZST-12NZDT,M9.5.0,M4.1.0/3",      "UTC+12 / +13 - Auckland, Wellington" },
 };
 const size_t TZ_COUNT = sizeof(TZ_LIST) / sizeof(TZ_LIST[0]);
 
-#define TZ_INDEX_CET  1
-#define TZ_INDEX_UTC  0
+#define TZ_INDEX_CET  18   // "Europe (CET/CEST)"
+#define TZ_INDEX_UTC  16   // "UTC"
 
 // Read straight from preferences rather than through lang.h. The language
 // screen writes this key, and going through the header would drag the T()

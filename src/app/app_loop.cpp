@@ -169,6 +169,10 @@ namespace {
 // A removal question still pending when it runs out gets this long to be asked.
 constexpr unsigned long REMOVAL_QUESTION_GRACE_MS = 4000;
 
+// Hold time 0 s: how long the display waits after the tag is declared gone
+// before it falls back to State 1 (see the clear block in appLoop()).
+constexpr unsigned long HOLD0_DEBOUNCE_MS = 250;
+
 constexpr unsigned long LOC_DEBOUNCE_MS = 2500;
 // With the drop confirmed the removal itself is settled, so this only covers
 // a spool lifted to be set down again a moment later. It used to be 1200 ms,
@@ -275,7 +279,7 @@ static void autoWeightSettled(float gross) {
   const int code = unchanged ? 0 : patchSpoolmanWeight(netto);
   if (!unchanged) {
     weightButtonAfterWrite(code, netto);
-    if (backendWriteOk(code)) soundPlay(SND_WEIGHT_OK);
+    if (backendWriteOk(code)) { soundPlay(SND_WEIGHT_OK); mainScreenWeightSaved(); }
     else if (code != PATCH_WEIGHT_ASKING) soundPlay(SND_WEIGHT_FAIL);
   }
   // Remembered either way, so a yes on removal can still open the window;
@@ -1204,10 +1208,9 @@ void appLoop() {
 
   if (show_ota_pending) {
     show_ota_pending = false;
-    if (scr_ota) { lv_obj_del(scr_ota); scr_ota = nullptr; }
-    buildOtaScreen();
-    hideAllOverlays();
-    lv_obj_clear_flag(scr_ota, LV_OBJ_FLAG_HIDDEN);
+    // The intermediate two-tile menu is gone: Back from the browser upload
+    // lands on GitHub Update, which knows where it was opened from.
+    showOtaGithubScreenReturn();
   }
   if (show_info_pending) {
     show_info_pending = false;
@@ -1480,9 +1483,19 @@ void appLoop() {
   const bool question_due = (loc_popup_pending_id > 0 || ams_popup_pending_id > 0 ||
                              pick_popup_pending_id > 0) &&
                             millis() - last_tag_seen_ms < hold_ms + REMOVAL_QUESTION_GRACE_MS;
+  // Hold time 0 s clears at once - but not on the very first pass without the
+  // tag: a reader that skips one cycle would flash State 1 for a blink. The
+  // display waits HOLD0_DEBOUNCE_MS; the same tag read again in that time
+  // keeps State 3 exactly as it is, and no return card is shown meanwhile
+  // (spoolLiftedRemainingMs() is 0 for a hold time of 0 s). A tap on the clear
+  // button still ends it immediately.
+  const unsigned long since_tag = millis() - last_tag_seen_ms;
+  const bool hold_over = (hold_ms == 0) ? (since_tag >= HOLD0_DEBOUNCE_MS)
+                                        : (since_tag > hold_ms);
   if (lifted_shown &&
-      (((hold_ms == 0 || millis() - last_tag_seen_ms > hold_ms) && !question_due) ||
+      ((hold_over && !question_due) ||
        statusClearTaken() || end_now)) {
+    tagScanForgetRemoved();   // markers a 0 s hold time kept for the debounce
     // clearTagDisplay() drops sm_id, so the note loses the spool it refers
     // to. Nothing is lost by forgetting it, the weight was written already.
     if (amsHasPending() && !isAmsAssignPopupOpen()) amsDropPending();
