@@ -256,6 +256,24 @@ lv_obj_t* makeListBtn(lv_obj_t* list, const char* ico_sym, const char* title,
 // button is built before the arrow, so a row with both still ends in the arrow.
 void markListBtnChosen(lv_obj_t* btn, bool active);
 
+// The iPhone-style switch of an ON/OFF row. It takes the place of the arrow
+// that makeListBtn() put last: the arrow is hidden and the row stops being
+// clickable, so a tap on the title, the subtitle or the row's background does
+// nothing and a drag that starts anywhere on the row scrolls the list. Only a
+// tap on the switch itself changes the value, and LVGL does not count a press
+// that turned into a scroll as a tap. A press that merely stops a list still
+// coasting after a flick is ignored as well, so stopping the list can never
+// flip the switch under the finger.
+// `help` is the "?" circle of the row (or null); it is moved left of the
+// switch. `cb` runs on LV_EVENT_VALUE_CHANGED with the switch as target;
+// read the new state with lv_obj_has_state(target, LV_STATE_CHECKED).
+lv_obj_t* addRowSwitch(lv_obj_t* row, lv_obj_t* help, bool on,
+                       lv_event_cb_t cb, void* user_data = nullptr);
+
+// Repaints a row's "on" look (border and subtitle in the accent) without
+// rebuilding the screen, for a switch that changed in place.
+void listBtnSetActive(lv_obj_t* btn, bool active);
+
 // ---------------------------------------------------------------------------
 //  Settings rows, built from services/settings_registry.h
 // ---------------------------------------------------------------------------
@@ -265,6 +283,8 @@ struct SettingDesc;
 // Marked with UI_FLAG_OPTION_LIST, so a screen rebuilt in place can find it
 // and keep its scroll offset (ui/settings_refresh.cpp).
 #define UI_FLAG_OPTION_LIST LV_OBJ_FLAG_USER_1
+// Set on a list once addRowSwitch() watches it scroll. Not for other use.
+#define UI_FLAG_SWITCH_WATCH LV_OBJ_FLAG_USER_2
 lv_obj_t* buildOptionList(lv_obj_t* parent);
 
 // A quiet heading inside such a list, over the rows that belong together

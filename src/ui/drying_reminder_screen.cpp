@@ -41,8 +41,8 @@
 #define DRY_CLIMATE_PAD_X   14
 #define DRY_CLIMATE_RADIUS  10
 
-// Count the room climate in: the house switch, whole button, state on the
-// right, green frame while on.
+// Count the room climate in: the house switch, a frame with the iPhone
+// switch on the right, green frame while on. Only the switch reacts to a touch.
 static void climateSwitch(lv_obj_t *parent) {
   lv_obj_t *sw = lv_btn_create(parent);
   lv_obj_set_size(sw, DRY_CLIMATE_SW_W, CLIMATE_ENTRY_ROW_H);
@@ -54,10 +54,6 @@ static void climateSwitch(lv_obj_t *parent) {
   lv_obj_set_style_border_width(sw, 1, 0);
   lv_obj_set_style_border_color(sw, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_LINE), 0);
   lv_obj_set_style_pad_all(sw, 0, 0);
-  lv_obj_add_event_cb(sw, [](lv_event_t *e) {
-    dryingSetClimate(!g_dry_climate);
-    show_drying_reminder_pending = true;
-  }, LV_EVENT_CLICKED, nullptr);
 
   lv_obj_t *title = lv_label_create(sw);
   lv_label_set_text(title, T(STR_DRY_CLIMATE_SWITCH));
@@ -65,11 +61,14 @@ static void climateSwitch(lv_obj_t *parent) {
   lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_INK), 0);
   lv_obj_align(title, LV_ALIGN_LEFT_MID, DRY_CLIMATE_PAD_X, 0);
 
-  lv_obj_t *state = lv_label_create(sw);
-  lv_label_set_text(state, T(g_dry_climate ? STR_ON : STR_OFF));
-  lv_obj_set_style_text_font(state, UI_FONT_SMALL, 0);
-  lv_obj_set_style_text_color(state, lv_color_hex(g_dry_climate ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
-  lv_obj_align(state, LV_ALIGN_RIGHT_MID, -DRY_CLIMATE_PAD_X, 0);
+  // Room for the switch: the title ends before it.
+  lv_obj_set_width(title, DRY_CLIMATE_SW_W - DRY_CLIMATE_PAD_X - 51 - 14 - 8);
+  lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+
+  addRowSwitch(sw, nullptr, g_dry_climate, [](lv_event_t *e) {
+    dryingSetClimate(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+    show_drying_reminder_pending = true;
+  });
 }
 
 // The same place in every mode: below the content, above the footnote.

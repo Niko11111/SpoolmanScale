@@ -302,17 +302,6 @@ static void saveBool(const char *key, bool v) {
   if (!prefsPutBool(key, v)) logSDf("Sound: saving %s failed, lost on restart", key);
 }
 
-// ON/OFF where the arrow would be, the way addSettingRow() shows a switch.
-static void showOnOff(lv_obj_t *btn, bool on) {
-  lv_obj_t *arr = lv_obj_get_child(btn, -1);
-  if (!arr) return;
-  char buf_v[8];
-  copyT(buf_v, sizeof(buf_v), on ? STR_ON : STR_OFF);
-  lv_label_set_text(arr, buf_v);
-  lv_obj_set_style_text_color(arr, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
-  lv_obj_set_style_text_font(arr, UI_FONT_SMALL, 0);
-}
-
 // One switchable event group. Every tone the group can play is listed, so
 // switching it on lets you hear all of them once.
 struct SoundRow {
@@ -335,14 +324,17 @@ static const SoundRow SOUND_ROWS[] = {
 };
 static const int SOUND_ROW_COUNT = sizeof(SOUND_ROWS) / sizeof(SOUND_ROWS[0]);
 
-static void soundRowClicked(lv_event_t *e) {
+// The switch of one event group. Nothing else on the tab depends on it, so the
+// row is repainted where it stands and the list stays where it is.
+static void soundRowChanged(lv_event_t *e) {
   const int i = (int)(intptr_t)lv_event_get_user_data(e);
   if (i < 0 || i >= SOUND_ROW_COUNT) return;
+  lv_obj_t *sw = lv_event_get_target(e);
   const SoundRow &row = SOUND_ROWS[i];
-  *row.value = !*row.value;
+  *row.value = lv_obj_has_state(sw, LV_STATE_CHECKED);
   saveBool(row.key, *row.value);
   if (*row.value) soundPreview(row.tones, row.count);
-  rebuildSoundTab();
+  listBtnSetActive(lv_obj_get_parent(sw), *row.value);
 }
 
 // Slider geometry inside a 456 x 64 list row: it starts right of the title
@@ -414,8 +406,7 @@ static void buildSoundEventRows(lv_obj_t *list) {
     copyT(buf_t, sizeof(buf_t), SOUND_ROWS[i].title);
     const bool on = *SOUND_ROWS[i].value;
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_BELL, buf_t, nullptr, on);
-    showOnOff(btn, on);
-    lv_obj_add_event_cb(btn, soundRowClicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    addRowSwitch(btn, nullptr, on, soundRowChanged, (void *)(intptr_t)i);
   }
 }
 
@@ -426,14 +417,14 @@ static void buildSoundTab(lv_obj_t *scr) {
   copyT(buf_t, sizeof(buf_t), STR_SOUND_TITLE);
   copyT(buf_s, sizeof(buf_s), STR_SOUND_SUB);
   lv_obj_t *master = makeListBtn(list, LV_SYMBOL_VOLUME_MAX, buf_t, buf_s, g_sound_on);
-  showOnOff(master, g_sound_on);
-  lv_obj_add_event_cb(master, [](lv_event_t *e) {
-    g_sound_on = !g_sound_on;
+  // The rows below appear and disappear with it, so this one rebuilds the tab.
+  addRowSwitch(master, nullptr, g_sound_on, [](lv_event_t *e) {
+    g_sound_on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
     saveBool("snd_on", g_sound_on);
     logSDf("Sound: %s", g_sound_on ? "on" : "off");
     if (g_sound_on) soundPlay(SND_TEST);
     rebuildSoundTab();
-  }, LV_EVENT_CLICKED, NULL);
+  });
 
   if (g_sound_on) buildSoundEventRows(list);
 
@@ -452,6 +443,13 @@ static const char *layoutText(int which) {
   static const int ids[4] = { STR_SLIM_LAYOUT_CAPTION, STR_SLIM_LAYOUT_SLIM_HINT,
                               STR_SLIM_LAYOUT_DETAIL_HINT, STR_SLIM_LAYOUT_NOTE };
   return T(ids[which]);
+}
+
+// "15 s": the hold time as the slider reads it.
+static void holdValueText(lv_obj_t *label, int secs) {
+  char buf[16];
+  snprintf(buf, sizeof(buf), T(STR_SLIM_SECONDS_FMT), secs);
+  lv_label_set_text(label, buf);
 }
 
 static void buildLayoutTab(lv_obj_t *scr) {
@@ -511,41 +509,48 @@ static void buildLayoutTab(lv_obj_t *scr) {
   lv_obj_align(note, LV_ALIGN_TOP_MID, 0, Y + BTN_H + 8);
 
   // ---- How long a lifted spool stays shown (was a fixed minute) ----
+
   lv_obj_t *hold_cap = lv_label_create(body);
   lv_label_set_text(hold_cap, T(STR_SLIM_HOLD_CAPTION));
   lv_obj_set_style_text_color(hold_cap, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(hold_cap, &lv_font_montserrat_ext_16, 0);
   lv_obj_align(hold_cap, LV_ALIGN_TOP_MID, 0, 152);
 
-  static const int hold_vals[] = SPOOL_HOLD_STAGES;
-  const int N = (int)(sizeof(hold_vals) / sizeof(hold_vals[0]));
-  const int HB_W = 84, HB_H = 40, HB_GAP = 8, HB_Y = 176;
-  const int hx0 = (480 - N * HB_W - (N - 1) * HB_GAP) / 2;
-  const int cur = spoolHoldSeconds();
-  for (int i = 0; i < N; i++) {
-    lv_obj_t *b = lv_btn_create(body);
-    lv_obj_set_size(b, HB_W, HB_H);
-    lv_obj_set_pos(b, hx0 + i * (HB_W + HB_GAP), HB_Y);
-    lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
-    char buf[16];
-    snprintf(buf, sizeof(buf), T(STR_SLIM_SECONDS_FMT), hold_vals[i]);
-    lv_obj_t *l = lv_label_create(b);
-    lv_label_set_text(l, buf);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_16, 0);
-    lv_obj_center(l);
-    uiSegmentLook(b, (cur == hold_vals[i]) ? SEG_PICKED : SEG_OFF);
-    lv_obj_add_event_cb(b, [](lv_event_t *e) {
-      const int secs = (int)(intptr_t)lv_event_get_user_data(e);
-      if (secs == (int)spoolHoldSeconds()) return;
-      setSpoolHoldSeconds((uint16_t)secs);   // saved in NVS, valid at once
-      logSDf("UI: spool hold time -> %d s", secs);
-      rebuildDisplayScreen();
-    }, LV_EVENT_CLICKED, (void *)(intptr_t)hold_vals[i]);
-  }
+  // A slider from 2 to 60 s in steps of a second, laid out like the brightness
+  // slider on the Display tab. The value beside it follows the finger; NVS is
+  // written once, when the finger lifts, not on every step of the drag.
+  const int HS_X = 20, HS_W = 440, HS_H = 20, HS_Y = 184, HS_VAL_Y = 206;
+  const int HS_EXT_HIT = 16;   // the track is 20 px; this makes the touch area 52 px high
+  lv_obj_t *hold_val = lv_label_create(body);
+  lv_obj_set_style_text_color(hold_val, lv_color_hex(UI_COL_ACCENT), 0);
+  lv_obj_set_style_text_font(hold_val, &lv_font_montserrat_ext_16, 0);
+  lv_obj_set_style_text_align(hold_val, LV_TEXT_ALIGN_CENTER, 0);
+  holdValueText(hold_val, spoolHoldSeconds());
+  lv_obj_align(hold_val, LV_ALIGN_TOP_MID, 0, HS_VAL_Y);
+
+  lv_obj_t *hold_slider = lv_slider_create(body);
+  lv_obj_set_size(hold_slider, HS_W, HS_H);
+  lv_obj_set_pos(hold_slider, HS_X, HS_Y);
+  lv_obj_set_ext_click_area(hold_slider, HS_EXT_HIT);
+  lv_slider_set_range(hold_slider, SPOOL_HOLD_MIN_S, SPOOL_HOLD_MAX_S);
+  lv_slider_set_value(hold_slider, spoolHoldSeconds(), LV_ANIM_OFF);
+  lv_obj_set_style_bg_color(hold_slider, lv_color_hex(UI_COL_LINE), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(hold_slider, lv_color_hex(UI_COL_ACCENT), LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(hold_slider, lv_color_hex(UI_COL_ACCENT), LV_PART_KNOB);
+  lv_obj_add_event_cb(hold_slider, [](lv_event_t *e) {
+    holdValueText((lv_obj_t *)lv_event_get_user_data(e),
+                  lv_slider_get_value(lv_event_get_target(e)));
+  }, LV_EVENT_VALUE_CHANGED, hold_val);
+  lv_obj_add_event_cb(hold_slider, [](lv_event_t *e) {
+    const int secs = lv_slider_get_value(lv_event_get_target(e));
+    if (secs == (int)spoolHoldSeconds()) return;
+    setSpoolHoldSeconds((uint16_t)secs);   // saved in NVS, valid at once
+    logSDf("UI: spool hold time -> %d s", secs);
+  }, LV_EVENT_RELEASED, NULL);
 
   lv_obj_t *hold_note = lv_label_create(body);
   lv_label_set_text(hold_note, T(STR_SLIM_HOLD_NOTE));
   lv_obj_set_style_text_color(hold_note, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(hold_note, &lv_font_montserrat_ext_14, 0);
-  lv_obj_align(hold_note, LV_ALIGN_TOP_MID, 0, HB_Y + HB_H + 10);
+  lv_obj_align(hold_note, LV_ALIGN_TOP_MID, 0, HS_VAL_Y + 24);
 }

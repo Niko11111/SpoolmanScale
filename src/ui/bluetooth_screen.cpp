@@ -77,31 +77,26 @@ void buildBluetoothScreen() {
   // The switch. The state stands on the right like on every other switch.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_BT_SWITCH);
     char buf_sub[48]; copyT(buf_sub, sizeof(buf_sub), STR_BT_SWITCH_SUB);
-    char buf_s[8]; copyT(buf_s, sizeof(buf_s), bleEnabled() ? STR_ON : STR_OFF);
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_BLUETOOTH, buf_t, buf_sub, bleEnabled());
-    lv_obj_t *arr_lbl = lv_obj_get_child(btn, -1);
-    if (arr_lbl) {
-      lv_label_set_text(arr_lbl, buf_s);
-      lv_obj_set_style_text_color(arr_lbl,
-        lv_color_hex(bleEnabled() ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
-      lv_obj_set_style_text_font(arr_lbl, UI_FONT_SMALL, 0);
-    }
-    lv_obj_add_event_cb(btn, [](lv_event_t *e){
+    // Only the switch reacts to a touch, not the row.
+    addRowSwitch(btn, nullptr, bleEnabled(), [](lv_event_t *e){
       // This boot gave the controller's memory back because the switch was
       // off; only a restart brings it back. The switch is written by the
       // restart button, so cancelling leaves it off.
       if (!bleEnabled() && !bleStackAvailable()) {
         logSD("BTN: Bluetooth -> on, restart asked");
         showRebootPopup([]() { bleSetEnabled(true); });
+        // Still off until the restart: the switch goes back to what is true.
+        lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
         return;
       }
-      bleSetEnabled(!bleEnabled());
+      bleSetEnabled(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
       if (!bleEnabled()) bleDevicesForget();
       logSDf("BTN: Bluetooth -> %s", bleEnabled() ? "on" : "off");
       // Through the flag, not deleting the screen this button sits on from
       // inside its own callback.
       bluetooth_rebuild_pending = true;
-    }, LV_EVENT_CLICKED, NULL); }
+    }); }
 
   // The way to the devices, with what the last scan saw as the subtitle.
   if (bleEnabled()) {

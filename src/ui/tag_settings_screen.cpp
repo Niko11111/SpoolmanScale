@@ -93,20 +93,15 @@ struct SwitchText {
   StringID info;
 };
 
-// A row that turns one setting on and off, its state in the place of the arrow.
+// A row that turns one setting on and off with a switch in the place of the arrow.
 static void addSwitchRow(lv_obj_t* list, const char* icon, const SwitchText& txt, bool on,
                          lv_event_cb_t on_tap) {
   lv_obj_t* help = nullptr;
   lv_obj_t* btn = makeListBtn(list, icon, T(txt.title), T(txt.sub), on, &help);
   if (help) lv_obj_add_event_cb(help, infoPopupEventCb, LV_EVENT_CLICKED,
                                 INFO_POPUP_ARG(txt.title, txt.info));
-  lv_obj_t* arr_lbl = lv_obj_get_child(btn, -1);
-  if (arr_lbl) {
-    lv_label_set_text(arr_lbl, T(on ? STR_ON : STR_OFF));
-    lv_obj_set_style_text_color(arr_lbl, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
-    lv_obj_set_style_text_font(arr_lbl, &lv_font_montserrat_ext_14, 0);
-  }
-  lv_obj_add_event_cb(btn, on_tap, LV_EVENT_CLICKED, NULL);
+  // Only the switch reacts to a touch, not the row.
+  addRowSwitch(btn, help, on, on_tap);
 }
 
 // Both screens go back to "Spools & scale", rebuilt for the new subtitles.

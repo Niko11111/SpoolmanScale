@@ -49,7 +49,7 @@ static void showWebPinPad() {
   showNumPad(spec);
 }
 
-// One helper for all three rows. They differ only in which switch they read
+// One helper for all three rows. on_click runs when the switch is flipped. They differ only in which switch they read
 // and write, so the row itself is built once - the hand rolled toggles this
 // replaces looked nothing like the rest of the device.
 static void addGateRow(lv_obj_t *list, const char *ico, int title_id,
@@ -63,17 +63,8 @@ static void addGateRow(lv_obj_t *list, const char *ico, int title_id,
   if (help) lv_obj_add_event_cb(help, infoPopupEventCb, LV_EVENT_CLICKED,
                                 INFO_POPUP_ARG(title_id, info_id));
 
-  // Last child is the arrow, which a toggle turns into ON/OFF.
-  lv_obj_t *arr = lv_obj_get_child(btn, -1);
-  if (arr) {
-    char buf_v[8];
-    copyT(buf_v, sizeof(buf_v), on ? STR_ON : STR_OFF);
-    lv_label_set_text(arr, buf_v);
-    lv_obj_set_style_text_color(arr,
-      lv_color_hex(on ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
-    lv_obj_set_style_text_font(arr, &lv_font_montserrat_ext_14, 0);
-  }
-  lv_obj_add_event_cb(btn, on_click, LV_EVENT_CLICKED, NULL);
+  // Only the switch reacts to a touch; the row itself is a frame.
+  addRowSwitch(btn, help, on, on_click);
 }
 
 // Rebuilt from the callback of a row it owns, so the deletion has to wait for

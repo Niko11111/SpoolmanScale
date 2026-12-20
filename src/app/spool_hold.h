@@ -16,8 +16,10 @@
 #define SPOOL_HOLD_PREF_KEY      "spool_hold_s"   // NVS key (max. 15 characters)
 #define SPOOL_HOLD_DEFAULT_S     60
 
-// The choices the Layout tab offers, in seconds.
-#define SPOOL_HOLD_STAGES        { 2, 5, 15, 30, 60 }
+// The range of the slider on the Layout tab, in seconds, in steps of one. A
+// stored value outside it (an older build allowed more) is clamped to it.
+#define SPOOL_HOLD_MIN_S         2
+#define SPOOL_HOLD_MAX_S         60
 
 uint16_t spoolHoldSeconds();
 void     setSpoolHoldSeconds(uint16_t seconds);

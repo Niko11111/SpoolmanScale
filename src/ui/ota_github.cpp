@@ -412,41 +412,41 @@ static void ghBuildStatus(lv_obj_t *scr) {
   lv_obj_align(lbl_inst, LV_ALIGN_TOP_MID, 0, 146);
 }
 
-// A setting in a half-width row: its name on the left, ON or OFF on the
-// right, the border in the accent while it is on - the printer screen's
-// toggle rows, side by side.
+// A setting in a half-width row: its name on the left, a switch on the
+// right, the border in the accent while it is on - the settings lists' switch
+// rows, side by side. Only the switch reacts to a touch.
 static lv_obj_t* ghMakeToggleRow(lv_obj_t *scr, lv_coord_t x, const char *title,
                                  lv_event_cb_t cb) {
   lv_obj_t *row = lv_btn_create(scr);
   lv_obj_set_size(row, 222, 52);
   lv_obj_set_pos(row, x, 176);
   lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_ROW), 0);
-  lv_obj_set_style_bg_color(row, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
   lv_obj_set_style_radius(row, UI_RADIUS_ROW, 0);
   lv_obj_set_style_shadow_width(row, 0, 0);
   lv_obj_set_style_border_width(row, 1, 0);
   lv_obj_set_style_pad_all(row, 0, 0);
-  lv_obj_add_event_cb(row, cb, LV_EVENT_CLICKED, NULL);
 
+  // The name keeps clear of the switch: 222 px less 14 on the left, the 51 px
+  // switch with its 14 px margin and a gap.
   lv_obj_t *lbl = lv_label_create(row);
   lv_label_set_text(lbl, title);
   lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_INK), 0);
   lv_obj_set_style_text_font(lbl, UI_FONT_SMALL, 0);
+  lv_obj_set_width(lbl, 135);
+  lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
   lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 14, 0);
 
   // Last child on purpose: ghPaintToggle() finds it there.
-  lv_obj_t *val = lv_label_create(row);
-  lv_obj_set_style_text_font(val, UI_FONT_SMALL, 0);
-  lv_obj_align(val, LV_ALIGN_RIGHT_MID, -14, 0);
+  addRowSwitch(row, nullptr, false, cb);
   return row;
 }
 
 static void ghPaintToggle(lv_obj_t *row, bool on) {
   if (!row) return;
   lv_obj_set_style_border_color(row, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_ROW_PRESSED), 0);
-  lv_obj_t *val = lv_obj_get_child(row, -1);
-  lv_label_set_text(val, T(on ? STR_ON : STR_OFF));
-  lv_obj_set_style_text_color(val, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
+  lv_obj_t *sw = lv_obj_get_child(row, -1);
+  if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
+  else    lv_obj_clear_state(sw, LV_STATE_CHECKED);
 }
 
 // Both settings decide what the device looks for, not what it does now, so

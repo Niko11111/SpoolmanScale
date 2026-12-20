@@ -230,6 +230,7 @@ lv_obj_t* makeListBtn(lv_obj_t* list, const char* ico_sym, const char* title,
     lv_obj_add_style(slbl, toggle_active ? &s_lb_sub_active : &s_lb_sub, 0);
     lv_obj_set_width(slbl, text_w);
     lv_obj_align(slbl, LV_ALIGN_LEFT_MID, 52, 12);
+    lv_obj_set_user_data(slbl, (void*)&s_lb_sub);   // listBtnSetActive() finds it by this
   }
 
   // Built BEFORE the arrow on purpose. Three call sites reach for the arrow
@@ -242,6 +243,7 @@ lv_obj_t* makeListBtn(lv_obj_t* list, const char* ico_sym, const char* title,
   lv_label_set_text(arr, LV_SYMBOL_RIGHT);
   lv_obj_add_style(arr, &s_lb_arrow, 0);
   lv_obj_align(arr, LV_ALIGN_RIGHT_MID, -14, 0);
+  lv_obj_set_user_data(arr, (void*)&s_lb_arrow);   // addRowSwitch() hides it by this
   // Bounded, because callers overwrite this with words. Without a width the
   // label is LV_SIZE_CONTENT pinned to the right edge, so it grows leftwards
   // and walks straight through the help circle - which sits 42 px away. The
@@ -258,6 +260,131 @@ void markListBtnChosen(lv_obj_t* btn, bool active) {
   lv_label_set_text(arr_lbl, active ? LV_SYMBOL_OK : "");
   lv_obj_set_style_text_color(arr_lbl, lv_color_hex(UI_COL_ACCENT), 0);
   lv_obj_set_style_text_font(arr_lbl, UI_FONT_BODY, 0);
+}
+
+// ---------------------------------------------------------------------------
+//  The switch of an ON/OFF row (iPhone look)
+// ---------------------------------------------------------------------------
+
+#define ROW_SW_W        51   // the size of an iPhone switch
+#define ROW_SW_H        31
+#define ROW_SW_RIGHT    14   // from the row's right edge, as the arrow was
+#define ROW_SW_HIT_PX    6   // the touch area reaches this far round the pill
+#define ROW_SW_KNOB_PAD  3   // the knob sits this far inside the pill
+// The help circle moves left of the switch: edge of the row, the switch and a
+// gap of 8 px.
+#define ROW_SW_HELP_X   (ROW_SW_RIGHT + ROW_SW_W + 8)
+// A press this soon after the list last moved is a finger stopping a coasting
+// list, not a tap. The list reports a scroll every frame while it coasts.
+#define ROW_SW_COAST_MS 120
+
+static lv_style_t s_sw_main, s_sw_ind_on, s_sw_knob;
+static bool       s_sw_ready = false;
+static uint32_t   s_sw_scroll_tick = 0;
+static bool       s_sw_scroll_seen = false;
+// Press was a finger stopping the coasting list; it must not toggle.
+static bool       s_sw_ignore_tap = false;
+
+static void initSwitchStyles() {
+  if (s_sw_ready) return;
+  // Off: a quiet grey pill. On: the accent. The knob stays white either way.
+  lv_style_init(&s_sw_main);
+  lv_style_set_bg_color(&s_sw_main, lv_color_hex(UI_COL_LINE));
+  lv_style_set_bg_opa(&s_sw_main, LV_OPA_COVER);
+  lv_style_set_radius(&s_sw_main, LV_RADIUS_CIRCLE);
+  lv_style_set_border_width(&s_sw_main, 0);
+  lv_style_set_shadow_width(&s_sw_main, 0);
+  lv_style_set_outline_width(&s_sw_main, 0);
+  lv_style_set_pad_all(&s_sw_main, 0);
+
+  lv_style_init(&s_sw_ind_on);
+  lv_style_set_bg_color(&s_sw_ind_on, lv_color_hex(UI_COL_ACCENT));
+  lv_style_set_bg_opa(&s_sw_ind_on, LV_OPA_COVER);
+  lv_style_set_radius(&s_sw_ind_on, LV_RADIUS_CIRCLE);
+
+  lv_style_init(&s_sw_knob);
+  lv_style_set_bg_color(&s_sw_knob, lv_color_white());
+  lv_style_set_bg_opa(&s_sw_knob, LV_OPA_COVER);
+  lv_style_set_radius(&s_sw_knob, LV_RADIUS_CIRCLE);
+  lv_style_set_border_width(&s_sw_knob, 0);
+  lv_style_set_shadow_width(&s_sw_knob, 0);
+  // Negative padding shrinks the knob away from the pill's edge.
+  lv_style_set_pad_all(&s_sw_knob, -ROW_SW_KNOB_PAD);
+  s_sw_ready = true;
+}
+
+// The list reports LV_EVENT_SCROLL for every step of a drag and of the
+// coasting after it.
+static void switchListScrolled(lv_event_t*) {
+  s_sw_scroll_tick = lv_tick_get();
+  s_sw_scroll_seen = true;
+}
+
+static bool listCoasting() {
+  return s_sw_scroll_seen && lv_tick_elaps(s_sw_scroll_tick) < ROW_SW_COAST_MS;
+}
+
+// Registered before the caller's callback, so it can end the event first.
+static void switchGuard(lv_event_t *e) {
+  lv_obj_t *sw = lv_event_get_target(e);
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_PRESSED) {
+    s_sw_ignore_tap = listCoasting();
+  } else if (code == LV_EVENT_VALUE_CHANGED && s_sw_ignore_tap) {
+    s_sw_ignore_tap = false;
+    // LVGL has already flipped the knob: put it back and tell nobody.
+    if (lv_obj_has_state(sw, LV_STATE_CHECKED)) lv_obj_clear_state(sw, LV_STATE_CHECKED);
+    else                                         lv_obj_add_state(sw, LV_STATE_CHECKED);
+    lv_event_stop_processing(e);
+  }
+}
+
+lv_obj_t* addRowSwitch(lv_obj_t* row, lv_obj_t* help, bool on,
+                       lv_event_cb_t cb, void* user_data) {
+  initSwitchStyles();
+
+  // The row is a frame now, not a button: it neither reacts to a tap nor
+  // takes the touch away from the list, which then scrolls under any finger.
+  lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t *arr = lv_obj_get_child(row, -1);
+  if (arr && lv_obj_get_user_data(arr) == (void*)&s_lb_arrow) lv_obj_add_flag(arr, LV_OBJ_FLAG_HIDDEN);
+
+  lv_obj_t *list = lv_obj_get_parent(row);
+  if (list && !lv_obj_has_flag(list, UI_FLAG_SWITCH_WATCH)) {
+    lv_obj_add_flag(list, UI_FLAG_SWITCH_WATCH);
+    lv_obj_add_event_cb(list, switchListScrolled, LV_EVENT_SCROLL, NULL);
+  }
+
+  lv_obj_t *sw = lv_switch_create(row);
+  lv_obj_set_size(sw, ROW_SW_W, ROW_SW_H);
+  lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -ROW_SW_RIGHT, 0);
+  lv_obj_set_ext_click_area(sw, ROW_SW_HIT_PX);
+  lv_obj_add_style(sw, &s_sw_main, 0);
+  lv_obj_add_style(sw, &s_sw_ind_on, LV_PART_INDICATOR | LV_STATE_CHECKED);
+  lv_obj_add_style(sw, &s_sw_knob, LV_PART_KNOB);
+  // A press that turns into a drag scrolls the list, as it does anywhere else.
+  lv_obj_add_flag(sw, LV_OBJ_FLAG_SCROLL_CHAIN);
+  if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
+
+  if (help) lv_obj_align(help, LV_ALIGN_RIGHT_MID, -ROW_SW_HELP_X, 0);
+
+  lv_obj_add_event_cb(sw, switchGuard, LV_EVENT_ALL, NULL);
+  if (cb) lv_obj_add_event_cb(sw, cb, LV_EVENT_VALUE_CHANGED, user_data);
+  return sw;
+}
+
+void listBtnSetActive(lv_obj_t* btn, bool active) {
+  initListBtnStyles();
+  lv_obj_remove_style(btn, &s_lb_frame_active, 0);
+  if (active) lv_obj_add_style(btn, &s_lb_frame_active, 0);
+  const uint32_t n = lv_obj_get_child_cnt(btn);
+  for (uint32_t i = 0; i < n; i++) {
+    lv_obj_t *c = lv_obj_get_child(btn, (int32_t)i);
+    if (lv_obj_get_user_data(c) != (void*)&s_lb_sub) continue;
+    lv_obj_remove_style(c, &s_lb_sub, 0);
+    lv_obj_remove_style(c, &s_lb_sub_active, 0);
+    lv_obj_add_style(c, active ? &s_lb_sub_active : &s_lb_sub, 0);
+  }
 }
 
 void addBackButton(lv_obj_t *parent, lv_event_cb_t cb) {
@@ -579,25 +706,13 @@ lv_obj_t* addListSection(lv_obj_t* list, int text_id) {
   return lbl;
 }
 
-// Asks for the options screen of whichever backend is active to be rebuilt.
-// Through the pending flag rather than by deleting here: this runs inside the
-// callback of a button on the very screen that would be deleted, and the flag
-// path goes through releaseScreen(), which uses lv_obj_del_async(). The hand
-// written toggles this replaces called lv_obj_del() straight from the callback
-// - the one thing the project's own rules say never to do.
-static void requestOptionsRebuild() {
-  if (backendIsFilaMan())       show_filaman_options_pending  = true;
-  else if (backendIsBamBuddy()) show_bambuddy_options_pending = true;
-  else                          show_spoolman_options_pending = true;
-}
-
 // The scale switch, carried out by the screen rather than by settingSet():
 // through setScaleFitted() for the readings it drops, then the row and the
 // restart question. Both through flags: the rebuild deletes the screen this
 // button sits on and runs hideAllOverlays(), which would take a popup opened
 // here down with it.
-static void scaleFittedTapped() {
-  setScaleFitted(!g_scale_fitted);
+static void scaleFittedTapped(bool on) {
+  setScaleFitted(on);
   logSDf("BTN: Options -> scale_fitted %s", g_scale_fitted ? "ON" : "OFF");
   scale_sub_rebuild_pending = true;
   show_reboot_pending = true;
@@ -634,20 +749,29 @@ static void settingRowClicked(lv_event_t *e) {
     (const SettingDesc *)lv_obj_get_user_data(lv_event_get_target(e));
   if (!s) return;
 
-  if (s->opens == OPEN_SCALE_FITTED) { scaleFittedTapped(); return; }
   if (s->opens != OPEN_NONE) {
     logSDf("BTN: Options -> %s", s->id);
     openFromRow(s->opens);
-    return;
   }
+}
 
-  if (s->kind != SET_BOOL) return;
-  const uint8_t now = settingGet(*s);
-  settingSet(*s, now ? 0 : 1);
-  logSDf("BTN: Options -> %s %s", s->id, now ? "OFF" : "ON");
-  // The list the row sits in is rebuilt to show the new state.
-  if (s->section == SEC_SCALE) scale_sub_rebuild_pending = true;
-  else                         requestOptionsRebuild();
+// The switch of a SET_BOOL row. Only the switch itself gets here: the row is
+// not clickable, so a tap beside it or a scroll over it changes nothing.
+static void settingSwitchChanged(lv_event_t *e) {
+  lv_obj_t *sw = lv_event_get_target(e);
+  const SettingDesc *s = (const SettingDesc *)lv_event_get_user_data(e);
+  if (!s) return;
+  const bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+
+  // Carried out by the screen: it ends with the restart question, and the
+  // rebuild shows the row as it really stands.
+  if (s->opens == OPEN_SCALE_FITTED) { scaleFittedTapped(on); return; }
+
+  settingSet(*s, on ? 1 : 0);
+  logSDf("BTN: Options -> %s %s", s->id, on ? "ON" : "OFF");
+  // Painted where it stands: no row of the table depends on another switch, so
+  // the list is neither rebuilt nor sent back to its first row.
+  listBtnSetActive(lv_obj_get_parent(sw), settingActive(*s));
 }
 
 lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
@@ -668,20 +792,9 @@ lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
   if (help) lv_obj_add_event_cb(help, infoPopupEventCb, LV_EVENT_CLICKED,
                                 INFO_POPUP_ARG(s.str_name, s.str_info));
 
-  // Last child is the arrow, which a switch turns into ON/OFF. makeListBtn()
-  // builds the help button before the arrow on purpose, so this still finds
-  // the arrow on a row that has both.
-  if (s.kind == SET_BOOL) {
-    lv_obj_t *arr = lv_obj_get_child(btn, -1);
-    if (arr) {
-      char buf_v[8];
-      copyT(buf_v, sizeof(buf_v), active ? STR_ON : STR_OFF);
-      lv_label_set_text(arr, buf_v);
-      lv_obj_set_style_text_color(arr,
-        lv_color_hex(active ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
-      lv_obj_set_style_text_font(arr, &lv_font_montserrat_ext_14, 0);
-    }
-  }
+  // A switch row carries an iPhone style switch in place of the arrow, and only
+  // that switch reacts to a touch (addRowSwitch()).
+  if (s.kind == SET_BOOL) addRowSwitch(btn, help, active, settingSwitchChanged, (void *)&s);
 
   // Two rows of Spools & scale carry more than the table says: the drying row
   // the room climate beside its title, the calibration reset the danger tone.
@@ -691,7 +804,7 @@ lv_obj_t* addSettingRow(lv_obj_t *list, const SettingDesc &s) {
   // The descriptor lives in ROM, so the pointer stays valid for as long as the
   // row does and nothing has to be freed with it.
   lv_obj_set_user_data(btn, (void *)&s);
-  lv_obj_add_event_cb(btn, settingRowClicked, LV_EVENT_CLICKED, NULL);
+  if (s.kind != SET_BOOL) lv_obj_add_event_cb(btn, settingRowClicked, LV_EVENT_CLICKED, NULL);
   return btn;
 }
 

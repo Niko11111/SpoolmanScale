@@ -19,28 +19,6 @@
 // see STR_FLM_TAGFIELD_INFO for why there is nothing to choose here.
 #define FLM_TAG_FIELD  "rfid_uid"
 
-// Turns the arrow at the end of a row into ON/OFF, the way the FilaMan
-// options screen does it. The label is the last child of the button.
-static void rowAsToggle(lv_obj_t *btn, bool on) {
-  lv_obj_t *arr_lbl = lv_obj_get_child(btn, -1);
-  if (!arr_lbl) return;
-  char buf_v[8];
-  copyT(buf_v, sizeof(buf_v), on ? STR_ON : STR_OFF);
-  lv_label_set_text(arr_lbl, buf_v);
-  lv_obj_set_style_text_color(arr_lbl,
-    on ? lv_color_hex(UI_COL_ACCENT) : lv_color_hex(UI_COL_CAPTION), 0);
-  lv_obj_set_style_text_font(arr_lbl, &lv_font_montserrat_ext_14, 0);
-}
-
-// Rebuild rather than patch the labels, same as every other toggle in the
-// firmware. Deferred, because this runs from the callback of the screen it
-// is about to delete.
-static void rebuild() {
-  if (scr_filaman_fields) { lv_obj_del(scr_filaman_fields); scr_filaman_fields = nullptr; }
-  buildFilaManFieldsScreen();
-  lv_obj_clear_flag(scr_filaman_fields, LV_OBJ_FLAG_HIDDEN);
-}
-
 void buildFilaManFieldsScreen() {
   logSD("BUILD: FilaManFieldsScreen");
   releaseScreen(&scr_filaman_fields);
@@ -90,14 +68,14 @@ void buildFilaManFieldsScreen() {
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_SD_CARD, buf_t, buf_s, g_flm_bambu_tags, &help);
     if (help) lv_obj_add_event_cb(help, infoPopupEventCb, LV_EVENT_CLICKED,
                                   INFO_POPUP_ARG(STR_FLM_BTAGS, STR_FLM_BTAGS_INFO));
-    rowAsToggle(btn, g_flm_bambu_tags);
-
-    lv_obj_add_event_cb(btn, [](lv_event_t *e){
-      g_flm_bambu_tags = !g_flm_bambu_tags;
+    // Only the switch reacts to a touch. The row is repainted where it stands.
+    addRowSwitch(btn, help, g_flm_bambu_tags, [](lv_event_t *e){
+      lv_obj_t *sw = lv_event_get_target(e);
+      g_flm_bambu_tags = lv_obj_has_state(sw, LV_STATE_CHECKED);
       prefsPutBool("flm_btags", g_flm_bambu_tags);
       logSDf("BTN: FilaMan Fields -> Bambu tag fields %s", g_flm_bambu_tags ? "ON" : "OFF");
-      rebuild();
-    }, LV_EVENT_CLICKED, NULL); }
+      listBtnSetActive(lv_obj_get_parent(sw), g_flm_bambu_tags);
+    }); }
 
   // external_id, which is what stops the plugin creating the spool twice.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_FLM_EXTID);
@@ -106,12 +84,11 @@ void buildFilaManFieldsScreen() {
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_COPY, buf_t, buf_s, g_flm_ext_id, &help);
     if (help) lv_obj_add_event_cb(help, infoPopupEventCb, LV_EVENT_CLICKED,
                                   INFO_POPUP_ARG(STR_FLM_EXTID, STR_FLM_EXTID_INFO));
-    rowAsToggle(btn, g_flm_ext_id);
-
-    lv_obj_add_event_cb(btn, [](lv_event_t *e){
-      g_flm_ext_id = !g_flm_ext_id;
+    addRowSwitch(btn, help, g_flm_ext_id, [](lv_event_t *e){
+      lv_obj_t *sw = lv_event_get_target(e);
+      g_flm_ext_id = lv_obj_has_state(sw, LV_STATE_CHECKED);
       prefsPutBool("flm_extid", g_flm_ext_id);
       logSDf("BTN: FilaMan Fields -> write external_id %s", g_flm_ext_id ? "ON" : "OFF");
-      rebuild();
-    }, LV_EVENT_CLICKED, NULL); }
+      listBtnSetActive(lv_obj_get_parent(sw), g_flm_ext_id);
+    }); }
 }

@@ -8,8 +8,8 @@ static int           s_seconds  = -1;      // -1 = not read from NVS yet
 static volatile bool s_end_now  = false;
 
 static uint16_t clampSeconds(int s) {
-  if (s < 1)   return 1;
-  if (s > 600) return 600;
+  if (s < SPOOL_HOLD_MIN_S) return SPOOL_HOLD_MIN_S;
+  if (s > SPOOL_HOLD_MAX_S) return SPOOL_HOLD_MAX_S;
   return (uint16_t)s;
 }
 

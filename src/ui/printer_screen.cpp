@@ -310,16 +310,11 @@ void buildPrinterScreen() {
     char buf_sub[48]; copyT(buf_sub, sizeof(buf_sub), STR_PS_ASK_SUB);
     const bool ask = labelPrinterAskFirst();
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_EYE_OPEN, buf_t, buf_sub, ask);
-    lv_obj_t *state = lv_obj_get_child(btn, -1);
-    if (state) {
-      lv_label_set_text(state, T(ask ? STR_ON : STR_OFF));
-      lv_obj_set_style_text_color(state, lv_color_hex(ask ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
-      lv_obj_set_style_text_font(state, UI_FONT_SMALL, 0);
-    }
-    lv_obj_add_event_cb(btn, [](lv_event_t *e){
+    // Only the switch reacts to a touch, not the row.
+    addRowSwitch(btn, nullptr, ask, [](lv_event_t *e){
       logSD("BTN: Printer -> print sheet on/off");
       printer_toggle_ask_pending = true;
-    }, LV_EVENT_CLICKED, NULL); }
+    }); }
 
   // The test print: the first thing to try with a new printer.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_TEST);
