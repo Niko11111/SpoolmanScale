@@ -340,7 +340,7 @@ void showInfoScreen() {
   // anyone who never opened either never saw it. The device is called
   // SpoolmanScale, which is exactly why it needs to say this somewhere the
   // user actually looks. Both names appear regardless of the active backend.
-  lv_obj_t *disc = label(scr_info, T(STR_NOT_AFFILIATED), &lv_font_montserrat_ext_10, UI_COL_INK_FAINT);
+  lv_obj_t *disc = label(scr_info, T(STR_NOT_AFFILIATED), &lv_font_montserrat_ext_12, UI_COL_INK_FAINT);
   lv_obj_set_style_text_align(disc, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(disc, LV_ALIGN_BOTTOM_MID, 0, -6);
 }

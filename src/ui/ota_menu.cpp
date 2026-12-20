@@ -48,7 +48,7 @@ void buildOtaScreen() {
   { lv_obj_t *ico = lv_label_create(btn_browser);
     lv_label_set_text(ico, LV_SYMBOL_UPLOAD);
     lv_obj_set_style_text_color(ico, lv_color_hex(UI_COL_ACCENT), 0);
-    lv_obj_set_style_text_font(ico, &lv_font_montserrat_ext_24, 0);
+    lv_obj_set_style_text_font(ico, &lv_font_montserrat_ext_22, 0);
     lv_obj_align(ico, LV_ALIGN_CENTER, 0, -24);
     lv_obj_t *lbl = lv_label_create(btn_browser);
     lv_label_set_text(lbl, T(STR_OTA_BROWSER));
@@ -78,7 +78,7 @@ void buildOtaScreen() {
   { lv_obj_t *ico = lv_label_create(btn_gh);
     lv_label_set_text(ico, LV_SYMBOL_DOWNLOAD);
     lv_obj_set_style_text_color(ico, lv_color_hex(UI_COL_ACCENT), 0);
-    lv_obj_set_style_text_font(ico, &lv_font_montserrat_ext_24, 0);
+    lv_obj_set_style_text_font(ico, &lv_font_montserrat_ext_22, 0);
     lv_obj_align(ico, LV_ALIGN_CENTER, 0, -24);
     lv_obj_t *lbl = lv_label_create(btn_gh);
     lv_label_set_text(lbl, T(STR_OTA_GITHUB));

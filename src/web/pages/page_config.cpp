@@ -37,6 +37,7 @@
 #include "web/pages/page_config_nfc.h"
 #include "web/pages/page_config_scale.h"
 #include "web/pages/page_config_wifi.h"
+#include "web/pages/page_config_backup.h"
 #include "web/pages/page_tags_opts.h"
 #include "web/web_access.h"
 #include "web/web_shell.h"
@@ -455,6 +456,7 @@ static String body() {
   sectionOpen(h, "system", STR_TILE_SYSTEM, STR_W_SEC_SYSTEM_SUB);
   addTimeZoneCard(h);
   nfcResetCard(h);
+  configBackupCard(h);
   sectionClose(h);
   h += F("</div>");
   h += webShellRestartUi();
@@ -462,6 +464,7 @@ static String body() {
   tagOptsScript(h);
   configScaleScript(h);
   nfcResetScript(h);
+  configBackupScript(h);
   return h;
 }
 
@@ -485,6 +488,7 @@ static void routes(WebServer &srv) {
   tagOptsRoutes(srv);
   configScaleRoutes(srv);
   nfcResetRoutes(srv);
+  configBackupRoutes(srv);
 
   srv.on("/api/hostname", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;

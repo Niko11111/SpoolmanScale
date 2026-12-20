@@ -18,8 +18,8 @@ import pathlib, re, subprocess, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FONTS = ROOT / "src" / "fonts"
 FA = ROOT / ".pio/libdeps/wt32-sc01-plus/lvgl/scripts/built_in_font/FontAwesome5-Solid+Brands+Regular.woff"
-HOST_SIZES = (8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 48)
-SUPP_SIZES = (10, 12, 14, 16, 18, 20, 24)
+HOST_SIZES = (12, 14, 16, 18, 22, 28, 48)
+SUPP_SIZES = (12, 14, 16, 18, 22)
 LATIN = "0x20-0x7F,0xB0,0x2022,0xC4,0xD6,0xDC,0xDF,0xE4,0xF6,0xFC"
 FA_RANGE = ("61441,61448,61451,61452,61452,61453,61457,61459,61461,61465,61468,61473,61478,61479,61480,"
             "61502,61507,61512,61515,61516,61517,61521,61522,61523,61524,61543,61544,61550,61552,61553,"

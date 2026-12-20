@@ -85,7 +85,7 @@ void buildSettingsScreen() {
     lv_obj_t *ico = lv_label_create(tile);
     lv_label_set_text(ico, tiles[i].icon);
     lv_obj_set_style_text_color(ico, lv_color_hex(UI_COL_ACCENT), 0);
-    lv_obj_set_style_text_font(ico, &lv_font_montserrat_ext_24, 0);
+    lv_obj_set_style_text_font(ico, &lv_font_montserrat_ext_22, 0);
     lv_obj_align(ico, LV_ALIGN_CENTER, 0, -30);
 
     lv_obj_t *lbl = lv_label_create(tile);

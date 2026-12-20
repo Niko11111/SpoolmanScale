@@ -159,8 +159,8 @@ UiThemeCustom uiThemeCustomActive();
 #define UI_FONT_SMALL          (&lv_font_montserrat_ext_14)
 #define UI_FONT_BODY           (&lv_font_montserrat_ext_16)
 #define UI_FONT_TITLE          (&lv_font_montserrat_ext_18)
-#define UI_FONT_HEADLINE       (&lv_font_montserrat_ext_20)
-#define UI_FONT_ICON           (&lv_font_montserrat_ext_24)
+#define UI_FONT_HEADLINE       (&lv_font_montserrat_ext_18)
+#define UI_FONT_ICON           (&lv_font_montserrat_ext_22)
 #define UI_FONT_BIG_NUMBER     (&lv_font_montserrat_ext_28)   // a number to copy down, digits only
 
 // ---- shapes --------------------------------------------------

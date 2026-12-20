@@ -32,7 +32,7 @@ using namespace labeldraw;
 // both directions the band, the fonts and the fact lines take the larger sizes.
 #define LR_TALL_PX       300
 #define LR_BAND_H_PX      32    // the material band on the base size, 24 px in it
-#define LR_BAND_FONT      (&lv_font_montserrat_ext_24)
+#define LR_BAND_FONT      (&lv_font_montserrat_ext_22)
 #define LR_BAND_THICK_X    1    // extra dots of white across, on the black band
 #define LR_BAND_THICK_Y    1    // and down
 #define LR_BAND_H_TALL_PX 40
@@ -147,7 +147,7 @@ static lv_coord_t drawHeader(lv_obj_t* canvas, const LabelArea& a, bool tall,
   // The compact arrangement puts the maker among the facts instead.
   if (d.vendor[0] && labelLayoutHas(layout, LF_VENDOR) &&
       layout.preset != LABEL_PRESET_COMPACT) {
-    static const lv_font_t* const base[] = { &lv_font_montserrat_ext_36, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_24 };
+    static const lv_font_t* const base[] = { &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_22 };
     // No 44 px on the larger sizes: that one line cost 85 KB of flash. A
     // name on two lines takes the room of the largest size.
     char l1[LABEL_NAME_BYTES], l2[LABEL_NAME_BYTES];
@@ -173,8 +173,8 @@ static lv_coord_t drawHeader(lv_obj_t* canvas, const LabelArea& a, bool tall,
     y += band_h + dots(LR_GAP_PX);
   }
   if (d.name[0] && labelLayoutHas(layout, LF_NAME)) {
-    static const lv_font_t* const base[] = { &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_24, &lv_font_montserrat_ext_20 };
-    static const lv_font_t* const big[]  = { &lv_font_montserrat_ext_36, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_24, &lv_font_montserrat_ext_20 };
+    static const lv_font_t* const base[] = { &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_18 };
+    static const lv_font_t* const big[]  = { &lv_font_montserrat_ext_48, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_18 };
     const lv_font_t* f = tall ? fitFont(d.name, a.w, big, 4) : fitFont(d.name, a.w, base, 3);
     y = drawName(canvas, a, y, f, d.name);
   }
@@ -190,7 +190,7 @@ static lv_coord_t drawMaterialHeader(lv_obj_t* canvas, const LabelArea& a,
   const lv_coord_t gap = dots(LR_GAP_PX);
   lv_coord_t y = a.y;
   if (d.material[0] && labelLayoutHas(layout, LF_MATERIAL)) {
-    static const lv_font_t* const big[] = { &lv_font_montserrat_ext_36, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_24 };
+    static const lv_font_t* const big[] = { &lv_font_montserrat_ext_48, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_22 };
     const lv_coord_t band_h = dots(LR_BAND_H_BIG_PX);
     const bool plain = labelLayoutOption(layout, LO_MATERIAL_PLAIN);
     if (!plain) fillRect(canvas, a.x, y, a.w, band_h, black);
@@ -199,7 +199,7 @@ static lv_coord_t drawMaterialHeader(lv_obj_t* canvas, const LabelArea& a,
              plain ? black : lv_color_white(), LV_TEXT_ALIGN_CENTER, d.material);
     y += band_h + gap;
   }
-  static const lv_font_t* const line[] = { &lv_font_montserrat_ext_20, &lv_font_montserrat_ext_16 };
+  static const lv_font_t* const line[] = { &lv_font_montserrat_ext_18, &lv_font_montserrat_ext_16 };
   const char* const under[] = { labelLayoutHas(layout, LF_VENDOR) ? d.vendor : "",
                                 labelLayoutHas(layout, LF_NAME) ? d.name : "" };
   for (const char* text : under) {
@@ -251,7 +251,7 @@ struct BodyPlan {
 static BodyPlan planOneLine(const LabelArea& a, bool tall, const LabelContent& c) {
   const lv_coord_t avail_h = a.bottom - a.y;
   const int rows = c.wrap ? LR_WRAP_ROWS : c.n;
-  BodyPlan p{ tall ? &lv_font_montserrat_ext_20 : &lv_font_montserrat_ext_16,
+  BodyPlan p{ tall ? &lv_font_montserrat_ext_18 : &lv_font_montserrat_ext_16,
               dots(tall ? LR_FACT_LINE_TALL_PX : LR_FACT_LINE_PX), 0, 0, true };
   if (a.facts_font) { p.font = a.facts_font; p.line = dots(LR_FACT_LINE_SMALL_PX); }
   for (int pass = 0; pass < 2; pass++) {
@@ -262,7 +262,7 @@ static BodyPlan planOneLine(const LabelArea& a, bool tall, const LabelContent& c
     p.beside = qr_beside >= qr_below;
     p.qr = p.beside ? qr_beside : qr_below;
     if (p.qr > a.qr_max) p.qr = a.qr_max;
-    if (p.qr >= dots(LR_QR_GOOD_PX) || p.font != &lv_font_montserrat_ext_20) break;
+    if (p.qr >= dots(LR_QR_GOOD_PX) || p.font != &lv_font_montserrat_ext_18) break;
     p.font = &lv_font_montserrat_ext_16;
     p.line = dots(LR_FACT_LINE_PX);
   }
@@ -313,10 +313,10 @@ static void drawOneLine(lv_obj_t* canvas, const LabelArea& a, const LabelContent
 struct FactStyle { const lv_font_t* value; const lv_font_t* caption; bool two_lines; };
 static const FactStyle FACT_STYLES[] = {
   { &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_16, true },
-  { &lv_font_montserrat_ext_24, &lv_font_montserrat_ext_14, true },
-  { &lv_font_montserrat_ext_20, &lv_font_montserrat_ext_14, true },
-  { &lv_font_montserrat_ext_24, &lv_font_montserrat_ext_14, false },
-  { &lv_font_montserrat_ext_20, &lv_font_montserrat_ext_14, false },
+  { &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_14, true },
+  { &lv_font_montserrat_ext_18, &lv_font_montserrat_ext_14, true },
+  { &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_14, false },
+  { &lv_font_montserrat_ext_18, &lv_font_montserrat_ext_14, false },
   // The small lines once more, for a label without a code only: in two
   // columns they hold what one column would push off the label.
   { &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_14, false },
@@ -380,7 +380,7 @@ static bool planLarger(const LabelArea& a, bool tall, const LabelContent& c,
     const FactStyle& s = FACT_STYLES[i];
     if (&s == FACT_STYLE_NO_CODE ? !a.columns : s.value->line_height <= one.font->line_height)
       continue;
-    if (!tall && s.value->line_height > lv_font_montserrat_ext_24.line_height) continue;
+    if (!tall && s.value->line_height > lv_font_montserrat_ext_22.line_height) continue;
     const lv_coord_t w = factsWidth(c, s);
     if (w == 0) continue;
     const lv_coord_t h = factsHeight(c, s, 0, c.n);
@@ -512,7 +512,7 @@ static const lv_font_t* nameWrapFont(const LabelArea& a, bool tall, const LabelC
   if (!d.name[0] || !labelLayoutHas(layout, LF_NAME)) return nullptr;
   // The smallest size the header sets the name in on one line.
   const lv_font_t* smallest = layout.preset == LABEL_PRESET_MATERIAL_BIG
-      ? &lv_font_montserrat_ext_16 : &lv_font_montserrat_ext_20;
+      ? &lv_font_montserrat_ext_16 : &lv_font_montserrat_ext_18;
   if (fitsLine(d.name, smallest, a.w)) return nullptr;
   LabelArea plain = a;
   plain.wrap_font = nullptr;
@@ -529,7 +529,7 @@ static const lv_font_t* nameWrapFont(const LabelArea& a, bool tall, const LabelC
     return fits && trial_code >= code;
   };
   static const lv_font_t* const WRAP_FONTS[] = {
-    &lv_font_montserrat_ext_20, &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_14,
+    &lv_font_montserrat_ext_18, &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_14,
   };
   for (const lv_font_t* f : WRAP_FONTS)
     if (holds(f, false)) return f;

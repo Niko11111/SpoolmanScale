@@ -415,7 +415,7 @@ static void buildDetailUI() {
   lbl_material = lv_label_create(lv_scr_act());
   lv_label_set_text(lbl_material, "-");
   lv_obj_set_style_text_color(lbl_material, lv_color_hex(UI_COL_INK_BRIGHT), 0);
-  lv_obj_set_style_text_font(lbl_material, &lv_font_montserrat_ext_20, 0);
+  lv_obj_set_style_text_font(lbl_material, &lv_font_montserrat_ext_18, 0);
   lv_obj_set_pos(lbl_material, 112, 65);
   lv_label_set_long_mode(lbl_material, LV_LABEL_LONG_DOT);
   lv_obj_set_width(lbl_material, 124);
@@ -601,7 +601,7 @@ static void buildDetailUI() {
   lbl_spoolman_weight = lv_label_create(lv_scr_act());
   lv_label_set_text(lbl_spoolman_weight, wifi_ok ? "..." : T(STR_NO_WIFI));
   lv_obj_set_style_text_color(lbl_spoolman_weight, lv_color_hex(UI_COL_GOOD), 0);
-  lv_obj_set_style_text_font(lbl_spoolman_weight, &lv_font_montserrat_ext_20, 0);
+  lv_obj_set_style_text_font(lbl_spoolman_weight, &lv_font_montserrat_ext_18, 0);
   lv_obj_set_pos(lbl_spoolman_weight, 8, 201);
 
   // Percent - Fix 3: right of weight, same row
@@ -702,7 +702,7 @@ static void buildDetailUI() {
     lv_obj_t *lbl_tare_txt = lv_label_create(btn_tare);
     lv_label_set_text(lbl_tare_txt, "TARE");
     lv_obj_set_style_text_color(lbl_tare_txt, lv_color_hex(UI_COL_WARN), 0);
-    lv_obj_set_style_text_font(lbl_tare_txt, &lv_font_montserrat_ext_10, 0);
+    lv_obj_set_style_text_font(lbl_tare_txt, &lv_font_montserrat_ext_12, 0);
     lv_obj_align(lbl_tare_txt, LV_ALIGN_CENTER, 0, 12);
     tareMarkCreate(btn_tare);   // the "A" while auto-tare is on
     tareOffsetAttach(btn_tare);   // hold: an empty spool taken off by hand
@@ -1226,7 +1226,7 @@ void relocalizeSlim() {
   if (s_lbl_ns_title) {
     // 22 px for the short titles; the long French one needs 20 px to fit the card.
     lv_obj_set_style_text_font(s_lbl_ns_title,
-        strlen(T(STR_SLIM_NO_SPOOL)) > 11 ? &lv_font_montserrat_ext_20
+        strlen(T(STR_SLIM_NO_SPOOL)) > 11 ? &lv_font_montserrat_ext_18
                                           : &lv_font_montserrat_ext_22, 0);
   }
   s_cur_state   = UI_ST_NONE;
@@ -1570,7 +1570,7 @@ void refreshTwoCardUI() {
   if (state_changed || strcmp(mat, s_prev_mat) != 0) {
     snprintf(s_prev_mat, sizeof(s_prev_mat), "%s", mat);
     const size_t mlen = strlen(mat);
-    const lv_font_t *mfont = (mlen <= 5) ? &lv_font_montserrat_ext_36
+    const lv_font_t *mfont = (mlen <= 4) ? &lv_font_montserrat_ext_48
                            : (mlen <= 8) ? &lv_font_montserrat_ext_28
                                          : &lv_font_montserrat_ext_22;
     lv_obj_set_style_text_font(s_lbl_rec_mat, mfont, 0);
@@ -1764,9 +1764,9 @@ void buildLeftCardViews() {
     lv_obj_clear_flag(ln, LV_OBJ_FLAG_CLICKABLE);
     return ln;
   };
-  makeEllipse(s_left_empty, 0, 80, 40, 36, 72);
-  makeEllipse(s_left_empty, 1, 102, 40, 36, 72);
-  makeEllipse(s_left_empty, 2, 114, 63, 12, 26);
+  makeEllipse(s_left_empty, 0, 82, 40, 36, 72);
+  makeEllipse(s_left_empty, 1, 104, 40, 36, 72);
+  makeEllipse(s_left_empty, 2, 116, 63, 12, 26);
 
   lv_obj_t *l_ns = makeTLabel(s_left_empty, STR_SLIM_NO_SPOOL, &lv_font_montserrat_ext_22, COL_MUTED);
   s_lbl_ns_title = l_ns;
@@ -1782,10 +1782,10 @@ void buildLeftCardViews() {
   // ---- State 2: Spool without NFC tag ----
   s_left_notag = makeLayer(s_card_left);
 
-  lv_obj_t *l_nt_ico = makeLabel(s_left_notag, LV_SYMBOL_KEYBOARD, &lv_font_montserrat_ext_30, COL_MUTED);
+  lv_obj_t *l_nt_ico = makeLabel(s_left_notag, LV_SYMBOL_KEYBOARD, &lv_font_montserrat_ext_28, COL_MUTED);
   lv_obj_align(l_nt_ico, LV_ALIGN_TOP_MID, 0, 40);
 
-  lv_obj_t *l_nt_title = makeTLabel(s_left_notag, STR_SLIM_NO_NFC, &lv_font_montserrat_ext_20, COL_TEXT);
+  lv_obj_t *l_nt_title = makeTLabel(s_left_notag, STR_SLIM_NO_NFC, &lv_font_montserrat_ext_18, COL_TEXT);
   lv_obj_set_width(l_nt_title, CARD_W - 20);
   lv_obj_set_style_text_align(l_nt_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l_nt_title, 10, 94);
@@ -1824,7 +1824,7 @@ void buildLeftCardViews() {
   lv_obj_set_style_pad_all(unk_ico_box, 0, 0);
   lv_obj_clear_flag(unk_ico_box, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_clear_flag(unk_ico_box, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t *l_q = makeLabel(unk_ico_box, "?", &lv_font_montserrat_ext_24, COL_WARN);
+  lv_obj_t *l_q = makeLabel(unk_ico_box, "?", &lv_font_montserrat_ext_22, COL_WARN);
   lv_obj_center(l_q);
 
   s_lbl_unk_title = makeLabel(s_left_unknown, T(STR_SLIM_UNKNOWN_TAG), &lv_font_montserrat_ext_18, COL_TEXT);
@@ -1853,7 +1853,7 @@ void buildLeftCardViews() {
   lv_obj_set_style_text_align(l_unk_sub, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l_unk_sub, 10, 174);
 
-  s_lbl_unk_uid = makeLabel(s_left_unknown, "", &lv_font_montserrat_ext_10, 0x6b7280);
+  s_lbl_unk_uid = makeLabel(s_left_unknown, "", &lv_font_montserrat_ext_12, 0x6b7280);
   lv_obj_set_width(s_lbl_unk_uid, CARD_W - 20);
   lv_obj_set_style_text_align(s_lbl_unk_uid, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(s_lbl_unk_uid, LV_LABEL_LONG_DOT);
@@ -1868,16 +1868,16 @@ void buildLeftCardViews() {
   lv_obj_set_style_text_letter_space(s_lbl_rec_vendor, 1, 0);
   lv_obj_set_pos(s_lbl_rec_vendor, 16, 16);
 
-  s_lbl_rec_mat = makeLabel(s_left_recog, "-", &lv_font_montserrat_ext_36, COL_INK_LIGHT);
+  s_lbl_rec_mat = makeLabel(s_left_recog, "-", &lv_font_montserrat_ext_48, COL_INK_LIGHT);
   lv_obj_set_width(s_lbl_rec_mat, CARD_W - 32);
   lv_label_set_long_mode(s_lbl_rec_mat, LV_LABEL_LONG_DOT);
-  lv_obj_set_pos(s_lbl_rec_mat, 16, 40);
+  lv_obj_set_pos(s_lbl_rec_mat, 16, 36);
 
   s_lbl_rec_name = makeLabel(s_left_recog, "", &lv_font_montserrat_ext_18, COL_INK_LIGHT);
   lv_obj_set_width(s_lbl_rec_name, CARD_W - 32);
   lv_obj_set_height(s_lbl_rec_name, 46);
   lv_label_set_long_mode(s_lbl_rec_name, LV_LABEL_LONG_WRAP);
-  lv_obj_set_pos(s_lbl_rec_name, 16, 88);
+  lv_obj_set_pos(s_lbl_rec_name, 16, 94);
 
   lv_obj_t *pill_id_dark = lv_obj_create(s_left_recog);
   lv_obj_set_size(pill_id_dark, LV_SIZE_CONTENT, 28);
@@ -2015,11 +2015,11 @@ void buildRightCardViews() {
   lv_obj_set_style_pad_all(lf_ico, 0, 0);
   lv_obj_clear_flag(lf_ico, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_clear_flag(lf_ico, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t *lf_ico_l = makeLabel(lf_ico, LV_SYMBOL_HOME, &lv_font_montserrat_ext_30, COL_PILL_BLUE_T);
+  lv_obj_t *lf_ico_l = makeLabel(lf_ico, LV_SYMBOL_HOME, &lv_font_montserrat_ext_28, COL_PILL_BLUE_T);
   lv_obj_center(lf_ico_l);
 
   lv_obj_t *lf_title = makeTLabel(s_right_lifted, STR_SLIM_LIFTED_TITLE,
-                                  &lv_font_montserrat_ext_20, COL_TEXT);
+                                  &lv_font_montserrat_ext_18, COL_TEXT);
   lv_obj_set_width(lf_title, CARD_W - 20);
   lv_obj_set_style_text_align(lf_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(lf_title, 10, 102);
@@ -2117,7 +2117,7 @@ static void buildSlimLayer() {
     logSD("UI: Button -> Settings (gear)");
     showSettingsScreen();
   }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *lbl_gear = makeLabel(s_btn_gear, LV_SYMBOL_SETTINGS, &lv_font_montserrat_ext_20, COL_TEXT);
+  lv_obj_t *lbl_gear = makeLabel(s_btn_gear, LV_SYMBOL_SETTINGS, &lv_font_montserrat_ext_18, COL_TEXT);
   lv_obj_center(lbl_gear);
   // Update notification dot sits on the gear (was on the burger button).
   s_slim_badge = createUpdateBadge(s_btn_gear);

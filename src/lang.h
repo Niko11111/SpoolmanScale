@@ -2325,6 +2325,8 @@ enum StringID {
   STR_SLIM_SECONDS_INSTANT,       // Spools & scale: the hold time 0 s, back to No spool at once
   STR_SLIM_NEW_FROM_FILAMENT,     // New / Copy without a tag: tile for maker -> filament -> new spool
   STR_AUTO_LOC_POPUP_INFO,        // "?" help of Settings > Spools & scale > Location on removal
+  STR_DIAG_TITLE,                 // System > Diagnostics screen title & menu row
+  STR_DIAG_SUB,                   // System > Diagnostics menu row subtitle
   STR_COUNT
 };
 

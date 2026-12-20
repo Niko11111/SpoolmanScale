@@ -501,7 +501,7 @@ static void buildLayoutTab(lv_obj_t *scr) {
 
     lv_obj_t *t = lv_label_create(b);
     lv_label_set_text(t, is_slim ? "Slim" : T(STR_SLIM_MODE_DETAIL));
-    lv_obj_set_style_text_font(t, &lv_font_montserrat_ext_24, 0);
+    lv_obj_set_style_text_font(t, &lv_font_montserrat_ext_22, 0);
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 6);
 
     lv_obj_t *h = lv_label_create(b);

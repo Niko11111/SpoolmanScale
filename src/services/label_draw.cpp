@@ -49,13 +49,11 @@ lv_coord_t dots(lv_coord_t base) {
 // sizes in src/fonts/ go. The 36 would want 53; 48 is the largest there is.
 struct FontStep { const lv_font_t* base; const lv_font_t* fine; };
 static const FontStep FONTS_300[] = {
-  { &lv_font_montserrat_ext_14, &lv_font_montserrat_ext_20 },
-  { &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_24 },
-  { &lv_font_montserrat_ext_20, &lv_font_montserrat_ext_30 },
-  { &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_32 },
-  { &lv_font_montserrat_ext_24, &lv_font_montserrat_ext_36 },
-  { &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_40 },
-  { &lv_font_montserrat_ext_36, &lv_font_montserrat_ext_48 },
+  { &lv_font_montserrat_ext_14, &lv_font_montserrat_ext_18 },
+  { &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_22 },
+  { &lv_font_montserrat_ext_18, &lv_font_montserrat_ext_28 },
+  { &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_28 },
+  { &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_48 },
 };
 
 // The font a 203 dpi font prints in on this head. The layout chooses among
@@ -132,7 +130,7 @@ static const char* spelled(const lv_font_t* base, const char* s, char* buf) {
 }
 
 lv_coord_t boldFor(const lv_font_t* font) {
-  return font->line_height > lv_font_montserrat_ext_24.line_height ? 0 : dots(LR_BOLD_DOTS);
+  return font->line_height > lv_font_montserrat_ext_22.line_height ? 0 : dots(LR_BOLD_DOTS);
 }
 
 lv_coord_t textWidth(const char* s, const lv_font_t* font) {

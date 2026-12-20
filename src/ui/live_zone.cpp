@@ -44,7 +44,7 @@ lv_obj_t* value(lv_coord_t x, lv_coord_t y, const lv_font_t *font, uint32_t colo
 // second, the netto without the bag and its own diff on the third.
 void buildWithBag() {
   caption(STR_LBL_SCALE_SPOOL_CAP, 218, 189);
-  lbl_scale_weight = value(218, 201, &lv_font_montserrat_ext_20, UI_COL_WARN);
+  lbl_scale_weight = value(218, 201, &lv_font_montserrat_ext_18, UI_COL_WARN);
   caption(STR_LBL_DIFF_CAP, 344, 189);
   lbl_raw_info = value(344, 205, &lv_font_montserrat_ext_16, UI_COL_CAPTION);
   caption(STR_LBL_TOTAL_CAP, 218, 225);
@@ -61,9 +61,9 @@ void buildWithBag() {
 // shows, and here the whole sum is on the screen.
 void buildBare() {
   caption(STR_LBL_SCALE_SPOOL_CAP, 218, 189);
-  lbl_scale_weight = value(218, 203, &lv_font_montserrat_ext_24, UI_COL_WARN);
+  lbl_scale_weight = value(218, 203, &lv_font_montserrat_ext_22, UI_COL_WARN);
   caption(STR_LBL_DIFF_CAP, 344, 189);
-  lbl_raw_info = value(344, 205, &lv_font_montserrat_ext_20, UI_COL_CAPTION);
+  lbl_raw_info = value(344, 205, &lv_font_montserrat_ext_18, UI_COL_CAPTION);
   caption(STR_LBL_TOTAL_CAP, 218, 243);
   lbl_spoolman_dried = value(286, 241, &lv_font_montserrat_ext_16, UI_COL_VALUE_BLUE);
   caption(STR_LBL_SPOOL_TARE_CAP, 344, 229);

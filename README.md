@@ -59,6 +59,9 @@ The **Slim layout** shows just two large cards on the 480×320 display: on the l
 
 ### What's new?
 
+- **Compact Diagnostics screen** *(slim.8)* – under **Settings › System › Diagnostics**: live 1 s overview of Scale (net weight, raw, calibration), NFC reader & last UID, WiFi (SSID, IP, RSSI), active Backend, Free Heap / PSRAM, and System uptime / firmware version.
+- **Settings Backup & Restore (JSON)** *(slim.8)* – under **Web UI › Settings › System**: export all NVS settings as `spoolmanscale-backup.json` and restore them anytime (100% NVS-compatible with upstream).
+- **Consolidated 7-step Inter typography** *(slim.8)* – 7 Inter sizes (`12 · 14 · 16 · 18 · 22 · 28 · 48 px`, incl. French supplement) save ~280 KB Flash (~60.1% used) while keeping both Slim and Detail layouts proportional.
 - **Slim / Detail switch** – under **Settings › Display › Layout**. Slim is the default; *Detail* is the unchanged original display. The switch takes effect immediately and is saved.
 - **Adjustable hold time** – under **Settings › Spools & Scale**, directly below *Location on removal* *(moved in slim.5; it applies to both layouts)*: a slider from **0 s (instant) to 60 s** in 1 s steps (default 60 s). It sets how long a lifted spool (known or unknown NFC tag, or selected by ID) stays on screen before the scale returns to *No spool* – long enough to confirm the location or AMS slot. At 0 s the scale returns to *No spool* as soon as the spool is lifted.
 - **iOS-style toggle switches** – every on/off option in the Settings now has a switch on the right of its row. Only a tap on the switch itself toggles it; tapping the row or scrolling (including the coasting of the list after a swipe) never changes a setting, and the list no longer jumps back to the top when you toggle something.

@@ -77,7 +77,7 @@ void otaGithubOverlayShow() {
   lv_obj_t *ico = lv_label_create(gh_overlay);
   lv_label_set_text(ico, LV_SYMBOL_DOWNLOAD);
   lv_obj_set_style_text_color(ico, lv_color_hex(UI_COL_ACCENT), 0);
-  lv_obj_set_style_text_font(ico, &lv_font_montserrat_ext_24, 0);
+  lv_obj_set_style_text_font(ico, &lv_font_montserrat_ext_22, 0);
   lv_obj_align(ico, LV_ALIGN_CENTER, 0, -52);
 
   lv_obj_t *lbl_ov = lv_label_create(gh_overlay);

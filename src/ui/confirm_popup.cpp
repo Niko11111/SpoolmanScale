@@ -488,7 +488,7 @@ void showConfirmPopup(const char* msg, int action) {
   // so it does not run into the buttons.
   const char*      icon     = LV_SYMBOL_WARNING;
   uint32_t         icon_col = UI_COL_WARN;
-  const lv_font_t* q_font   = &lv_font_montserrat_ext_20;
+  const lv_font_t* q_font   = &lv_font_montserrat_ext_18;
   int              box_h    = 210;
   if (action == 1) {                       // dried today
     icon = LV_SYMBOL_TINT;  icon_col = UI_COL_DRY;
@@ -512,7 +512,7 @@ void showConfirmPopup(const char* msg, int action) {
   // 24 rather than something larger on purpose: it is the biggest size the
   // firmware already links. Pulling in a font for one glyph cost 74 kB of
   // flash when this was first written at 32.
-  lv_obj_set_style_text_font(lbl_icon, &lv_font_montserrat_ext_24, 0);
+  lv_obj_set_style_text_font(lbl_icon, &lv_font_montserrat_ext_22, 0);
   lv_obj_align(lbl_icon, LV_ALIGN_TOP_MID, 0, 14);
 
   lv_obj_set_style_text_font(lbl_q, q_font, 0);

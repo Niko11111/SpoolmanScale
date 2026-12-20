@@ -398,7 +398,7 @@ const char* const STRINGS[][3] = {
   { "Vorabversionen",
     "Pre-release",
     "Pré-versions" },  // STR_GH_OTA_PRERELEASE
-  { "Automatisch suchen",
+  { "Auto-Suche",
     "Auto check",
     "Recherche auto" },  // STR_GH_OTA_AUTOCHECK
   { "Ältere Version verfügbar: %s",
@@ -5112,7 +5112,7 @@ const char* const STRINGS[][3] = {
   { "Wird sofort umgeschaltet und gespeichert.",
     "Switches at once and is saved.",
     "Change aussitôt et enregistré." },  // STR_SLIM_LAYOUT_NOTE
-  { "Anzeige nach dem Abheben der Spule",
+  { "Nachlaufzeit nach Abheben",
     "Spool stays shown after lifting",
     "Bobine affichée après retrait" },  // STR_SLIM_HOLD_TITLE
   { "Danach zeigt die Waage wieder Keine Spule an.",
@@ -5130,6 +5130,12 @@ const char* const STRINGS[][3] = {
   { "AN: Nimmst du eine Spule von der Waage, fragt die Waage, wohin du sie legst, und speichert den Lagerort in deiner Spulenverwaltung.\n\nAUS: Beim Abnehmen wird nichts gefragt - den Lagerort setzt du dann selbst.",
     "ON: when you lift a spool off the scale, it asks where you are putting it and saves that storage location in your spool manager.\n\nOFF: nothing is asked on removal - you set the location yourself.",
     "Activé : quand vous retirez une bobine de la balance, elle demande où vous la rangez et enregistre cet emplacement dans votre gestionnaire de bobines.\n\nDésactivé : rien n'est demandé au retrait - vous définissez l'emplacement vous-même." },  // STR_AUTO_LOC_POPUP_INFO
+  { "Diagnose",
+    "Diagnostics",
+    "Diagnostic" },  // STR_DIAG_TITLE
+  { "Waage, NFC, WLAN, Speicher",
+    "Scale, NFC, WiFi, memory",
+    "Balance, NFC, Wi-Fi, mémoire" },  // STR_DIAG_SUB
 };
 
 StringID tagWriteResultString(uint8_t code) {

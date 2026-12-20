@@ -24,13 +24,11 @@ using namespace labeldraw;
 // The text lines, largest first: three of them share 12 mm, one alone may
 // be as large as the number.
 static const lv_font_t* const LT_TEXT_FONTS[] = {
-  &lv_font_montserrat_ext_36, &lv_font_montserrat_ext_32, &lv_font_montserrat_ext_28,
-  &lv_font_montserrat_ext_24, &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_20,
+  &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_18,
   &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_14,
 };
 static const lv_font_t* const LT_ID_FONTS[] = {
-  &lv_font_montserrat_ext_48, &lv_font_montserrat_ext_40, &lv_font_montserrat_ext_36,
-  &lv_font_montserrat_ext_32, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_24,
+  &lv_font_montserrat_ext_48, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_22,
 };
 #define LT_TEXT_FONT_COUNT (int)(sizeof(LT_TEXT_FONTS) / sizeof(LT_TEXT_FONTS[0]))
 #define LT_ID_FONT_COUNT   (int)(sizeof(LT_ID_FONTS) / sizeof(LT_ID_FONTS[0]))

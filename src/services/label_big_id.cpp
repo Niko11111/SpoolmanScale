@@ -22,8 +22,8 @@ using namespace labeldraw;
 
 // The lines' fonts, largest first, all with a size for a 300 dpi head.
 static const lv_font_t* const LB_FONTS[] = {
-  &lv_font_montserrat_ext_36, &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_24,
-  &lv_font_montserrat_ext_20, &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_14,
+  &lv_font_montserrat_ext_28, &lv_font_montserrat_ext_22, &lv_font_montserrat_ext_18,
+  &lv_font_montserrat_ext_16, &lv_font_montserrat_ext_14,
 };
 #define LB_FONT_COUNT    (int)(sizeof(LB_FONTS) / sizeof(LB_FONTS[0]))
 #define LB_SMALLEST_FONT (&lv_font_montserrat_ext_14)

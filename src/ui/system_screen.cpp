@@ -21,6 +21,7 @@
 #include "web_screen.h"
 #include "reboot_popup.h"
 #include "theme.h"
+#include "diagnostics_screen.h"
 
 
 void showLanguageScreen();
@@ -176,6 +177,9 @@ void buildSystemScreen() {
 
   addRow(list, LV_SYMBOL_BELL, T(STR_BTN_INFO), T(STR_BTN_INFO_SUB),
     [](lv_event_t *e){ logSD("BTN: System -> Info"); show_info_pending = true; });
+
+  addRow(list, LV_SYMBOL_EYE_OPEN, T(STR_DIAG_TITLE), T(STR_DIAG_SUB),
+    [](lv_event_t *e){ logSD("BTN: System -> Diagnostics"); showDiagnosticsScreen(); });
 
   // Always present, unlike the popup that points at it. A row is pulled, not
   // pushed: whoever has just moved the wire comes here to confirm it, and

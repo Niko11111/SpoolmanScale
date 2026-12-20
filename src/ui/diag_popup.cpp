@@ -91,7 +91,7 @@ void showDiagPopup(DiagCode c) {
   lv_obj_t *icon = lv_label_create(box);
   lv_label_set_text(icon, LV_SYMBOL_WARNING);
   lv_obj_set_style_text_color(icon, lv_color_hex(UI_COL_WARN), 0);
-  lv_obj_set_style_text_font(icon, &lv_font_montserrat_ext_24, 0);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_ext_22, 0);
   lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 10);
 
   lv_obj_t *title = lv_label_create(box);

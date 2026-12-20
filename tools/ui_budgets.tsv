@@ -54,13 +54,13 @@ STR_NOT_IN_SPOOLMAN	14	262	NEVER	src/app/app_loop.cpp:1597 lbl_status
 # lbl_spoolman_weight at x=8 (main_screen.cpp:527) has no width and runs until
 # the divider at x=210, so 202 px. The status messages below replace the weight
 # there, never the status line.
-STR_WAIT_SCAN_SM	20	202	NEVER	src/app/app_boot.cpp:87 lbl_spoolman_weight, divider at x=210
-STR_NO_WIFI	20	202	NEVER	src/app/app_boot.cpp:113 lbl_spoolman_weight, divider at x=210
-STR_WAIT	20	202	NEVER	src/ui/spoolman_lookup.cpp:896 lbl_spoolman_weight, divider at x=210
-STR_NOT_IN_SPOOLMAN	20	202	NEVER	src/ui/spoolman_lookup.cpp:1750 lbl_spoolman_weight, divider at x=210
+STR_WAIT_SCAN_SM	18	202	NEVER	src/app/app_boot.cpp:87 lbl_spoolman_weight, divider at x=210
+STR_NO_WIFI	18	202	NEVER	src/app/app_boot.cpp:113 lbl_spoolman_weight, divider at x=210
+STR_WAIT	18	202	NEVER	src/ui/spoolman_lookup.cpp:896 lbl_spoolman_weight, divider at x=210
+STR_NOT_IN_SPOOLMAN	18	202	NEVER	src/ui/spoolman_lookup.cpp:1750 lbl_spoolman_weight, divider at x=210
 # German "Fehler beim Speichern" is already 230 px here and crosses the divider.
 # The gate keeps French from ever being wider than that.
-STR_ERR_SAVE	20	230	NEVER	src/services/spoolman_actions.cpp:139 lbl_spoolman_weight, German 230 px
+STR_ERR_SAVE	18	230	NEVER	src/services/spoolman_actions.cpp:139 lbl_spoolman_weight, German 230 px
 # The 'last dried' value, 204 px, LV_LABEL_LONG_DOT (main_screen.cpp:463).
 STR_WAIT_SCAN	16	204	NEVER	src/ui/dried_action.cpp:31 lbl_spoolman_dried_val
 STR_NO_WIFI	16	204	NEVER	src/ui/dried_action.cpp:27 lbl_spoolman_dried_val
@@ -166,7 +166,7 @@ STR_AMS_MODE_OFF	12	103	NEVER	src/ui/ui_common.cpp:103 290 px subtitle, after ST
 # of the card are LV_LABEL_LONG_DOT and show their dots.
 STR_AMSV_INFO	14	142	NEVER	src/ui/ams_view.cpp:799 150 px footer button, -8 air
 STR_AMSV_INFO_HINT	12	456	NEVER	src/ui/ams_view.cpp:723 headline at x=8 with no width, AMSV_MARGIN_R 16
-STR_AMSD_DRIED_Q	20	360	NEVER	src/ui/ams_detail_popup.cpp:198 360 px wrapped question, a third line reaches the swatch row at y=122
+STR_AMSD_DRIED_Q	18	360	NEVER	src/ui/ams_detail_popup.cpp:198 360 px wrapped question, a third line reaches the swatch row at y=122
 # No width, aligned right on the note line (AMSD_NOTE_Y) it can overlap. The
 # gate keeps French from ever being wider than the German, 154 px.
 STR_AMSD_WRITE_FAIL	12	154	NEVER	src/ui/ams_detail_popup.cpp:815 caption at the right of the note line, German 154 px
@@ -199,10 +199,10 @@ STR_TV_FMT_NONE	16	150	NEVER	src/ui/tag_view.cpp:222 format in the header, oneLi
 STR_TV_NOSPOOL	16	197	NEVER	src/ui/tag_view.cpp:376 button label, oneLine TV_BTN_W - 2 * TV_PAD
 STR_TV_TOOSMALL	16	197	NEVER	src/ui/tag_view.cpp:376 button label, oneLine TV_BTN_W - 2 * TV_PAD
 STR_TV_WRITE	16	197	NEVER	src/ui/tag_view.cpp:376 button label with a spool id, oneLine TV_BTN_W - 2 * TV_PAD
-STR_TV_ERASE_TITLE	20	360	NEVER	src/ui/tag_write_popup.cpp:163 question title, BOX_W - 40
-STR_TW_BUSY_WRITE	20	360	NEVER	src/ui/tag_busy_popup.cpp:70 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
-STR_TW_BUSY_ERASE	20	360	NEVER	src/ui/tag_busy_popup.cpp:70 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
-STR_TW_HANDS_OFF	20	360	NEVER	src/ui/tag_busy_popup.cpp card title, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_TV_ERASE_TITLE	18	360	NEVER	src/ui/tag_write_popup.cpp:163 question title, BOX_W - 40
+STR_TW_BUSY_WRITE	18	360	NEVER	src/ui/tag_busy_popup.cpp:70 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_TW_BUSY_ERASE	18	360	NEVER	src/ui/tag_busy_popup.cpp:70 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_TW_HANDS_OFF	18	360	NEVER	src/ui/tag_busy_popup.cpp card title, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_LIST_RELOAD	14	94	NEVER	src/ui/spool_flow.cpp listReloadStrip: LINK_RELOAD_W 110 button, 8 px air each side
 STR_COPY_CARD_WEIGHT	16	360	NEVER	src/ui/copy_confirm_popup.cpp line 3 of the card, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_COPY_CARD_CREATE	18	150	NEVER	src/ui/copy_confirm_popup.cpp 170 px answer button, 10 px air each side
@@ -218,14 +218,14 @@ STR_BT_CARD_USE_PRINTER	18	170	NEVER	src/ui/ble_devices_screen.cpp card action b
 STR_LBL_L_COLOR	16	120	NEVER	src/services/label_render.cpp fact caption on the label, 16 px
 
 # The print card (src/ui/print_card.cpp): 400 px box, text 360 px wide.
-STR_PRN_PH_RENDER	20	360	WRAP:2	src/ui/print_card.cpp busy title
-STR_PRN_PH_FIND	20	360	WRAP:2	src/ui/print_card.cpp busy title
-STR_PRN_PH_CONNECT	20	360	WRAP:2	src/ui/print_card.cpp busy title
-STR_PRN_PH_SEND	20	360	WRAP:2	src/ui/print_card.cpp busy title
-STR_PRN_PH_AWAIT	20	360	WRAP:2	src/ui/print_card.cpp busy title
-STR_PRN_DONE_TITLE	20	360	NEVER	src/ui/print_card.cpp result title
-STR_PRN_UNCONF_TITLE	20	360	NEVER	src/ui/print_card.cpp result title
-STR_PRN_FAIL_TITLE	20	360	NEVER	src/ui/print_card.cpp result title
+STR_PRN_PH_RENDER	18	360	WRAP:2	src/ui/print_card.cpp busy title
+STR_PRN_PH_FIND	18	360	WRAP:2	src/ui/print_card.cpp busy title
+STR_PRN_PH_CONNECT	18	360	WRAP:2	src/ui/print_card.cpp busy title
+STR_PRN_PH_SEND	18	360	WRAP:2	src/ui/print_card.cpp busy title
+STR_PRN_PH_AWAIT	18	360	WRAP:2	src/ui/print_card.cpp busy title
+STR_PRN_DONE_TITLE	18	360	NEVER	src/ui/print_card.cpp result title
+STR_PRN_UNCONF_TITLE	18	360	NEVER	src/ui/print_card.cpp result title
+STR_PRN_FAIL_TITLE	18	360	NEVER	src/ui/print_card.cpp result title
 STR_PRN_DONE_MSG	16	360	WRAP:3	src/ui/print_card.cpp result text
 STR_PRN_UNCONF_MSG	16	360	WRAP:3	src/ui/print_card.cpp result text
 STR_PRN_ERR_NOT_NIIMBOT	16	360	WRAP:3	src/ui/print_card.cpp result text
@@ -273,7 +273,7 @@ STR_DBPICK_BTN	16	132	WRAP:2	src/ui/copy_flow.cpp copyEntryTiles, tile caption
 STR_NEWTAG_BTN	16	132	WRAP:2	src/ui/copy_flow.cpp copyEntryTiles, tile caption
 STR_COPY_ACTIVE_BTN	16	132	WRAP:2	src/ui/copy_flow.cpp copyEntryTiles, tile caption
 STR_COPY_ARCHIVED_BTN	16	132	WRAP:2	src/ui/copy_flow.cpp copyEntryTiles, tile caption
-STR_DBPICK_LOADING	20	360	WRAP:2	src/ui/db_pick_screen.cpp:597 wait card title, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_DBPICK_LOADING	18	360	WRAP:2	src/ui/db_pick_screen.cpp:597 wait card title, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_DBPICK_MAKER_TITLE	16	376	NEVER	src/ui/db_pick_screen.cpp:341 header title, 480 - 2 * (44 + 2 * 4)
 STR_DBPICK_OWNED	14	452	NEVER	src/ui/db_pick_screen.cpp caption, DBP_ROW_W
 STR_DBPICK_OTHER_MAKERS	14	452	NEVER	src/ui/db_pick_screen.cpp caption, DBP_ROW_W
@@ -293,7 +293,7 @@ STR_DBPICK_FAM_GREY	14	102	NEVER	src/ui/db_pick_screen.cpp:418 family tile, 110 
 STR_DBPICK_FAM_WHITE	14	102	NEVER	src/ui/db_pick_screen.cpp:418 family tile, 110 - 2 * 4
 STR_DBPICK_FAM_MULTI	14	102	NEVER	src/ui/db_pick_screen.cpp:418 family tile, 110 - 2 * 4
 STR_DBPICK_FAM_CLEAR	14	102	NEVER	src/ui/db_pick_screen.cpp:418 family tile, 110 - 2 * 4
-STR_DBPICK_SIZE_TITLE	20	376	NEVER	src/ui/db_pick_screen.cpp:559 size question, UI_POPUP_W - 2 * UI_CARD_ROW_X
+STR_DBPICK_SIZE_TITLE	18	376	NEVER	src/ui/db_pick_screen.cpp:559 size question, UI_POPUP_W - 2 * UI_CARD_ROW_X
 STR_DBPICK_NEEDS_NEWER	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
 STR_DBPICK_FAILED	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
 STR_DBPICK_EMPTY	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
@@ -303,7 +303,7 @@ STR_DBPICK_PICK_LETTER	14	452	WRAP:2	src/ui/db_pick_screen.cpp caption, DBP_ROW_
 STR_DBPICK_FM_NO_PLUGIN	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
 STR_DBPICK_SM_UNREACHABLE	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
 STR_TAGNEW_FROM_FDB	16	360	NEVER	src/ui/tag_create_popup.cpp status line of the card, UI_POPUP_W - UI_CARD_TEXT_PAD
-STR_TAGDB_TITLE	20	400	NEVER	src/ui/tag_db_diff_popup.cpp title, UI_POPUP_W
+STR_TAGDB_TITLE	18	400	NEVER	src/ui/tag_db_diff_popup.cpp title, UI_POPUP_W
 STR_TAGDB_TAG	14	116	NEVER	src/ui/tag_db_diff_popup.cpp column head, TDP_VALUE_W
 STR_TAGDB_DB	14	116	NEVER	src/ui/tag_db_diff_popup.cpp column head, TDP_VALUE_W
 STR_TAGDB_COLOR	16	120	NEVER	src/ui/tag_db_diff_popup.cpp row label, TDP_LABEL_W
@@ -312,7 +312,7 @@ STR_TAGDB_NOZZLE_MAX	16	120	NEVER	src/ui/tag_db_diff_popup.cpp row label, TDP_LA
 STR_TAGDB_WEIGHT	16	120	NEVER	src/ui/tag_db_diff_popup.cpp row label, TDP_LABEL_W
 STR_TAGDB_KEEP	16	184	NEVER	src/ui/tag_db_diff_popup.cpp button, TDP_BTN_W
 STR_TAGDB_TAKE	16	184	NEVER	src/ui/tag_db_diff_popup.cpp button, TDP_BTN_W
-STR_DBPICK_CORE_TITLE	20	376	NEVER	src/ui/db_pick_core_popup.cpp title, UI_POPUP_W - 2 * UI_CARD_ROW_X
+STR_DBPICK_CORE_TITLE	18	376	NEVER	src/ui/db_pick_core_popup.cpp title, UI_POPUP_W - 2 * UI_CARD_ROW_X
 STR_DBPICK_CORE_NONE	16	184	NEVER	src/ui/db_pick_core_popup.cpp bottom button, DBC_BTN_W
 STR_TAGNEW_TAG_PLUS_DB	16	360	NEVER	src/ui/tag_create_popup.cpp status line of the card, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_BB_DRIED_NATIVE	16	320	NEVER	src/ui/bambuddy_options_screen.cpp makeListBtn title, text_w 320
@@ -323,7 +323,7 @@ STR_LBL_SPOOL_TARE_CAP	12	60	NEVER	src/ui/live_zone.cpp:55 caption at x=344, the
 STR_TILE_SYSTEM_SUB	12	206	NEVER	src/ui/settings_screen.cpp:95 tile subtitle, 226 px tile
 STR_TILE_DISPLAY_SUB	12	206	NEVER	src/ui/settings_screen.cpp:95 tile subtitle, 226 px tile
 STR_SCALE_TITLE	18	376	NEVER	src/ui/ui_common.cpp:259 sub header title, 480 - 2 * (44 + 2 * 4)
-STR_PS_PRINT	20	204	NEVER	src/ui/print_sheet.cpp:246 220 px print button, -16 air
+STR_PS_PRINT	18	204	NEVER	src/ui/print_sheet.cpp:246 220 px print button, -16 air
 STR_PS_SERVER	16	320	NEVER	src/ui/print_sheet.cpp:313 list row title, makeListBtn text_w 320
 STR_LBL_FACT_FMT	16	304	NEVER	src/services/label_facts.cpp:56 format of a printed fact line, drawLine cuts it to the label
 STR_BT_REC_NONE	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, text_w 320
@@ -378,13 +378,13 @@ STR_COPY_CARD_TARE	16	360	NEVER	src/ui/copy_confirm_popup.cpp line 3 of the card
 # The answer text has UI_CARD_TEXT_Y 98 to the button row at 186: four lines
 # of 16 px. The two kinds share the answer row: (376 - 8) / 2 = 184 px each,
 # by the button rule 176.
-STR_PCP_TITLE	20	360	NEVER	src/ui/pc_print_popup.cpp question title
+STR_PCP_TITLE	18	360	NEVER	src/ui/pc_print_popup.cpp question title
 STR_PCP_SUB	14	360	WRAP:2	src/ui/pc_print_popup.cpp question line under the title
 STR_PCP_SPOOL	18	176	NEVER	src/ui/pc_print_popup.cpp kind button, 184 px
 STR_PCP_FILAMENT	18	176	NEVER	src/ui/pc_print_popup.cpp kind button, 184 px
-STR_PCP_SENDING	20	360	NEVER	src/ui/pc_print_popup.cpp busy card
-STR_PCP_SENT_TITLE	20	360	NEVER	src/ui/pc_print_popup.cpp answer title
-STR_PCP_FAIL_TITLE	20	360	NEVER	src/ui/pc_print_popup.cpp answer title
+STR_PCP_SENDING	18	360	NEVER	src/ui/pc_print_popup.cpp busy card
+STR_PCP_SENT_TITLE	18	360	NEVER	src/ui/pc_print_popup.cpp answer title
+STR_PCP_FAIL_TITLE	18	360	NEVER	src/ui/pc_print_popup.cpp answer title
 STR_PCP_SENT_TEXT	16	360	WRAP:4	src/ui/pc_print_popup.cpp answer text
 STR_PCP_NO_ROUTE	16	360	WRAP:4	src/ui/pc_print_popup.cpp answer text
 # --- spool by id (ui/spool_id_pad.cpp, app/id_spool.cpp) ---------------------
@@ -421,10 +421,10 @@ STR_WB_UNCHANGED	16	160	NEVER	src/ui/weight_button.cpp main screen button, behin
 STR_WB_RISE	16	160	NEVER	src/ui/weight_button.cpp main screen button, behind an icon
 STR_WB_NO_SPOOL	16	160	NEVER	src/ui/weight_button.cpp main screen button, behind an icon
 STR_WP_RISE_LINE	14	436	NEVER	src/ui/weight_popup.cpp first line, %s = backend name
-STR_WP_SEND	24	390	NEVER	src/ui/weight_popup.cpp large button, behind a tick
-STR_WP_SEND_ANYWAY	24	390	NEVER	src/ui/weight_popup.cpp large button
+STR_WP_SEND	22	390	NEVER	src/ui/weight_popup.cpp large button, behind a tick
+STR_WP_SEND_ANYWAY	22	390	NEVER	src/ui/weight_popup.cpp large button
 STR_WP_BAG_MINUS	12	436	NEVER	src/ui/weight_popup.cpp under the large button
-STR_WP_REACTIVATE	24	390	NEVER	src/ui/weight_popup.cpp large button, behind an icon
+STR_WP_REACTIVATE	22	390	NEVER	src/ui/weight_popup.cpp large button, behind an icon
 STR_WP_REACT_SUB	12	436	NEVER	src/ui/weight_popup.cpp under the large button
 STR_WP_BAG_ROW	16	330	NEVER	src/ui/weight_popup.cpp switch row title
 STR_WP_BAG_SUB	12	330	NEVER	src/ui/weight_popup.cpp switch row subtitle
@@ -514,7 +514,7 @@ STR_COPY_CTX_TAGLESS	14	450	NEVER	src/ui/copy_flow.cpp New / Copy context line
 STR_NEWSPOOL_HINT_WRITE	16	360	WRAP:3	src/ui/new_spool_done_popup.cpp card sentence
 STR_NEWSPOOL_HINT_LABEL	16	360	WRAP:3	src/ui/new_spool_done_popup.cpp card sentence
 STR_NEWSPOOL_HINT_NOT_SHOWN	16	360	WRAP:3	src/ui/new_spool_done_popup.cpp card sentence
-STR_TW_CFS_DATA_TITLE	20	360	NEVER	src/ui/tag_write_popup.cpp buildAsk title, BOX_W - 40
+STR_TW_CFS_DATA_TITLE	18	360	NEVER	src/ui/tag_write_popup.cpp buildAsk title, BOX_W - 40
 STR_TW_CFS_DATA_HINT	16	360	WRAP:4	src/ui/tag_write_popup.cpp buildAsk hint, BOX_W - 40, %s is one of the three descriptions
 STR_TW_CFS_DATA_CFS	16	360	NEVER	src/ui/tag_write_popup.cpp description inside STR_TW_CFS_DATA_HINT (a wrapping 360 px line)
 STR_TW_CFS_DATA_TEXT	16	360	NEVER	src/ui/tag_write_popup.cpp description inside STR_TW_CFS_DATA_HINT (a wrapping 360 px line)
@@ -523,8 +523,8 @@ STR_TW_CFS_DATA_UNKNOWN	16	360	NEVER	src/ui/tag_write_popup.cpp description insi
 # --- AMS view: the bay in the printer -----------------------------------------
 # The hotend letter in a bay's corner badge. The tile's text leaves
 # AMSV_MARK_RESERVE (22 px) for it: badge padding 2 x 4, border 2, inset 2.
-STR_AMSV_HOTEND_L	12	10	NEVER	src/ui/ams_mark.cpp badge, AMSV_MARK_RESERVE in ams_view.cpp
-STR_AMSV_HOTEND_R	12	10	NEVER	src/ui/ams_mark.cpp badge, AMSV_MARK_RESERVE in ams_view.cpp
+STR_AMSV_HOTEND_L	12	12	NEVER	src/ui/ams_mark.cpp badge, AMSV_MARK_RESERVE in ams_view.cpp
+STR_AMSV_HOTEND_R	12	12	NEVER	src/ui/ams_mark.cpp badge, AMSV_MARK_RESERVE in ams_view.cpp
 # The detail card's note line, AMSD_BAR_W wide. The in-use text opens it; what
 # follows may ellipsise, the opening must not.
 STR_AMSD_PRINTING	12	444	NEVER	src/ui/ams_detail_popup.cpp note line, AMSD_BAR_W
@@ -580,4 +580,4 @@ STR_QR_FIX_PRESET	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, the arrangement t
 STR_QR_FIX_UPRIGHT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, upright fits
 STR_QR_FIX_FLAT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, flat fits
 STR_QR_FIX_LARGER	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, nothing fits
-STR_PRN_DONE_NO_QR	20	360	NEVER	src/ui/print_card.cpp result title
+STR_PRN_DONE_NO_QR	18	360	NEVER	src/ui/print_card.cpp result title

@@ -40,6 +40,7 @@
 #include "ui/settings_screen.h"
 #include "ui/battery_popup.h"
 #include "ui/climate_screen.h"
+#include "ui/diagnostics_screen.h"
 #include "ui/spool_flow.h"
 #include "ui/spool_id_pad.h"
 #include "ui/tag_view.h"
@@ -59,6 +60,7 @@ void hideAllOverlays() {
 
   // Built on demand and never only hidden, like the more-info screen.
   closeClimateScreen();
+  closeDiagnosticsScreen();
 
   if (scr_more_info) {
     if (sd_verbose) logSD("[verbose] hideAllOverlays: deleting scr_more_info");

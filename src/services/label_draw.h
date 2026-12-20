@@ -24,14 +24,9 @@
 // prints without its accents (services/accent_fold.h). 30 to 48 are what a
 // 300 dpi head prints the others in.
 LV_FONT_DECLARE(lv_font_montserrat_ext_48);
-LV_FONT_DECLARE(lv_font_montserrat_ext_40);
-LV_FONT_DECLARE(lv_font_montserrat_ext_36);
-LV_FONT_DECLARE(lv_font_montserrat_ext_32);
-LV_FONT_DECLARE(lv_font_montserrat_ext_30);
 LV_FONT_DECLARE(lv_font_montserrat_ext_28);
-LV_FONT_DECLARE(lv_font_montserrat_ext_24);
 LV_FONT_DECLARE(lv_font_montserrat_ext_22);
-LV_FONT_DECLARE(lv_font_montserrat_ext_20);
+LV_FONT_DECLARE(lv_font_montserrat_ext_18);
 LV_FONT_DECLARE(lv_font_montserrat_ext_16);
 LV_FONT_DECLARE(lv_font_montserrat_ext_14);
 

@@ -1664,14 +1664,14 @@ static void showTagMovePopup() {
   lv_obj_t *icon = lv_label_create(box);
   lv_label_set_text(icon, LV_SYMBOL_WARNING);
   lv_obj_set_style_text_color(icon, lv_color_hex(UI_COL_WARN), 0);
-  lv_obj_set_style_text_font(icon, &lv_font_montserrat_ext_24, 0);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_ext_22, 0);
   lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 14);
 
   lv_obj_t *lbl_q = lv_label_create(box);
   { char qb[64]; snprintf(qb, sizeof(qb), T(STR_TAG_ON_OTHER_SPOOL), s_move_from_id);
     lv_label_set_text(lbl_q, qb); }
   lv_obj_set_style_text_color(lbl_q, lv_color_hex(UI_COL_INK), 0);
-  lv_obj_set_style_text_font(lbl_q, &lv_font_montserrat_ext_20, 0);
+  lv_obj_set_style_text_font(lbl_q, &lv_font_montserrat_ext_18, 0);
   lv_obj_set_style_text_align(lbl_q, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(lbl_q, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(lbl_q, box_w - 40);

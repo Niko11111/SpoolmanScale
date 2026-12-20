@@ -351,7 +351,7 @@ void showDryingReminderScreen() {
       lv_obj_t *vlbl = lv_label_create(row_btn);
       lv_label_set_text(vlbl, vbuf);
       lv_obj_set_style_text_color(vlbl, lv_color_hex(color), 0);
-      lv_obj_set_style_text_font(vlbl, &lv_font_montserrat_ext_20, 0);
+      lv_obj_set_style_text_font(vlbl, &lv_font_montserrat_ext_18, 0);
       lv_obj_align(vlbl, LV_ALIGN_RIGHT_MID, -16, 0);
       lv_obj_set_user_data(row_btn, (void*)(intptr_t)target);
       lv_obj_add_event_cb(row_btn, [](lv_event_t *e){
