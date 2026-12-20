@@ -1609,10 +1609,11 @@ void onLeftCardClick(lv_event_t *) {
     case UI_ST_UNKNOWN_TAG:
       if (lookupPending()) return;
       link_popup_dismissed = false;
-      // Slim: maker -> filament (from the backend's own spools) -> new
-      // spool of that filament in FilaMan / Spoolman, linked to this tag.
-      logSD("UI: Card -> Create spool (maker -> filament)");
-      slimCreateFromFilamentStart();
+      // Same "New / Copy" menu as the no-tag card, here with the tag on the
+      // reader: whatever is picked or created there is linked to this tag.
+      logSD("UI: Card -> New/Copy menu (unknown tag)");
+      copyTaglessEnd("a tag's flow");
+      showCopyEntryPopup();
       break;
 
     case UI_ST_RECOGNIZED:
