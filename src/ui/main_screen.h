@@ -39,3 +39,15 @@ void mainScreenUpdateShortcut(bool update_waiting);
 // Auto-Weight). The right card's bottom strip shows a green tick and "Saved"
 // for 1.5 s, then goes back to its normal text; leaving State 3 clears it.
 void mainScreenWeightSaved();
+
+// ---- Clock in the top centre of the Slim main screen ----
+// Settings > Display > Layout > "Show clock". NVS key (max. 15 characters),
+// default ON. The clock shows HH:MM of the local time and stays hidden while
+// the system clock is not set yet (before NTP / HTTP Date), in Detail mode
+// and while a status pill from the top-left would run into it.
+#define SHOW_CLOCK_PREF_KEY "show_clock"
+
+bool mainScreenClockEnabled();
+
+// Stores the choice in NVS and shows or hides the clock at once.
+void setMainScreenClockEnabled(bool on);

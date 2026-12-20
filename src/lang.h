@@ -2321,6 +2321,8 @@ enum StringID {
   STR_SLIM_SECONDS_INSTANT,       // Spools & scale: the hold time 0 s, back to No spool at once
   STR_SLIM_NEW_SPOOL_TITLE,       // New / Copy: title of the tile for a new spool by maker -> filament
   STR_SLIM_NEW_SPOOL_SUB,         // New / Copy: subtitle of that tile, 12 px
+  STR_SLIM_CLOCK_TITLE,           // Layout tab: title of the clock switch
+  STR_SLIM_CLOCK_SUB,             // Layout tab: subtitle of the clock switch
   STR_AUTO_LOC_POPUP_INFO,        // "?" help of Settings > Spools & scale > Location on removal
   STR_DIAG_TITLE,                 // System > Diagnostics screen title & menu row
   STR_DIAG_SUB,                   // System > Diagnostics menu row subtitle

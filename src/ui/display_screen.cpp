@@ -529,4 +529,17 @@ static void buildLayoutTab(lv_obj_t *scr) {
   lv_obj_set_style_text_color(note, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(note, &lv_font_montserrat_ext_14, 0);
   lv_obj_align(note, LV_ALIGN_TOP_MID, 0, Y + BTN_H + 14);
+
+  // The clock of the Slim main screen: one switch row under the footnote
+  // (y 198..262 of the 270 px frame). The change shows on the main screen at
+  // once; there is nothing here to rebuild.
+  char buf_t[40], buf_s[48];
+  copyT(buf_t, sizeof(buf_t), STR_SLIM_CLOCK_TITLE);
+  copyT(buf_s, sizeof(buf_s), STR_SLIM_CLOCK_SUB);
+  const bool clock_on = mainScreenClockEnabled();
+  lv_obj_t *row = makeListBtn(body, LV_SYMBOL_EYE_OPEN, buf_t, buf_s, clock_on);
+  lv_obj_set_pos(row, 12, Y + BTN_H + 44);
+  addRowSwitch(row, nullptr, clock_on, [](lv_event_t *e) {
+    setMainScreenClockEnabled(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+  });
 }

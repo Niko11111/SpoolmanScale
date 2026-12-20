@@ -1040,6 +1040,7 @@ lv_obj_t *s_badge_bt        = nullptr;
 lv_obj_t *s_badge_backend   = nullptr;
 lv_obj_t *s_lbl_badge_be    = nullptr;
 lv_obj_t *s_btn_gear        = nullptr;
+lv_obj_t *s_lbl_clock       = nullptr;   // HH:MM, top centre of the Slim header
 // "Update" shortcut in the badge row: only on State 1 (no spool), only while an
 // update is waiting. Tapping it opens the GitHub update screen.
 lv_obj_t *s_btn_update      = nullptr;
@@ -1434,10 +1435,64 @@ void applySavedFeedback(bool in_state3, bool force) {
   lv_obj_center(s_lbl_save);
 }
 
+// ---- Clock (top centre) ----
+static bool s_clock_pref        = true;
+static bool s_clock_pref_loaded = false;
+
+static bool clockPref() {
+  if (!s_clock_pref_loaded) {
+    s_clock_pref        = prefsGetBool(SHOW_CLOCK_PREF_KEY, true);
+    s_clock_pref_loaded = true;
+  }
+  return s_clock_pref;
+}
+
+// True when a visible status pill of the top-left row reaches into the
+// clock's column (about x 205..275): with three pills up, the clock gives way.
+static bool clockCollidesWithBadges() {
+  lv_obj_t *const pills[] = { s_badge_wifi, s_badge_bt, s_badge_backend, s_btn_update };
+  for (lv_obj_t *p : pills) {
+    if (!p || lv_obj_has_flag(p, LV_OBJ_FLAG_HIDDEN)) continue;
+    lv_area_t a;
+    lv_obj_get_coords(p, &a);
+    if (a.x2 > 205) return true;
+  }
+  return false;
+}
+
+// Shows, hides and rewrites the clock. The label is only touched when the
+// text or the visibility actually changes, so a quiet minute costs nothing.
+static void applySlimClock(bool force) {
+  if (!s_lbl_clock) return;
+  static char s_clock_txt[8] = "";
+  static int  s_clock_vis    = -1;
+  bool show = clockPref() && slimVisible();
+  char buf[8] = "";
+  if (show) {
+    const time_t now = time(nullptr);
+    struct tm tmv;
+    localtime_r(&now, &tmv);
+    if (tmv.tm_year + 1900 < 2020) show = false;   // not synced yet
+    else snprintf(buf, sizeof(buf), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
+  }
+  if (show && clockCollidesWithBadges()) show = false;
+  if (force) { s_clock_vis = -1; s_clock_txt[0] = '\0'; }
+  if (show && strcmp(buf, s_clock_txt) != 0) {
+    lv_label_set_text(s_lbl_clock, buf);
+    strcpy(s_clock_txt, buf);
+  }
+  if ((int)show != s_clock_vis) {
+    s_clock_vis = (int)show;
+    if (show) lv_obj_clear_flag(s_lbl_clock, LV_OBJ_FLAG_HIDDEN);
+    else      lv_obj_add_flag(s_lbl_clock, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 void refreshTwoCardUI() {
   if (!s_card_left || !s_card_right) return;
 
   updateErrorBadges();
+  applySlimClock(false);
 
   if (s_lang_applied != (int)g_lang) relocalizeSlim();
 
@@ -2080,6 +2135,12 @@ static void buildSlimLayer() {
     showOtaGithubScreenFromMain();
   }, LV_EVENT_CLICKED, NULL);
 
+  // Clock, centred in the header on the gear's centre line. Hidden until
+  // applySlimClock() has a valid time.
+  s_lbl_clock = makeLabel(hdr, "", &lv_font_montserrat_ext_18, 0xC8D0DC);
+  lv_obj_align(s_lbl_clock, LV_ALIGN_CENTER, 0, 2);
+  lv_obj_add_flag(s_lbl_clock, LV_OBJ_FLAG_HIDDEN);
+
   s_btn_gear = lv_btn_create(hdr);
   lv_obj_set_size(s_btn_gear, 44, 38);
   lv_obj_align(s_btn_gear, LV_ALIGN_RIGHT_MID, -12, 2);
@@ -2153,6 +2214,16 @@ void setMainScreenSlim(bool slim) {
   applyMainScreenMode();
 }
 
+bool mainScreenClockEnabled() { return clockPref(); }
+
+void setMainScreenClockEnabled(bool on) {
+  s_clock_pref        = on;
+  s_clock_pref_loaded = true;
+  prefsPutBool(SHOW_CLOCK_PREF_KEY, on);
+  logSDf("UI: clock -> %s", on ? "on" : "off");
+  applySlimClock(true);
+}
+
 void applyMainScreenMode() {
   if (!s_slim_root) return;   // before buildUI()
   const bool slim = mainScreenSlim();
@@ -2177,6 +2248,7 @@ void applyMainScreenMode() {
     s_cur_state        = UI_ST_NONE;
     s_prev_badges_init = false;
     updateErrorBadges();
+    applySlimClock(true);
     refreshTwoCardUI();
   } else {
     applyUpdateShortcut();
