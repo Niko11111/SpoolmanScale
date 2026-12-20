@@ -1,3 +1,9 @@
+// SpoolmanScale main screen - two layouts in one screen:
+//   "Detail" = the original v0.9.3 main screen, built unchanged by buildDetailUI()
+//   "Slim"   = the two-card layout, a layer drawn on top of it (buildSlimLayer())
+// The Detail widgets are always built and always updated by the other modules,
+// so switching (Settings > Display > Layout) only shows or hides the Slim layer.
+
 #include "main_screen.h"
 #include "navigation.h"
 #include "app/app_state.h"
@@ -41,7 +47,13 @@
 #include "ui/spool_id_pad.h"
 #include "ui/status_scroll.h"
 #include "ui/copy_tagless.h"
+#include "ui/db_pick_screen.h"
 #include "ui/theme.h"
+#include "app/id_spool.h"
+#include "services/prefs_store.h"
+#include "services/ota_state.h"
+#include "services/spool_color.h"
+#include "ui/spoolman_lookup.h"
 #include "ui_common.h"
 
 // How far past the 42 px colour swatch a tap still opens the colour tile.
@@ -52,6 +64,9 @@
 // ============================================================
 //  FILL DISPLAY WITH TAG DATA
 // ============================================================
+// Slim layer hooks, defined further down.
+static void slimRefreshIfVisible();
+
 void updateDisplay() {
   scan_count++;
   updateHeaderStatus();
@@ -104,6 +119,7 @@ void updateDisplay() {
   lv_label_set_text(lbl_detail, sm_article_nr[0] ? sm_article_nr : "-");
 
   // (lbl_raw_info is now used for SM diff display, updated in loop)
+  slimRefreshIfVisible();
 }
 
 // ============================================================
@@ -135,6 +151,7 @@ void showTagInfoOnDisplay(const TagInfo *ti) {
   logSDf("Tag: showing %s record from the tag, %s %s",
          ti->fmt, ti->brand[0] ? ti->brand : "?",
          ti->material[0] ? ti->material : "?");
+  slimRefreshIfVisible();
 }
 
 //  Zone 1: Header      y=0..25   (26px)  Name/Version | WiFi NFC
@@ -154,7 +171,7 @@ void showTagInfoOnDisplay(const TagInfo *ti) {
 //      8 / 218 with the divider at 210. That is the one break in the grid.
 //    - reserved widths never overlap, even where today's text is short
 // ============================================================
-void buildUI() {
+static void buildDetailUI() {
   lv_obj_set_style_bg_color(lv_scr_act(), lv_color_hex(UI_COL_GROUND), 0);
 
   // ── ZONE 1: Header y=0..25 (26px) ───────────────────────
@@ -955,4 +972,998 @@ void buildUI() {
 
   page_main = lv_scr_act();
   // lbl_raw_info points to SM diff label on main screen (see above)
+}
+
+namespace {
+
+// Slim layer root (480x319) plus a 1 px strip below it. Two objects instead of
+// one 480x320 container on purpose: uiMainScreenCovered() treats any visible
+// full-screen child of the active screen as an overlay over the main screen.
+lv_obj_t *s_slim_root   = nullptr;
+lv_obj_t *s_slim_strip  = nullptr;
+lv_obj_t *s_slim_badge  = nullptr;   // update dot on the gear
+lv_obj_t *s_detail_badge = nullptr;  // update dot on the original burger
+
+bool slimVisible() {
+  return s_slim_root && !lv_obj_has_flag(s_slim_root, LV_OBJ_FLAG_HIDDEN);
+}
+
+// Palette matching the approved dark two-card layout
+constexpr uint32_t COL_BG          = 0x141a22;
+constexpr uint32_t COL_CARD        = 0x1e2631;
+constexpr uint32_t COL_CARD_PRESS  = 0x273241;
+constexpr uint32_t COL_LINE        = 0x2e3845;
+constexpr uint32_t COL_TEXT        = 0xf2f4f7;
+constexpr uint32_t COL_MUTED       = 0x94a0b0;
+constexpr uint32_t COL_OK          = 0x2e9b47;
+constexpr uint32_t COL_OK_PRESS    = 0x247d38;
+constexpr uint32_t COL_ERR         = 0xe5484d;
+constexpr uint32_t COL_ERR_BG      = 0x3d1c20;
+constexpr uint32_t COL_ERR_TEXT    = 0xff8a8e;
+constexpr uint32_t COL_WARN        = 0xf08c00;
+constexpr uint32_t COL_WARN_BG     = 0x3d2a10;
+constexpr uint32_t COL_WARN_TEXT   = 0xffc266;
+constexpr uint32_t COL_PILL_BLUE   = 0x1d3a5c;
+constexpr uint32_t COL_PILL_BLUE_T = 0x7cc4ff;
+constexpr uint32_t COL_PILL_AMB    = 0x4a3410;
+constexpr uint32_t COL_PILL_AMB_T  = 0xffc266;
+constexpr uint32_t COL_ID_PILL     = 0x1b2027;
+constexpr uint32_t COL_INK_DARK    = 0x111418;
+constexpr uint32_t COL_SUB_DARK    = 0x3d4652;
+constexpr uint32_t COL_INK_LIGHT   = 0xffffff;
+constexpr uint32_t COL_SUB_LIGHT   = 0xd8e0ea;
+
+constexpr int CARD_Y = 54;
+constexpr int CARD_W = 222;
+constexpr int CARD_H = 254;
+constexpr int CARD_LX = 12;
+constexpr int CARD_RX = 246;
+constexpr int BAR_W   = 190;
+
+constexpr unsigned long TARE_TOAST_MS = 1400UL;
+
+enum CardUiState : uint8_t {
+  UI_ST_NONE = 0,
+  UI_ST_EMPTY,
+  UI_ST_NO_TAG,
+  UI_ST_UNKNOWN_TAG,
+  UI_ST_RECOGNIZED
+};
+
+// Header error badges + gear
+lv_obj_t *s_badge_wifi      = nullptr;
+lv_obj_t *s_badge_bt        = nullptr;
+lv_obj_t *s_badge_backend   = nullptr;
+lv_obj_t *s_lbl_badge_be    = nullptr;
+lv_obj_t *s_btn_gear        = nullptr;
+
+// Two main cards
+lv_obj_t *s_card_left       = nullptr;
+lv_obj_t *s_card_right      = nullptr;
+
+// Left card sub-views (one visible per state)
+lv_obj_t *s_left_empty      = nullptr;
+lv_obj_t *s_left_notag      = nullptr;
+lv_obj_t *s_left_unknown    = nullptr;
+lv_obj_t *s_left_recog      = nullptr;
+
+// Left unknown dynamic widgets
+lv_obj_t *s_lbl_unk_title   = nullptr;
+lv_obj_t *s_pill_unk_link   = nullptr;
+lv_obj_t *s_lbl_unk_uid     = nullptr;
+
+// Left recognized dynamic widgets
+lv_obj_t *s_lbl_rec_vendor  = nullptr;
+lv_obj_t *s_lbl_rec_mat     = nullptr;
+lv_obj_t *s_lbl_rec_name    = nullptr;
+lv_obj_t *s_lbl_rec_id      = nullptr;
+lv_obj_t *s_lbl_rec_db      = nullptr;
+
+// Right card sub-views
+lv_obj_t *s_right_empty     = nullptr;
+lv_obj_t *s_right_gross     = nullptr;
+lv_obj_t *s_right_recog     = nullptr;
+
+// Right empty dynamic widgets
+lv_obj_t *s_lbl_re_weight   = nullptr;
+lv_obj_t *s_lbl_re_hint     = nullptr;
+
+// Right gross dynamic widgets
+lv_obj_t *s_lbl_rg_weight   = nullptr;
+lv_obj_t *s_lbl_rg_hint     = nullptr;
+
+// Right recognized dynamic widgets
+lv_obj_t *s_lbl_rr_weight   = nullptr;
+lv_obj_t *s_lbl_rr_sub      = nullptr;
+lv_obj_t *s_bar_rr_fill     = nullptr;
+lv_obj_t *s_lbl_rr_pct      = nullptr;
+lv_obj_t *s_strip_save      = nullptr;
+
+// Cached state to avoid unnecessary LVGL repaints
+CardUiState   s_cur_state        = UI_ST_NONE;
+unsigned long s_tare_toast_until = 0;
+bool          s_prev_wifi_err    = false;
+bool          s_prev_bt_err      = false;
+bool          s_prev_be_err      = false;
+bool          s_prev_badges_init = false;
+bool          s_prev_lookup_pend = false;
+bool          s_prev_toast       = false;
+int           s_prev_sm_id       = -1;
+int           s_prev_weight_i    = -99999;
+int           s_prev_gross_i     = -99999;
+int           s_prev_tare_i      = -99999;
+int           s_prev_db_i        = -99999;
+int           s_prev_pct_x10     = -1;
+uint32_t      s_prev_card_rgb    = 0xFFFFFFFFUL;
+char          s_prev_uid[24]     = "";
+char          s_prev_mat[32]     = "";
+char          s_prev_name[32]    = "";
+char          s_prev_vendor[32]  = "";
+bool          s_prev_archived    = false;
+
+float relativeLuminance(uint32_t rgb) {
+  auto lin = [](uint8_t ch) -> float {
+    const float c = ch / 255.0f;
+    return (c <= 0.03928f) ? (c / 12.92f) : powf((c + 0.055f) / 1.055f, 2.4f);
+  };
+  const uint8_t r = (rgb >> 16) & 0xFF;
+  const uint8_t g = (rgb >> 8)  & 0xFF;
+  const uint8_t b =  rgb        & 0xFF;
+  return 0.2126f * lin(r) + 0.7152f * lin(g) + 0.0722f * lin(b);
+}
+
+lv_obj_t *makeLayer(lv_obj_t *parent) {
+  lv_obj_t *o = lv_obj_create(parent);
+  lv_obj_remove_style_all(o);
+  lv_obj_set_size(o, CARD_W, CARD_H);
+  lv_obj_set_pos(o, 0, 0);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+  return o;
+}
+
+lv_obj_t *makeLabel(lv_obj_t *parent, const char *txt, const lv_font_t *font, uint32_t color) {
+  lv_obj_t *l = lv_label_create(parent);
+  lv_label_set_text(l, txt);
+  lv_obj_set_style_text_font(l, font, 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+  lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
+  return l;
+}
+
+lv_obj_t *makeErrorBadge(lv_obj_t *parent, const char *txt, uint32_t bg, uint32_t border,
+                         uint32_t fg, lv_obj_t **out_lbl = nullptr) {
+  lv_obj_t *b = lv_obj_create(parent);
+  lv_obj_set_size(b, LV_SIZE_CONTENT, 24);
+  lv_obj_set_style_bg_color(b, lv_color_hex(bg), 0);
+  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_color(b, lv_color_hex(border), 0);
+  lv_obj_set_style_border_width(b, 1, 0);
+  lv_obj_set_style_radius(b, 12, 0);
+  lv_obj_set_style_pad_hor(b, 10, 0);
+  lv_obj_set_style_pad_ver(b, 3, 0);
+  lv_obj_clear_flag(b, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+
+  lv_obj_t *l = makeLabel(b, txt, &lv_font_montserrat_ext_12, fg);
+  lv_obj_center(l);
+  if (out_lbl) *out_lbl = l;
+  return b;
+}
+
+CardUiState computeUiState() {
+  if (sm_found && sm_id > 0) return UI_ST_RECOGNIZED;
+  if (tag_present) return UI_ST_UNKNOWN_TAG;
+  if (g_scale_fitted && scale_ready && scale_weight_g >= ID_SPOOL_LOAD_MIN_G) {
+    return UI_ST_NO_TAG;
+  }
+  return UI_ST_EMPTY;
+}
+
+void updateErrorBadges() {
+  const bool wifi_err = !wifi_ok;
+  const bool bt_err   = bleEnabled() && (!bleStackAvailable() || bleStackStuck());
+  const bool be_err   = backendIsConfigured() && !sm_reachable;
+
+  if (s_prev_badges_init &&
+      wifi_err == s_prev_wifi_err &&
+      bt_err   == s_prev_bt_err &&
+      be_err   == s_prev_be_err) {
+    return;
+  }
+  s_prev_badges_init = true;
+  s_prev_wifi_err = wifi_err;
+  s_prev_bt_err   = bt_err;
+  s_prev_be_err   = be_err;
+
+  if (s_badge_wifi) {
+    if (wifi_err) lv_obj_clear_flag(s_badge_wifi, LV_OBJ_FLAG_HIDDEN);
+    else          lv_obj_add_flag(s_badge_wifi, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (s_badge_bt) {
+    if (bt_err) lv_obj_clear_flag(s_badge_bt, LV_OBJ_FLAG_HIDDEN);
+    else        lv_obj_add_flag(s_badge_bt, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (s_badge_backend) {
+    if (be_err) {
+      if (s_lbl_badge_be) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), LV_SYMBOL_WARNING " %s", backendName());
+        lv_label_set_text(s_lbl_badge_be, buf);
+      }
+      lv_obj_clear_flag(s_badge_backend, LV_OBJ_FLAG_HIDDEN);
+    } else {
+      lv_obj_add_flag(s_badge_backend, LV_OBJ_FLAG_HIDDEN);
+    }
+  }
+}
+
+void applyCardChrome(CardUiState st) {
+  lv_obj_add_flag(s_left_empty,   LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(s_left_notag,   LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(s_left_unknown, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(s_left_recog,   LV_OBJ_FLAG_HIDDEN);
+
+  lv_obj_add_flag(s_right_empty,  LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(s_right_gross,  LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(s_right_recog,  LV_OBJ_FLAG_HIDDEN);
+
+  switch (st) {
+    case UI_ST_EMPTY:
+      lv_obj_clear_flag(s_left_empty,  LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(s_right_empty, LV_OBJ_FLAG_HIDDEN);
+
+      lv_obj_clear_flag(s_card_left,  LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_flag(s_card_right,   LV_OBJ_FLAG_CLICKABLE);
+
+      lv_obj_set_style_bg_color(s_card_left, lv_color_hex(COL_CARD), 0);
+      lv_obj_set_style_bg_color(s_card_left, lv_color_hex(COL_CARD), LV_STATE_PRESSED);
+      lv_obj_set_style_border_color(s_card_left, lv_color_hex(COL_LINE), 0);
+      lv_obj_set_style_border_width(s_card_left, 1, 0);
+
+      lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD), 0);
+      lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD_PRESS), LV_STATE_PRESSED);
+      lv_obj_set_style_border_color(s_card_right, lv_color_hex(COL_LINE), 0);
+      lv_obj_set_style_border_width(s_card_right, 1, 0);
+      break;
+
+    case UI_ST_NO_TAG:
+      lv_obj_clear_flag(s_left_notag,  LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(s_right_gross, LV_OBJ_FLAG_HIDDEN);
+
+      lv_obj_add_flag(s_card_left,     LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_clear_flag(s_card_right,  LV_OBJ_FLAG_CLICKABLE);
+
+      lv_obj_set_style_bg_color(s_card_left, lv_color_hex(COL_CARD), 0);
+      lv_obj_set_style_bg_color(s_card_left, lv_color_hex(COL_CARD_PRESS), LV_STATE_PRESSED);
+      lv_obj_set_style_border_color(s_card_left, lv_color_hex(COL_MUTED), 0);
+      lv_obj_set_style_border_width(s_card_left, 2, 0);
+
+      lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD), 0);
+      lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD), LV_STATE_PRESSED);
+      lv_obj_set_style_border_color(s_card_right, lv_color_hex(COL_LINE), 0);
+      lv_obj_set_style_border_width(s_card_right, 1, 0);
+      lv_label_set_text(s_lbl_rg_hint, "Select spool to calculate net");
+      break;
+
+    case UI_ST_UNKNOWN_TAG:
+      lv_obj_clear_flag(s_left_unknown, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(s_right_gross,  LV_OBJ_FLAG_HIDDEN);
+
+      lv_obj_add_flag(s_card_left,      LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_clear_flag(s_card_right,   LV_OBJ_FLAG_CLICKABLE);
+
+      lv_obj_set_style_bg_color(s_card_left, lv_color_hex(COL_CARD), 0);
+      lv_obj_set_style_bg_color(s_card_left, lv_color_hex(0x2a241a), LV_STATE_PRESSED);
+      lv_obj_set_style_border_color(s_card_left, lv_color_hex(COL_WARN), 0);
+      lv_obj_set_style_border_width(s_card_left, 2, 0);
+
+      lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD), 0);
+      lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD), LV_STATE_PRESSED);
+      lv_obj_set_style_border_color(s_card_right, lv_color_hex(COL_LINE), 0);
+      lv_obj_set_style_border_width(s_card_right, 1, 0);
+      lv_label_set_text(s_lbl_rg_hint, "Link tag to calculate net");
+      break;
+
+    case UI_ST_RECOGNIZED:
+      lv_obj_clear_flag(s_left_recog,  LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(s_right_recog, LV_OBJ_FLAG_HIDDEN);
+
+      lv_obj_add_flag(s_card_left,     LV_OBJ_FLAG_CLICKABLE);
+      if (g_scale_fitted) lv_obj_add_flag(s_card_right, LV_OBJ_FLAG_CLICKABLE);
+      else                lv_obj_clear_flag(s_card_right, LV_OBJ_FLAG_CLICKABLE);
+
+      lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD), 0);
+      lv_obj_set_style_bg_color(s_card_right, lv_color_hex(COL_CARD_PRESS), LV_STATE_PRESSED);
+      lv_obj_set_style_border_color(s_card_right, lv_color_hex(COL_LINE), 0);
+      lv_obj_set_style_border_width(s_card_right, 1, 0);
+      if (s_strip_save) {
+        if (g_scale_fitted) lv_obj_clear_flag(s_strip_save, LV_OBJ_FLAG_HIDDEN);
+        else                lv_obj_add_flag(s_strip_save, LV_OBJ_FLAG_HIDDEN);
+      }
+      break;
+
+    default:
+      break;
+  }
+}
+
+void refreshTwoCardUI() {
+  if (!s_card_left || !s_card_right) return;
+
+  updateErrorBadges();
+
+  const CardUiState st = computeUiState();
+  const bool state_changed = (st != s_cur_state);
+  if (state_changed) {
+    s_cur_state = st;
+    applyCardChrome(st);
+    // Invalidate dynamic caches on state switch
+    s_prev_weight_i = -99999;
+    s_prev_gross_i  = -99999;
+    s_prev_tare_i   = -99999;
+    s_prev_db_i     = -99999;
+    s_prev_pct_x10  = -1;
+    s_prev_sm_id    = -1;
+    s_prev_card_rgb = 0xFFFFFFFFUL;
+    s_prev_uid[0]   = '\0';
+  }
+
+  if (st == UI_ST_EMPTY) {
+    const int w_i = (g_scale_fitted && scale_ready) ? (int)lroundf(scale_weight_g) : -99998;
+    if (w_i != s_prev_weight_i) {
+      s_prev_weight_i = w_i;
+      if (w_i == -99998) {
+        lv_label_set_text(s_lbl_re_weight, "---");
+      } else {
+        char buf[20];
+        snprintf(buf, sizeof(buf), "%d g", (w_i == 0 || (w_i > -2 && w_i < 2)) ? 0 : w_i);
+        lv_label_set_text(s_lbl_re_weight, buf);
+      }
+    }
+
+    const bool toast_on = (s_tare_toast_until != 0) && ((long)(millis() - s_tare_toast_until) < 0);
+    if (!toast_on && s_tare_toast_until != 0) s_tare_toast_until = 0;
+    if (state_changed || toast_on != s_prev_toast) {
+      s_prev_toast = toast_on;
+      if (toast_on) {
+        lv_label_set_text(s_lbl_re_hint, "Tariert " LV_SYMBOL_OK);
+        lv_obj_set_style_text_color(s_lbl_re_hint, lv_color_hex(COL_OK), 0);
+      } else {
+        lv_label_set_text(s_lbl_re_hint, g_scale_fitted ? "Tap to Tare" : "No scale");
+        lv_obj_set_style_text_color(s_lbl_re_hint, lv_color_hex(COL_MUTED), 0);
+      }
+    }
+    return;
+  }
+
+  if (st == UI_ST_NO_TAG || st == UI_ST_UNKNOWN_TAG) {
+    const int gross_i = (g_scale_fitted && scale_ready) ? (int)lroundf(scale_weight_g) : -99998;
+    if (gross_i != s_prev_gross_i) {
+      s_prev_gross_i = gross_i;
+      if (gross_i == -99998) {
+        lv_label_set_text(s_lbl_rg_weight, "---");
+      } else {
+        char buf[20];
+        snprintf(buf, sizeof(buf), "%d g", gross_i < 0 ? 0 : gross_i);
+        lv_label_set_text(s_lbl_rg_weight, buf);
+      }
+    }
+
+    if (st == UI_ST_UNKNOWN_TAG) {
+      const bool pend = lookupPending();
+      if (state_changed || pend != s_prev_lookup_pend) {
+        s_prev_lookup_pend = pend;
+        lv_label_set_text(s_lbl_unk_title, pend ? "CHECKING NFC..." : "UNKNOWN NFC TAG");
+        if (pend) lv_obj_add_flag(s_pill_unk_link, LV_OBJ_FLAG_HIDDEN);
+        else      lv_obj_clear_flag(s_pill_unk_link, LV_OBJ_FLAG_HIDDEN);
+      }
+      const char *uid = g_tag.uid_str[0] ? g_tag.uid_str : link_tag_uid;
+      if (state_changed || strcmp(uid, s_prev_uid) != 0) {
+        snprintf(s_prev_uid, sizeof(s_prev_uid), "%s", uid);
+        if (uid[0]) {
+          char ubuf[36];
+          snprintf(ubuf, sizeof(ubuf), "UID: %s", uid);
+          lv_label_set_text(s_lbl_unk_uid, ubuf);
+        } else {
+          lv_label_set_text(s_lbl_unk_uid, "");
+        }
+      }
+    }
+    return;
+  }
+
+  // ---- UI_ST_RECOGNIZED (NFC tag OR Spool by ID) ----
+  SpoolColor server_col = {};
+  spoolColorParse(sm_color_global, &server_col);
+  const SpoolColor resolved = spoolColorResolve(g_tag.color, server_col);
+  const uint32_t card_rgb   = resolved.valid ? resolved.rgb : COL_CARD;
+  const float    lum        = resolved.valid ? relativeLuminance(card_rgb) : 0.0f;
+  const bool     is_light   = resolved.valid && (lum > 0.40f);
+  const uint32_t ink        = is_light ? COL_INK_DARK : COL_INK_LIGHT;
+  const uint32_t sub        = is_light ? COL_SUB_DARK : COL_SUB_LIGHT;
+  const uint32_t border_col = (!resolved.valid || is_light || lum < 0.04f) ? COL_LINE : card_rgb;
+  const uint32_t bar_col    = (!resolved.valid || is_light || lum < 0.05f) ? COL_OK   : card_rgb;
+
+  if (card_rgb != s_prev_card_rgb) {
+    s_prev_card_rgb = card_rgb;
+    lv_obj_set_style_bg_color(s_card_left, lv_color_hex(card_rgb), 0);
+    lv_obj_set_style_bg_color(s_card_left, lv_color_hex(uiShade(card_rgb, is_light ? -20 : 20)), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(s_card_left, lv_color_hex(border_col), 0);
+    lv_obj_set_style_border_width(s_card_left, 1, 0);
+
+    lv_obj_set_style_text_color(s_lbl_rec_vendor, lv_color_hex(sub), 0);
+    lv_obj_set_style_text_color(s_lbl_rec_mat,    lv_color_hex(ink), 0);
+    lv_obj_set_style_text_color(s_lbl_rec_name,   lv_color_hex(ink), 0);
+    lv_obj_set_style_text_color(s_lbl_rec_db,     lv_color_hex(ink), 0);
+    lv_obj_set_style_bg_color(s_bar_rr_fill,      lv_color_hex(bar_col), 0);
+  }
+
+  const char *vendor = sm_vendor_g[0] ? sm_vendor_g : (g_tag.vendor[0] ? g_tag.vendor : "");
+  if (state_changed || strcmp(vendor, s_prev_vendor) != 0) {
+    snprintf(s_prev_vendor, sizeof(s_prev_vendor), "%s", vendor);
+    lv_label_set_text(s_lbl_rec_vendor, vendor);
+  }
+
+  const char *mat = sm_material_global[0] ? sm_material_global : (g_tag.material[0] ? g_tag.material : "-");
+  if (state_changed || strcmp(mat, s_prev_mat) != 0) {
+    snprintf(s_prev_mat, sizeof(s_prev_mat), "%s", mat);
+    const size_t mlen = strlen(mat);
+    const lv_font_t *mfont = (mlen <= 5) ? &lv_font_montserrat_ext_36
+                           : (mlen <= 8) ? &lv_font_montserrat_ext_28
+                                         : &lv_font_montserrat_ext_22;
+    lv_obj_set_style_text_font(s_lbl_rec_mat, mfont, 0);
+    lv_label_set_text(s_lbl_rec_mat, mat);
+  }
+
+  const char *fname = sm_filament_name[0] ? sm_filament_name : "";
+  if (state_changed || strcmp(fname, s_prev_name) != 0) {
+    snprintf(s_prev_name, sizeof(s_prev_name), "%s", fname);
+    lv_label_set_text(s_lbl_rec_name, fname);
+  }
+
+  if (state_changed || sm_id != s_prev_sm_id) {
+    s_prev_sm_id = sm_id;
+    char id_buf[24];
+    snprintf(id_buf, sizeof(id_buf), "ID: #%d", sm_id);
+    lv_label_set_text(s_lbl_rec_id, id_buf);
+  }
+
+  const int db_i = (int)lroundf(sm_remaining);
+  if (state_changed || db_i != s_prev_db_i || sm_archived != s_prev_archived) {
+    s_prev_db_i = db_i;
+    s_prev_archived = sm_archived;
+    char db_buf[40];
+    if (sm_archived) {
+      snprintf(db_buf, sizeof(db_buf), "DB: %d g (Arch.)", db_i);
+    } else if (sm_remaining >= 0.0f) {
+      snprintf(db_buf, sizeof(db_buf), "DB Weight: %d g", db_i);
+    } else {
+      snprintf(db_buf, sizeof(db_buf), "DB Weight: ---");
+    }
+    lv_label_set_text(s_lbl_rec_db, db_buf);
+  }
+
+  // Right card: Net weight, Gross/Tare, Progress bar & %
+  const float gross_f = (g_scale_fitted && scale_ready) ? scale_weight_g : 0.0f;
+  const float tare_f  = (sm_spool_weight > 0.0f) ? sm_spool_weight : g_spool_offset_g;
+  float net_f = (g_scale_fitted && scale_ready) ? (gross_f - tare_f) : sm_remaining;
+  if (net_f < 0.0f) net_f = 0.0f;
+
+  const int net_i   = (int)lroundf(net_f);
+  const int gross_i = (int)lroundf(gross_f);
+  const int tare_i  = (int)lroundf(tare_f);
+
+  if (state_changed || net_i != s_prev_weight_i) {
+    s_prev_weight_i = net_i;
+    char wbuf[20];
+    snprintf(wbuf, sizeof(wbuf), "%d g", net_i);
+    lv_label_set_text(s_lbl_rr_weight, wbuf);
+  }
+
+  if (state_changed || gross_i != s_prev_gross_i || tare_i != s_prev_tare_i) {
+    s_prev_gross_i = gross_i;
+    s_prev_tare_i  = tare_i;
+    char sbuf[48];
+    if (g_scale_fitted && scale_ready) {
+      snprintf(sbuf, sizeof(sbuf), "(Gross: %d g | Tare: %d g)", gross_i < 0 ? 0 : gross_i, tare_i);
+    } else {
+      snprintf(sbuf, sizeof(sbuf), "(Tare: %d g)", tare_i);
+    }
+    lv_label_set_text(s_lbl_rr_sub, sbuf);
+  }
+
+  float pct = (sm_total > 0.0f) ? (net_f / sm_total) * 100.0f : 0.0f;
+  if (pct < 0.0f)   pct = 0.0f;
+  if (pct > 100.0f) pct = 100.0f;
+  const int pct_x10 = (sm_total > 0.0f) ? (int)lroundf(pct * 10.0f) : -2;
+
+  if (state_changed || pct_x10 != s_prev_pct_x10) {
+    s_prev_pct_x10 = pct_x10;
+    const int fill_w = (sm_total > 0.0f) ? (int)lroundf((float)BAR_W * pct / 100.0f) : 0;
+    lv_obj_set_width(s_bar_rr_fill, fill_w);
+    if (sm_total > 0.0f) {
+      char pbuf[32];
+      snprintf(pbuf, sizeof(pbuf), "%.1f%% REMAINING", pct);
+      lv_label_set_text(s_lbl_rr_pct, pbuf);
+    } else {
+      lv_label_set_text(s_lbl_rr_pct, "");
+    }
+  }
+}
+
+void onLeftCardClick(lv_event_t *) {
+  switch (s_cur_state) {
+    case UI_ST_NO_TAG:
+      logSD("UI: Card -> Spool by ID");
+      showSpoolIdPad(idSpoolAdopt, copyTaglessStart);
+      break;
+
+    case UI_ST_UNKNOWN_TAG:
+      if (lookupPending()) return;
+      link_popup_dismissed = false;
+      // Slim: maker -> filament (from the backend's own spools) -> new
+      // spool of that filament in FilaMan / Spoolman, linked to this tag.
+      logSD("UI: Card -> Create spool (maker -> filament)");
+      slimCreateFromFilamentStart();
+      break;
+
+    case UI_ST_RECOGNIZED:
+      logSD("UI: Card -> More Info");
+      showMoreInfoScreen();
+      break;
+
+    default:
+      break;
+  }
+}
+
+void onRightCardClick(lv_event_t *) {
+  if (s_cur_state == UI_ST_EMPTY) {
+    if (!g_scale_fitted) return;
+    if (tareOffsetClearByTap()) {
+      s_tare_toast_until = millis() + TARE_TOAST_MS;
+      refreshTwoCardUI();
+      return;
+    }
+    logSD("UI: Card -> TARE (main)");
+    if (scale_ready && scaleHardwarePresent()) {
+      const int32_t raw = scaleHardwareReadRaw();
+      saveTareOffset(raw, "TARE card");
+      scale_weight_g = 0.0f;
+      resetScaleFilter();
+      if (lbl_scale_weight) lv_label_set_text(lbl_scale_weight, "0 g");
+      s_tare_toast_until = millis() + TARE_TOAST_MS;
+      Serial.println("TARE (main)");
+      logSDf("TARE applied (raw=%d)", raw);
+      refreshTwoCardUI();
+    } else {
+      logSD("TARE: scale not ready");
+    }
+    return;
+  }
+
+  if (s_cur_state == UI_ST_RECOGNIZED && g_scale_fitted) {
+    logSD("UI: Card -> Update Weight");
+    showWeightPopup();
+  }
+}
+
+void refreshTimerCb(lv_timer_t *) {
+  if (!slimVisible()) return;   // Detail mode: the original widgets are live
+  refreshTwoCardUI();
+}
+
+
+void buildLeftCardViews() {
+  // ---- State 1: Empty (NO SPOOL) ----
+  s_left_empty = makeLayer(s_card_left);
+
+  // Minimalist spool outline (two overlapping rings + inner core)
+  auto makeRing = [](lv_obj_t *p, int x, int y, int w, int h) {
+    lv_obj_t *r = lv_obj_create(p);
+    lv_obj_remove_style_all(r);
+    lv_obj_set_size(r, w, h);
+    lv_obj_set_pos(r, x, y);
+    lv_obj_set_style_radius(r, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_color(r, lv_color_hex(COL_MUTED), 0);
+    lv_obj_set_style_border_width(r, 2, 0);
+    lv_obj_set_style_border_opa(r, LV_OPA_70, 0);
+    lv_obj_clear_flag(r, LV_OBJ_FLAG_CLICKABLE);
+    return r;
+  };
+  makeRing(s_left_empty, 80, 40, 36, 72);
+  makeRing(s_left_empty, 102, 40, 36, 72);
+  makeRing(s_left_empty, 114, 63, 12, 26);
+
+  lv_obj_t *l_ns = makeLabel(s_left_empty, "NO SPOOL", &lv_font_montserrat_ext_22, COL_MUTED);
+  lv_obj_set_width(l_ns, CARD_W - 24);
+  lv_obj_set_style_text_align(l_ns, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(l_ns, 12, 136);
+
+  lv_obj_t *l_ns_sub = makeLabel(s_left_empty, "Place spool or scan NFC", &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_set_width(l_ns_sub, CARD_W - 24);
+  lv_obj_set_style_text_align(l_ns_sub, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(l_ns_sub, 12, 170);
+
+  // ---- State 2: Spool without NFC tag ----
+  s_left_notag = makeLayer(s_card_left);
+
+  lv_obj_t *l_nt_ico = makeLabel(s_left_notag, LV_SYMBOL_KEYBOARD, &lv_font_montserrat_ext_30, COL_MUTED);
+  lv_obj_align(l_nt_ico, LV_ALIGN_TOP_MID, 0, 40);
+
+  lv_obj_t *l_nt_title = makeLabel(s_left_notag, "NO NFC TAG", &lv_font_montserrat_ext_20, COL_TEXT);
+  lv_obj_set_width(l_nt_title, CARD_W - 20);
+  lv_obj_set_style_text_align(l_nt_title, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(l_nt_title, 10, 94);
+
+  lv_obj_t *pill_id = lv_obj_create(s_left_notag);
+  lv_obj_set_size(pill_id, 172, 32);
+  lv_obj_set_pos(pill_id, (CARD_W - 172) / 2, 130);
+  lv_obj_set_style_bg_color(pill_id, lv_color_hex(COL_PILL_BLUE), 0);
+  lv_obj_set_style_bg_opa(pill_id, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(pill_id, 0, 0);
+  lv_obj_set_style_radius(pill_id, 16, 0);
+  lv_obj_set_style_pad_all(pill_id, 0, 0);
+  lv_obj_clear_flag(pill_id, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(pill_id, LV_OBJ_FLAG_SCROLLABLE);
+
+  lv_obj_t *l_pill_id = makeLabel(pill_id, LV_SYMBOL_LIST "  Tap to Select ID",
+                                  &lv_font_montserrat_ext_12, COL_PILL_BLUE_T);
+  lv_obj_center(l_pill_id);
+
+  lv_obj_t *l_nt_sub = makeLabel(s_left_notag, "Place NFC tag or\nselect manually",
+                                 &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_set_width(l_nt_sub, CARD_W - 24);
+  lv_obj_set_style_text_align(l_nt_sub, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(l_nt_sub, 12, 178);
+
+  // ---- State 2b: Unknown NFC tag ----
+  s_left_unknown = makeLayer(s_card_left);
+
+  lv_obj_t *unk_ico_box = lv_obj_create(s_left_unknown);
+  lv_obj_set_size(unk_ico_box, 44, 44);
+  lv_obj_set_pos(unk_ico_box, (CARD_W - 44) / 2, 32);
+  lv_obj_set_style_bg_opa(unk_ico_box, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_color(unk_ico_box, lv_color_hex(COL_WARN), 0);
+  lv_obj_set_style_border_width(unk_ico_box, 2, 0);
+  lv_obj_set_style_radius(unk_ico_box, 10, 0);
+  lv_obj_set_style_pad_all(unk_ico_box, 0, 0);
+  lv_obj_clear_flag(unk_ico_box, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(unk_ico_box, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *l_q = makeLabel(unk_ico_box, "?", &lv_font_montserrat_ext_24, COL_WARN);
+  lv_obj_center(l_q);
+
+  s_lbl_unk_title = makeLabel(s_left_unknown, "UNKNOWN NFC TAG", &lv_font_montserrat_ext_18, COL_TEXT);
+  lv_obj_set_width(s_lbl_unk_title, CARD_W - 16);
+  lv_obj_set_style_text_align(s_lbl_unk_title, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_lbl_unk_title, 8, 92);
+
+  s_pill_unk_link = lv_obj_create(s_left_unknown);
+  lv_obj_set_size(s_pill_unk_link, 172, 32);
+  lv_obj_set_pos(s_pill_unk_link, (CARD_W - 172) / 2, 128);
+  lv_obj_set_style_bg_color(s_pill_unk_link, lv_color_hex(COL_PILL_AMB), 0);
+  lv_obj_set_style_bg_opa(s_pill_unk_link, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(s_pill_unk_link, 0, 0);
+  lv_obj_set_style_radius(s_pill_unk_link, 16, 0);
+  lv_obj_set_style_pad_all(s_pill_unk_link, 0, 0);
+  lv_obj_clear_flag(s_pill_unk_link, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(s_pill_unk_link, LV_OBJ_FLAG_SCROLLABLE);
+
+  lv_obj_t *l_pill_unk = makeLabel(s_pill_unk_link, "Tap to Create Spool",
+                                   &lv_font_montserrat_ext_12, COL_PILL_AMB_T);
+  lv_obj_center(l_pill_unk);
+
+  lv_obj_t *l_unk_sub = makeLabel(s_left_unknown, "Pick maker, then filament",
+                                  &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_set_width(l_unk_sub, CARD_W - 20);
+  lv_obj_set_style_text_align(l_unk_sub, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(l_unk_sub, 10, 174);
+
+  s_lbl_unk_uid = makeLabel(s_left_unknown, "", &lv_font_montserrat_ext_10, 0x6b7785);
+  lv_obj_set_width(s_lbl_unk_uid, CARD_W - 20);
+  lv_obj_set_style_text_align(s_lbl_unk_uid, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(s_lbl_unk_uid, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(s_lbl_unk_uid, 10, 224);
+
+  // ---- State 3: Spool recognized (NFC or Spool by ID) ----
+  s_left_recog = makeLayer(s_card_left);
+
+  s_lbl_rec_vendor = makeLabel(s_left_recog, "", &lv_font_montserrat_ext_12, COL_SUB_LIGHT);
+  lv_obj_set_width(s_lbl_rec_vendor, CARD_W - 32);
+  lv_label_set_long_mode(s_lbl_rec_vendor, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_letter_space(s_lbl_rec_vendor, 1, 0);
+  lv_obj_set_pos(s_lbl_rec_vendor, 16, 16);
+
+  s_lbl_rec_mat = makeLabel(s_left_recog, "-", &lv_font_montserrat_ext_36, COL_INK_LIGHT);
+  lv_obj_set_width(s_lbl_rec_mat, CARD_W - 32);
+  lv_label_set_long_mode(s_lbl_rec_mat, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(s_lbl_rec_mat, 16, 40);
+
+  s_lbl_rec_name = makeLabel(s_left_recog, "", &lv_font_montserrat_ext_18, COL_INK_LIGHT);
+  lv_obj_set_width(s_lbl_rec_name, CARD_W - 32);
+  lv_obj_set_height(s_lbl_rec_name, 46);
+  lv_label_set_long_mode(s_lbl_rec_name, LV_LABEL_LONG_WRAP);
+  lv_obj_set_pos(s_lbl_rec_name, 16, 88);
+
+  lv_obj_t *pill_id_dark = lv_obj_create(s_left_recog);
+  lv_obj_set_size(pill_id_dark, LV_SIZE_CONTENT, 28);
+  lv_obj_set_pos(pill_id_dark, 16, 146);
+  lv_obj_set_style_bg_color(pill_id_dark, lv_color_hex(COL_ID_PILL), 0);
+  lv_obj_set_style_bg_opa(pill_id_dark, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(pill_id_dark, 0, 0);
+  lv_obj_set_style_radius(pill_id_dark, 7, 0);
+  lv_obj_set_style_pad_hor(pill_id_dark, 10, 0);
+  lv_obj_set_style_pad_ver(pill_id_dark, 5, 0);
+  lv_obj_clear_flag(pill_id_dark, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(pill_id_dark, LV_OBJ_FLAG_SCROLLABLE);
+
+  s_lbl_rec_id = makeLabel(pill_id_dark, "ID: #0", &lv_font_montserrat_ext_14, COL_INK_LIGHT);
+  lv_obj_center(s_lbl_rec_id);
+
+  s_lbl_rec_db = makeLabel(s_left_recog, "DB Weight: ---", &lv_font_montserrat_ext_14, COL_INK_LIGHT);
+  lv_obj_set_width(s_lbl_rec_db, CARD_W - 32);
+  lv_label_set_long_mode(s_lbl_rec_db, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(s_lbl_rec_db, 16, 200);
+}
+
+void buildRightCardViews() {
+  // ---- State 1: Empty (NET WEIGHT 0 g -> Tap to Tare) ----
+  s_right_empty = makeLayer(s_card_right);
+
+  lv_obj_t *l_re_cap = makeLabel(s_right_empty, "NET WEIGHT", &lv_font_montserrat_ext_14, COL_MUTED);
+  lv_obj_set_width(l_re_cap, CARD_W - 20);
+  lv_obj_set_style_text_align(l_re_cap, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_letter_space(l_re_cap, 1, 0);
+  lv_obj_set_pos(l_re_cap, 10, 56);
+
+  s_lbl_re_weight = makeLabel(s_right_empty, "0 g", &lv_font_montserrat_ext_36, COL_TEXT);
+  lv_obj_set_width(s_lbl_re_weight, CARD_W - 20);
+  lv_obj_set_style_text_align(s_lbl_re_weight, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_lbl_re_weight, 10, 102);
+
+  s_lbl_re_hint = makeLabel(s_right_empty, "Tap to Tare", &lv_font_montserrat_ext_14, COL_MUTED);
+  lv_obj_set_width(s_lbl_re_hint, CARD_W - 20);
+  lv_obj_set_style_text_align(s_lbl_re_hint, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_lbl_re_hint, 10, 160);
+
+  // ---- State 2 & 2b: Gross weight (no spool identified yet) ----
+  s_right_gross = makeLayer(s_card_right);
+
+  lv_obj_t *l_rg_cap = makeLabel(s_right_gross, "GROSS WEIGHT", &lv_font_montserrat_ext_14, COL_MUTED);
+  lv_obj_set_width(l_rg_cap, CARD_W - 20);
+  lv_obj_set_style_text_align(l_rg_cap, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_letter_space(l_rg_cap, 1, 0);
+  lv_obj_set_pos(l_rg_cap, 10, 56);
+
+  s_lbl_rg_weight = makeLabel(s_right_gross, "---", &lv_font_montserrat_ext_36, COL_TEXT);
+  lv_obj_set_width(s_lbl_rg_weight, CARD_W - 20);
+  lv_obj_set_style_text_align(s_lbl_rg_weight, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_lbl_rg_weight, 10, 100);
+
+  s_lbl_rg_hint = makeLabel(s_right_gross, "Select spool to calculate net",
+                            &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_set_width(s_lbl_rg_hint, CARD_W - 20);
+  lv_obj_set_style_text_align(s_lbl_rg_hint, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_lbl_rg_hint, 10, 152);
+
+  lv_obj_t *bar_empty = lv_obj_create(s_right_gross);
+  lv_obj_remove_style_all(bar_empty);
+  lv_obj_set_size(bar_empty, 130, 8);
+  lv_obj_set_pos(bar_empty, (CARD_W - 130) / 2, 182);
+  lv_obj_set_style_bg_color(bar_empty, lv_color_hex(COL_LINE), 0);
+  lv_obj_set_style_bg_opa(bar_empty, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(bar_empty, 4, 0);
+  lv_obj_clear_flag(bar_empty, LV_OBJ_FLAG_CLICKABLE);
+
+  // ---- State 3: Recognized (NET WEIGHT + Gross/Tare + Bar + Save strip) ----
+  s_right_recog = makeLayer(s_card_right);
+
+  lv_obj_t *l_rr_cap = makeLabel(s_right_recog, "NET WEIGHT", &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_set_style_text_letter_space(l_rr_cap, 1, 0);
+  lv_obj_set_pos(l_rr_cap, 16, 16);
+
+  s_lbl_rr_weight = makeLabel(s_right_recog, "0 g", &lv_font_montserrat_ext_36, COL_TEXT);
+  lv_obj_set_width(s_lbl_rr_weight, CARD_W - 32);
+  lv_obj_set_pos(s_lbl_rr_weight, 16, 38);
+
+  s_lbl_rr_sub = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_set_width(s_lbl_rr_sub, CARD_W - 32);
+  lv_label_set_long_mode(s_lbl_rr_sub, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(s_lbl_rr_sub, 16, 88);
+
+  lv_obj_t *bar_bg = lv_obj_create(s_right_recog);
+  lv_obj_remove_style_all(bar_bg);
+  lv_obj_set_size(bar_bg, BAR_W, 10);
+  lv_obj_set_pos(bar_bg, 16, 116);
+  lv_obj_set_style_bg_color(bar_bg, lv_color_hex(COL_LINE), 0);
+  lv_obj_set_style_bg_opa(bar_bg, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(bar_bg, 5, 0);
+  lv_obj_clear_flag(bar_bg, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(bar_bg, LV_OBJ_FLAG_SCROLLABLE);
+
+  s_bar_rr_fill = lv_obj_create(bar_bg);
+  lv_obj_remove_style_all(s_bar_rr_fill);
+  lv_obj_set_size(s_bar_rr_fill, 0, 10);
+  lv_obj_set_pos(s_bar_rr_fill, 0, 0);
+  lv_obj_set_style_bg_color(s_bar_rr_fill, lv_color_hex(COL_OK), 0);
+  lv_obj_set_style_bg_opa(s_bar_rr_fill, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(s_bar_rr_fill, 5, 0);
+  lv_obj_clear_flag(s_bar_rr_fill, LV_OBJ_FLAG_CLICKABLE);
+
+  s_lbl_rr_pct = makeLabel(s_right_recog, "", &lv_font_montserrat_ext_12, COL_MUTED);
+  lv_obj_set_width(s_lbl_rr_pct, CARD_W - 32);
+  lv_obj_set_pos(s_lbl_rr_pct, 16, 136);
+
+  s_strip_save = lv_obj_create(s_right_recog);
+  lv_obj_remove_style_all(s_strip_save);
+  lv_obj_set_size(s_strip_save, CARD_W, 56);
+  lv_obj_set_pos(s_strip_save, 0, CARD_H - 56);
+  lv_obj_set_style_bg_color(s_strip_save, lv_color_hex(COL_OK), 0);
+  lv_obj_set_style_bg_opa(s_strip_save, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(s_strip_save, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(s_strip_save, LV_OBJ_FLAG_SCROLLABLE);
+
+  lv_obj_t *l_save = makeLabel(s_strip_save, "TAP TO SAVE WEIGHT",
+                               &lv_font_montserrat_ext_14, COL_INK_LIGHT);
+  lv_obj_center(l_save);
+}
+
+}  // namespace
+
+static void buildSlimLayer() {
+  lv_obj_t *base = lv_scr_act();
+
+  s_slim_root = lv_obj_create(base);
+  lv_obj_remove_style_all(s_slim_root);
+  lv_obj_set_pos(s_slim_root, 0, 0);
+  lv_obj_set_size(s_slim_root, 480, 319);
+  lv_obj_set_style_bg_color(s_slim_root, lv_color_hex(COL_BG), 0);
+  lv_obj_set_style_bg_opa(s_slim_root, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(s_slim_root, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(s_slim_root, LV_OBJ_FLAG_CLICKABLE);   // taps never reach Detail below
+
+  s_slim_strip = lv_obj_create(base);
+  lv_obj_remove_style_all(s_slim_strip);
+  lv_obj_set_pos(s_slim_strip, 0, 319);
+  lv_obj_set_size(s_slim_strip, 480, 1);
+  lv_obj_set_style_bg_color(s_slim_strip, lv_color_hex(COL_BG), 0);
+  lv_obj_set_style_bg_opa(s_slim_strip, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(s_slim_strip, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(s_slim_strip, LV_OBJ_FLAG_CLICKABLE);
+
+  lv_obj_t *scr = s_slim_root;
+  // ---- Header (y=0..46): error badges left, gear right ----
+  lv_obj_t *hdr = lv_obj_create(scr);
+  lv_obj_remove_style_all(hdr);
+  lv_obj_set_size(hdr, 480, 46);
+  lv_obj_set_pos(hdr, 0, 0);
+  lv_obj_clear_flag(hdr, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(hdr, LV_OBJ_FLAG_CLICKABLE);
+
+  lv_obj_t *badge_row = lv_obj_create(hdr);
+  lv_obj_remove_style_all(badge_row);
+  lv_obj_set_size(badge_row, 400, 46);
+  lv_obj_set_pos(badge_row, 12, 0);
+  lv_obj_set_flex_flow(badge_row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(badge_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(badge_row, 6, 0);
+  lv_obj_clear_flag(badge_row, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(badge_row, LV_OBJ_FLAG_CLICKABLE);
+
+  s_badge_wifi    = makeErrorBadge(badge_row, LV_SYMBOL_WIFI " WiFi", COL_ERR_BG, COL_ERR, COL_ERR_TEXT);
+  s_badge_bt      = makeErrorBadge(badge_row, LV_SYMBOL_BLUETOOTH " BT", COL_ERR_BG, COL_ERR, COL_ERR_TEXT);
+  s_badge_backend = makeErrorBadge(badge_row, LV_SYMBOL_WARNING " FilaMan", COL_WARN_BG, COL_WARN,
+                                   COL_WARN_TEXT, &s_lbl_badge_be);
+
+  s_btn_gear = lv_btn_create(hdr);
+  lv_obj_set_size(s_btn_gear, 44, 38);
+  lv_obj_align(s_btn_gear, LV_ALIGN_RIGHT_MID, -12, 2);
+  lv_obj_set_style_bg_color(s_btn_gear, lv_color_hex(COL_CARD), 0);
+  lv_obj_set_style_bg_color(s_btn_gear, lv_color_hex(COL_CARD_PRESS), LV_STATE_PRESSED);
+  lv_obj_set_style_border_color(s_btn_gear, lv_color_hex(COL_LINE), 0);
+  lv_obj_set_style_border_width(s_btn_gear, 1, 0);
+  lv_obj_set_style_radius(s_btn_gear, 10, 0);
+  lv_obj_set_style_shadow_width(s_btn_gear, 0, 0);
+  lv_obj_add_event_cb(s_btn_gear, [](lv_event_t *) {
+    logSD("UI: Button -> Settings (gear)");
+    showSettingsScreen();
+  }, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *lbl_gear = makeLabel(s_btn_gear, LV_SYMBOL_SETTINGS, &lv_font_montserrat_ext_20, COL_TEXT);
+  lv_obj_center(lbl_gear);
+  // Update notification dot sits on the gear (was on the burger button).
+  s_slim_badge = createUpdateBadge(s_btn_gear);
+
+  // ---- Cards ----
+  auto makeCard = [](lv_obj_t *parent, int x) {
+    lv_obj_t *c = lv_obj_create(parent);
+    lv_obj_remove_style_all(c);
+    lv_obj_set_size(c, CARD_W, CARD_H);
+    lv_obj_set_pos(c, x, CARD_Y);
+    lv_obj_set_style_bg_color(c, lv_color_hex(COL_CARD), 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(c, lv_color_hex(COL_LINE), 0);
+    lv_obj_set_style_border_width(c, 1, 0);
+    lv_obj_set_style_radius(c, 16, 0);
+    lv_obj_set_style_clip_corner(c, true, 0);
+    lv_obj_clear_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+    return c;
+  };
+  s_card_left  = makeCard(scr, CARD_LX);
+  s_card_right = makeCard(scr, CARD_RX);
+  lv_obj_add_event_cb(s_card_left,  onLeftCardClick,  LV_EVENT_CLICKED, NULL);
+  lv_obj_add_event_cb(s_card_right, onRightCardClick, LV_EVENT_CLICKED, NULL);
+
+  buildLeftCardViews();
+  buildRightCardViews();
+
+
+
+  lv_timer_create(refreshTimerCb, 250, NULL);
+}
+
+static void slimRefreshIfVisible() {
+  if (slimVisible()) refreshTwoCardUI();
+}
+
+// ============================================================
+//  LAYOUT MODE (Settings > Display > Layout)
+// ============================================================
+static bool s_mode_slim   = true;
+static bool s_mode_loaded = false;
+
+bool mainScreenSlim() {
+  if (!s_mode_loaded) {
+    s_mode_slim   = prefsGetBool(MAIN_LAYOUT_PREF_KEY, true);
+    s_mode_loaded = true;
+  }
+  return s_mode_slim;
+}
+
+void setMainScreenSlim(bool slim) {
+  s_mode_slim   = slim;
+  s_mode_loaded = true;
+  prefsPutBool(MAIN_LAYOUT_PREF_KEY, slim);
+  logSDf("UI: main layout -> %s", slim ? "Slim" : "Detail");
+  applyMainScreenMode();
+}
+
+void applyMainScreenMode() {
+  if (!s_slim_root) return;   // before buildUI()
+  const bool slim = mainScreenSlim();
+  if (slim) {
+    lv_obj_clear_flag(s_slim_root,  LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(s_slim_strip, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(s_slim_root,  LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_slim_strip, LV_OBJ_FLAG_HIDDEN);
+  }
+  // showUpdateBadges() writes through lbl_burger_badge only, so it points at
+  // the dot of the layout that is showing.
+  lbl_burger_badge = slim ? s_slim_badge : s_detail_badge;
+  if (lbl_burger_badge) {
+    if (update_available) lv_obj_clear_flag(lbl_burger_badge, LV_OBJ_FLAG_HIDDEN);
+    else                  lv_obj_add_flag(lbl_burger_badge, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (slim) {
+    // Force a full repaint: nothing was refreshed while the layer was hidden.
+    s_cur_state        = UI_ST_NONE;
+    s_prev_badges_init = false;
+    updateErrorBadges();
+    refreshTwoCardUI();
+  } else {
+    updateHeaderStatus();
+  }
+}
+
+// ============================================================
+//  BUILD: Detail first (unchanged original), Slim layer on top
+// ============================================================
+void buildUI() {
+  buildDetailUI();
+  s_detail_badge = lbl_burger_badge;
+  buildSlimLayer();
+  applyMainScreenMode();
 }

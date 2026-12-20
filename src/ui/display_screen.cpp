@@ -1,4 +1,5 @@
 #include "display_screen.h"
+#include "main_screen.h"
 #include "navigation.h"
 #include "app/app_state.h"
 
@@ -31,26 +32,35 @@ static void rebuildDisplayScreen() {
 // Which half of the Display/Sound screen is showing. The two share one tile in
 // Settings because there was no room for a fifth one, and the display half
 // already fills its page. Kept across visits, like any other screen state.
-enum { TAB_DISPLAY = 0, TAB_SOUND = 1 };
+// A third tab, Layout, picks the main screen layout (Slim / Detail).
+enum { TAB_DISPLAY = 0, TAB_SOUND = 1, TAB_LAYOUT = 2, TAB_COUNT = 3 };
 static int s_tab = TAB_DISPLAY;
 
 static void buildDisplayTab(lv_obj_t *body);
 static void buildSoundTab(lv_obj_t *scr);
+static void buildLayoutTab(lv_obj_t *scr);
+
+// "Layout" reads the same in German and English; lang.cpp is left alone so
+// the switch needs no new string IDs.
+static const char *layoutTabText() {
+  return g_lang == LANG_FR ? "Disposition" : "Layout";
+}
 
 // The two tabs sit in the header between back and close, where the title used
 // to be, so neither half loses a pixel of its page to them.
 static void buildTabs(lv_obj_t *scr) {
-  const int TAB_W = 176, TAB_H = 40, TAB_Y = 4, TAB_GAP = 8;
-  const int x0 = (LV_HOR_RES - 2 * TAB_W - TAB_GAP) / 2;
-  const int ids[2] = { STR_DISPLAY_TITLE, STR_SOUND_TITLE };
-  for (int i = 0; i < 2; i++) {
+  // Three tabs between back and close (both sit inside the outer 60 px).
+  const int TAB_W = 116, TAB_H = 40, TAB_Y = 4, TAB_GAP = 6;
+  const int x0 = (LV_HOR_RES - TAB_COUNT * TAB_W - (TAB_COUNT - 1) * TAB_GAP) / 2;
+  const char *labels[TAB_COUNT] = { T(STR_DISPLAY_TITLE), T(STR_SOUND_TITLE), layoutTabText() };
+  for (int i = 0; i < TAB_COUNT; i++) {
     const bool active = (s_tab == i);
     lv_obj_t *b = lv_btn_create(scr);
     lv_obj_set_size(b, TAB_W, TAB_H);
     lv_obj_set_pos(b, x0 + i * (TAB_W + TAB_GAP), TAB_Y);
     lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
     lv_obj_t *l = lv_label_create(b);
-    lv_label_set_text(l, T((StringID)ids[i]));
+    lv_label_set_text(l, labels[i]);
     lv_obj_set_style_text_font(l, UI_FONT_BODY, 0);
     lv_obj_center(l);
     // The same look as the choices on the Display tab.
@@ -59,7 +69,8 @@ static void buildTabs(lv_obj_t *scr) {
       const int tab = (int)(intptr_t)lv_event_get_user_data(e);
       if (tab == s_tab) return;
       s_tab = tab;
-      logSDf("UI: Display/Sound tab -> %s", tab == TAB_SOUND ? "Sound" : "Display");
+      logSDf("UI: Display/Sound tab -> %s",
+             tab == TAB_SOUND ? "Sound" : tab == TAB_LAYOUT ? "Layout" : "Display");
       rebuildDisplayScreen();
     }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
   }
@@ -79,6 +90,11 @@ void buildDisplayScreen() {
   // draws its switches.
   if (s_tab == TAB_SOUND) {
     buildSoundTab(scr_display);
+    if (sd_verbose) logSD("[verbose] buildDisplayScreen: done");
+    return;
+  }
+  if (s_tab == TAB_LAYOUT) {
+    buildLayoutTab(scr_display);
     if (sd_verbose) logSD("[verbose] buildDisplayScreen: done");
     return;
   }
@@ -431,4 +447,75 @@ static void buildSoundTab(lv_obj_t *scr) {
     lv_obj_scroll_to_y(list, s_sound_scroll, LV_ANIM_OFF);
     s_sound_scroll = 0;
   }
+}
+
+// ============================================================
+//  LAYOUT TAB: main screen "Slim" (two cards) or "Detail" (original)
+// ============================================================
+static const char *layoutText(int which) {
+  // which: 0 caption, 1 Slim hint, 2 Detail hint, 3 footnote
+  static const char *const txt[4][LANG_COUNT] = {
+    { "Hauptanzeige", "Main screen", "Ecran principal" },
+    { "2 Karten, nur das Wichtigste", "2 cards, essentials only", "2 cartes, l'essentiel" },
+    { "Original mit allen Infos", "Original, all details", "Original, tous les details" },
+    { "Wird sofort umgeschaltet und gespeichert.",
+      "Switches at once and is saved.",
+      "Change aussitot et enregistre." },
+  };
+  return txt[which][g_lang];
+}
+
+static void buildLayoutTab(lv_obj_t *scr) {
+  lv_obj_t *body = lv_obj_create(scr);
+  lv_obj_set_size(body, 480, 270);
+  lv_obj_set_pos(body, 0, 50);
+  lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(body, 0, 0);
+  lv_obj_set_style_radius(body, 0, 0);
+  lv_obj_set_style_pad_all(body, 0, 0);
+  lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
+
+  lv_obj_t *cap = lv_label_create(body);
+  lv_label_set_text(cap, layoutText(0));
+  lv_obj_set_style_text_color(cap, lv_color_hex(UI_COL_INK_2), 0);
+  lv_obj_set_style_text_font(cap, &lv_font_montserrat_ext_16, 0);
+  lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, 8);
+
+  const bool slim = mainScreenSlim();
+  const int BTN_W = 210, BTN_H = 120, GAP = 20, Y = 40;
+  const int x0 = (480 - 2 * BTN_W - GAP) / 2;
+  for (int i = 0; i < 2; i++) {
+    const bool is_slim = (i == 0);
+    lv_obj_t *b = lv_btn_create(body);
+    lv_obj_set_size(b, BTN_W, BTN_H);
+    lv_obj_set_pos(b, x0 + i * (BTN_W + GAP), Y);
+    lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
+
+    lv_obj_t *t = lv_label_create(b);
+    lv_label_set_text(t, is_slim ? "Slim" : "Detail");
+    lv_obj_set_style_text_font(t, &lv_font_montserrat_ext_24, 0);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 18);
+
+    lv_obj_t *h = lv_label_create(b);
+    lv_label_set_text(h, layoutText(is_slim ? 1 : 2));
+    lv_label_set_long_mode(h, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(h, BTN_W - 20);
+    lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(h, &lv_font_montserrat_ext_14, 0);
+    lv_obj_align(h, LV_ALIGN_BOTTOM_MID, 0, -14);
+
+    uiSegmentLook(b, (slim == is_slim) ? SEG_PICKED : SEG_OFF);
+    lv_obj_add_event_cb(b, [](lv_event_t *e) {
+      const bool want_slim = (intptr_t)lv_event_get_user_data(e) != 0;
+      if (want_slim == mainScreenSlim()) return;
+      setMainScreenSlim(want_slim);   // saved in NVS, main screen switched now
+      rebuildDisplayScreen();
+    }, LV_EVENT_CLICKED, (void *)(intptr_t)(is_slim ? 1 : 0));
+  }
+
+  lv_obj_t *note = lv_label_create(body);
+  lv_label_set_text(note, layoutText(3));
+  lv_obj_set_style_text_color(note, lv_color_hex(UI_COL_INK_2), 0);
+  lv_obj_set_style_text_font(note, &lv_font_montserrat_ext_14, 0);
+  lv_obj_align(note, LV_ALIGN_TOP_MID, 0, Y + BTN_H + 20);
 }

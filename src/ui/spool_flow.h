@@ -51,6 +51,9 @@ void linkSuggestOpenList(int pick_spool_id, bool is_bambu = true);
 void closeLinkList();
 void showLinkList();
 void showLinkEntryPopup(bool is_bambu);
+// Slim layout, unknown tag: maker -> filament -> new spool linked to the tag.
+// Safe from an event callback (the list loads through the backend worker).
+void slimCreateFromFilamentStart();
 void closeLinkEntryPopup();
 void showIdInputPopup(bool is_bambu, bool is_copy = false);
 void closeIdInputPopup();

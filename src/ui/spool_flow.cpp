@@ -186,7 +186,13 @@ static bool link_flow_is_bambu = false;         // which flow is active
 // Copy spool flow state
 // scr_copy_entry, scr_copy_list, scr_copy_confirm and copy_flow_archived
 // belong to ui/copy_flow.cpp, see spool_flow_internal.h.
-static bool copy_flow_via_list = false;        // true = copy flow using vendor/material list path
+static bool copy_flow_via_list = false;
+// Slim layout, unknown tag: maker -> filament -> new spool (copy of a spool
+// of that filament). Rides on copy_flow_via_list; only the step after the
+// maker list differs (filament list instead of material list).
+static bool copy_by_filament = false;
+static lv_obj_t *scr_link_fil = nullptr;   // filament list of one maker (slim create)
+static void showFilamentList(const char* vendor_name);        // true = copy flow using vendor/material list path
 bool copy_confirm_pending = false;      // deferred showCopyConfirmPopup from list row click
 int  copy_confirm_fid = 0;
 // The template's own spool id. Carried alongside the filament id because the
@@ -275,7 +281,8 @@ enum LinkNav {
   LNAV_MAT_ROW,        // material list -> sub-material list
   LNAV_MATSUB_BACK,    // sub-material list -> material list
   LNAV_MATSUB_ROW,     // sub-material list -> spool list
-  LNAV_VENDOR_ROW      // vendor list -> material list
+  LNAV_VENDOR_ROW,     // vendor list -> material list
+  LNAV_FIL_BACK        // filament list -> vendor list (slim create)
 };
 static LinkNav link_nav_pending = LNAV_NONE;
 static char    link_nav_vendor[32] = "";   // the vendor a row picked
@@ -934,7 +941,7 @@ static void linkFetchFinish(bool ok) {
       // Without a picker there is no copy flow either. Left set, the flag
       // would turn the next plain link through the same picker into a copy.
       if (ok) showVendorList();
-      else    copy_flow_via_list = false;
+      else  { copy_flow_via_list = false; copy_by_filament = false; }
       break;
     default:
       break;
@@ -1072,6 +1079,7 @@ void linkPickerReset() {
 // the row it ends on opens the copy confirmation instead of a link.
 void linkPickerForCopy(bool archived) {
   copy_flow_via_list = true;
+  copy_by_filament = false;
   link_flow_is_bambu = false;
   linkPickerReset();
   linkFetchRun(false, "", archived, LF_NEXT_COPY_VENDOR);
@@ -1084,6 +1092,7 @@ void linkPickerShowList() {
 // The picker's screens and its copy mode, once a copy through it is done.
 void linkPickerClose() {
   copy_flow_via_list = false;
+  copy_by_filament = false;
   closeLinkOverlays();
 }
 
@@ -1198,6 +1207,7 @@ static void closeLinkOverlays() {
   releaseScreen(&scr_link_mat);
   releaseScreen(&scr_link_mat_sub);
   releaseScreen(&scr_link_spools);
+  releaseScreen(&scr_link_fil);
   releaseScreen(&scr_link_list);
   linkSpoolsFree();
 }
@@ -3340,6 +3350,140 @@ void showMaterialSubList(const char* vendor_name, const char* material_prefix) {
 // ============================================================
 //  LINK-FLOW: FLOW B PFAD 2 - HERSTELLER-AUSWAHL (Stufe 1)
 // ============================================================
+// ============================================================
+//  SLIM LAYOUT: UNKNOWN TAG -> MAKER -> FILAMENT -> NEW SPOOL
+//  The maker list is showVendorList(); its row lands here instead of the
+//  material list. Strictly the chosen maker's filaments, one row per
+//  filament (deduplicated by filament_id), swatch + material + name. A tap
+//  opens the copy confirmation of the copy flow with a spool of that
+//  filament as template: backendCreateSpool() from the loop, then
+//  finishCopyFlow() links the tag on the pad.
+// ============================================================
+#define SLIM_FIL_MAX 40
+static int slim_fil_rep[SLIM_FIL_MAX];   // a row of link_spools per filament
+
+static void showFilamentList(const char* vendor_name) {
+  logSDf("SHOW: FilamentList vendor=%s", vendor_name);
+  releaseScreen(&scr_link_fil);
+  strncpy(link_selected_vendor, vendor_name, sizeof(link_selected_vendor) - 1);
+  link_selected_vendor[sizeof(link_selected_vendor) - 1] = '\0';
+  scr_link_fil = buildLinkOverlay();
+
+  // Fixed header: back to the makers, title, X out to the main screen.
+  lv_obj_t *hdr = lv_obj_create(scr_link_fil);
+  lv_obj_set_size(hdr, 480, 52); lv_obj_set_pos(hdr, 0, 0);
+  lv_obj_set_style_bg_color(hdr, lv_color_hex(UI_COL_GROUND), 0);
+  lv_obj_set_style_border_width(hdr, 0, 0);
+  lv_obj_set_style_pad_all(hdr, 0, 0);
+  lv_obj_set_style_radius(hdr, 0, 0);
+  lv_obj_clear_flag(hdr, LV_OBJ_FLAG_SCROLLABLE);
+  char title_buf[96];
+  uiFitHeaderTitle(title_buf, sizeof(title_buf), vendor_name, "", &lv_font_montserrat_ext_16);
+  lv_obj_t *lbl_title = lv_label_create(hdr);
+  lv_label_set_text(lbl_title, title_buf);
+  lv_obj_set_style_text_color(lbl_title, lv_color_hex(UI_COL_ACCENT), 0);
+  lv_obj_set_style_text_font(lbl_title, &lv_font_montserrat_ext_16, 0);
+  lv_obj_align(lbl_title, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_t *btn_back = lv_btn_create(hdr);
+  lv_obj_set_size(btn_back, 44, 44); lv_obj_set_pos(btn_back, 4, 4);
+  lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_SURFACE), 0);
+  lv_obj_set_style_bg_color(btn_back, lv_color_hex(UI_COL_PRESS_FILL), LV_STATE_PRESSED);
+  lv_obj_set_style_radius(btn_back, 8, 0);
+  lv_obj_set_style_shadow_width(btn_back, 0, 0);
+  lv_obj_set_style_border_width(btn_back, 0, 0);
+  lv_obj_add_event_cb(btn_back, [](lv_event_t *e) {
+    logSD("BTN: FilamentList -> Back");
+    link_nav_pending = LNAV_FIL_BACK;
+  }, LV_EVENT_CLICKED, NULL);
+  { lv_obj_t *l = lv_label_create(btn_back); lv_label_set_text(l, LV_SYMBOL_LEFT);
+    lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_ACCENT), 0);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_18, 0); lv_obj_center(l); }
+  lv_obj_t *btn_x = lv_btn_create(hdr);
+  lv_obj_set_size(btn_x, 44, 44);
+  lv_obj_align(btn_x, LV_ALIGN_RIGHT_MID, -4, 0);
+  lv_obj_set_style_radius(btn_x, 8, 0);
+  lv_obj_add_event_cb(btn_x, [](lv_event_t *e) {
+    logSD("BTN: FilamentList -> Cancel");
+    link_overlays_close_pending = true;   // closed from the loop, not here
+    copy_flow_via_list = false;
+    copy_by_filament = false;
+  }, LV_EVENT_CLICKED, NULL);
+  { lv_obj_t *l = lv_label_create(btn_x); lv_label_set_text(l, LV_SYMBOL_CLOSE);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_18, 0); lv_obj_center(l); }
+  uiBtnRole(btn_x, BTN_CLOSE);
+  lv_obj_t *div = lv_obj_create(scr_link_fil);
+  lv_obj_set_size(div, 480, 1); lv_obj_set_pos(div, 0, 52);
+  lv_obj_set_style_bg_color(div, lv_color_hex(UI_COL_LINE), 0);
+  lv_obj_set_style_border_width(div, 0, 0);
+  lv_obj_set_style_radius(div, 0, 0);
+  lv_obj_set_style_pad_all(div, 0, 0);
+
+  // The only part that scrolls: a vertical swipe, scrollbar while it can.
+  lv_obj_t *list = lv_obj_create(scr_link_fil);
+  lv_obj_set_size(list, 460, 264);
+  lv_obj_set_pos(list, 10, 56);
+  lv_obj_set_style_bg_color(list, lv_color_hex(UI_COL_GROUND), 0);
+  lv_obj_set_style_border_width(list, 0, 0);
+  lv_obj_set_style_pad_all(list, 2, 0);
+  lv_obj_set_style_radius(list, 0, 0);
+  lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+
+  int n = 0, counts[SLIM_FIL_MAX] = {};
+  bool cut = false;
+  const char* unknown = T(STR_STATUS_UNKNOWN);
+  for (int i = 0; i < link_spool_count; i++) {
+    const UnlinkedSpool &s = link_spools[i];
+    if (linkSpoolSkip(s) || s.filament_id <= 0) continue;
+    const char* vn = s.vendor[0] ? s.vendor : unknown;
+    if (strcasecmp(vn, vendor_name) != 0) continue;   // strictly this maker
+    int j = 0;
+    for (; j < n; j++) if (link_spools[slim_fil_rep[j]].filament_id == s.filament_id) break;
+    if (j < n) { counts[j]++; continue; }
+    if (n >= SLIM_FIL_MAX) { cut = true; continue; }
+    slim_fil_rep[n] = i; counts[n] = 1; n++;
+  }
+
+  LvListRows rows;
+  lvListRowsBegin(&rows, "FilamentList");
+  for (int f = 0; f < n; f++) {
+    if (!lvListRowFits(&rows, f)) break;
+    lv_obj_t *row = listRowCreate(list, LR_FRAME_SPOOL, 452, 50);
+    if (!row) { logSDf("FilamentList: no room for a row, list cut at %d", f); break; }
+    const UnlinkedSpool &s = link_spools[slim_fil_rep[f]];
+    lv_obj_t *sw = listRowSwatch(row, s.color_hex);
+    lv_obj_align(sw, LV_ALIGN_LEFT_MID, 10, 0);
+    char joined[96]; joinMaterialName(s.material, s.name, joined, sizeof(joined));
+    lv_obj_t *lbl = listRowLabel(row, LR_TEXT_NAME, joined);
+    lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 52, 0);
+    labelDotLine(lbl, 300);
+    char cnt_buf[12]; snprintf(cnt_buf, sizeof(cnt_buf), "%d x", counts[f]);
+    lv_obj_t *lbl_cnt = listRowLabel(row, LR_TEXT_COUNT, cnt_buf);
+    lv_obj_align(lbl_cnt, LV_ALIGN_RIGHT_MID, -16, 0);
+    lv_obj_add_event_cb(row, [](lv_event_t *e) {
+      const int f = (intptr_t)lv_event_get_user_data(e);
+      if (f < 0 || f >= SLIM_FIL_MAX || !link_spools) return;
+      linkCopyConfirmFromRow(slim_fil_rep[f]);   // flags only, see there
+    }, LV_EVENT_CLICKED, (void*)(intptr_t)f);
+  }
+  if (n == 0) {
+    lv_obj_t *lbl_empty = lv_label_create(scr_link_fil);
+    { char eb[80]; backendText(T(STR_NO_VENDORS), eb, sizeof(eb)); lv_label_set_text(lbl_empty, eb); }
+    lv_obj_set_style_text_color(lbl_empty, lv_color_hex(UI_COL_WARN), 0);
+    lv_obj_set_style_text_font(lbl_empty, &lv_font_montserrat_ext_16, 0);
+    lv_obj_align(lbl_empty, LV_ALIGN_CENTER, 0, 20);
+  } else if (cut || rows.cut_at >= 0) {
+    addListMoreInfoText(list, "...");
+  }
+}
+
+void slimCreateFromFilamentStart() {
+  logSD("Slim: unknown tag -> maker -> filament -> new spool");
+  linkPickerForCopy(false);   // active spools; resets copy_by_filament
+  copy_by_filament = true;
+}
+
 void showVendorList() {
   crumbSet("vendor list build");
   logSD("SHOW: VendorList");
@@ -3393,6 +3537,7 @@ void showVendorList() {
   lv_obj_add_event_cb(btn_vnd_x, [](lv_event_t *e) {
     logSD("BTN: VendorList -> Cancel");
     copy_flow_via_list = false;
+    copy_by_filament = false;
     releaseScreen(&scr_link_vendor);
     releaseScreen(&scr_link_entry);
     releaseScreen(&scr_copy_entry);
@@ -3725,7 +3870,12 @@ void handleSpoolFlowDeferredActions() {
           break;
         case LNAV_VENDOR_ROW:
           if (scr_link_vendor) { lv_obj_del(scr_link_vendor); scr_link_vendor = nullptr; }
-          showMaterialList(link_nav_vendor);
+          if (copy_by_filament) showFilamentList(link_nav_vendor);
+          else                  showMaterialList(link_nav_vendor);
+          break;
+        case LNAV_FIL_BACK:
+          releaseScreen(&scr_link_fil);
+          showVendorList();
           break;
         case LNAV_NONE:
           break;

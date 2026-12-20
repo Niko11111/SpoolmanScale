@@ -14,3 +14,18 @@ void updateDisplay();
 // showed up there would be treated as a Bambu tag everywhere from the link
 // filter to the spool the scale offers to create.
 void showTagInfoOnDisplay(const TagInfo *ti);
+
+// ---- Main screen layout: "Slim" (two cards) or "Detail" (original) ----
+// Chosen in Settings > Display > Layout, kept in NVS under this key
+// (max. 15 characters for an NVS key). Default: Slim.
+#define MAIN_LAYOUT_PREF_KEY "ui_slim"
+
+// true = Slim, false = Detail. Read from NVS on first use.
+bool mainScreenSlim();
+
+// Stores the choice in NVS and switches the main screen at once.
+void setMainScreenSlim(bool slim);
+
+// Shows the layout mainScreenSlim() names. Called by buildUI() and
+// setMainScreenSlim(); safe to call before buildUI() (does nothing then).
+void applyMainScreenMode();
