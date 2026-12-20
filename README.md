@@ -57,7 +57,7 @@ The **Slim layout** shows just two large cards on the 480×320 display: on the l
 - **Update shortcut on screen 1** – the amber **↓ Update** pill in the badge row opens the GitHub update screen directly; *Back* returns to the main screen.
 - **German, English, French** – all Slim layout texts follow the scale's language, just like the original.
 - **Simplified create flow (2b / 2c)** – manufacturer → filament → new spool in FilaMan or Spoolman. It works with an NFC tag (which gets linked) and without one (the new spool is taken over by ID).
-- **Reworked "New / Copy" menu** – four equal tiles in a 2×2 grid (*Active spools*, *Archived spools*, *Enter ID*, *New spool from filament*), with a back arrow to *Spool by ID* at the top left and the X at the top right.
+- **Reworked "New / Copy" menu** – up to five equal tiles in a 3×2 grid, in this order: *New spool* (maker & filament), *Enter Spoolman ID*, *Active spools*, *Archived spools* and *New from database* (when your backend offers one), with the X at the top right and, when started from *Spool by ID*, a back arrow at the top left.
 - **Own updates** – the scale's update button and update check pull the firmware from this fork.
 
 ### Installation
