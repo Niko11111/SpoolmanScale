@@ -1,5 +1,6 @@
 #include "update_badges.h"
 #include "app/app_state.h"
+#include "main_screen.h"
 #include "services/ota_state.h"
 
 #include <lvgl.h>
@@ -79,4 +80,5 @@ void showUpdateBadges(bool show) {
   setBadgeVisible(lbl_system_badge, show);
   setBadgeVisible(lbl_fw_badge, show);
   setBadgeVisible(lbl_gh_btn_badge, show);
+  mainScreenUpdateShortcut(show);
 }

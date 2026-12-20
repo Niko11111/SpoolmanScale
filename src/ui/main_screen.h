@@ -29,3 +29,8 @@ void setMainScreenSlim(bool slim);
 // Shows the layout mainScreenSlim() names. Called by buildUI() and
 // setMainScreenSlim(); safe to call before buildUI() (does nothing then).
 void applyMainScreenMode();
+
+// Slim State 1 shows an "Update" shortcut while an update is waiting. Called by
+// showUpdateBadges() so a finished check shows or hides it at once; the state
+// changes are handled by the two-card refresh itself.
+void mainScreenUpdateShortcut(bool update_waiting);

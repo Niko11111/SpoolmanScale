@@ -354,7 +354,12 @@ void doGithubOtaFlash(const char* version) {
   }
 }
 
-void showOtaGithubScreen() {
+// Set when the screen was opened from the main screen's update shortcut. Back
+// then goes straight back there, not into the OTA menu and System screen the
+// user never visited.
+static bool s_from_main = false;
+
+static void showOtaGithubImpl() {
   logSD("SHOW: OtaGithubScreen");
   logSD("UI: Screen -> OTA GitHub");
   otaGithubForgetLabels();
@@ -364,6 +369,16 @@ void showOtaGithubScreen() {
   buildOtaGithubScreen();
   hideAllOverlays();
   lv_obj_clear_flag(scr_ota_github, LV_OBJ_FLAG_HIDDEN);
+}
+
+void showOtaGithubScreen() {
+  s_from_main = false;
+  showOtaGithubImpl();
+}
+
+void showOtaGithubScreenFromMain() {
+  s_from_main = true;
+  showOtaGithubImpl();
 }
 
 // The ring, the headline and the installed version: the top half, which says
@@ -508,7 +523,16 @@ void buildOtaGithubScreen() {
   char buf_title[32];
   copyT(buf_title, sizeof(buf_title), STR_GH_OTA_TITLE);
   buildSubHeader(scr_ota_github, buf_title,
-    [](lv_event_t *e){ logSD("BTN: OtaGithub -> Back"); show_ota_pending = true; });
+    [](lv_event_t *e){
+      if (s_from_main) {
+        s_from_main = false;
+        logSD("BTN: OtaGithub -> Back (to Main)");
+        showMainScreen();
+        return;
+      }
+      logSD("BTN: OtaGithub -> Back");
+      show_ota_pending = true;
+    });
 
   ghBuildStatus(scr_ota_github);
   gh_row_auto = ghMakeToggleRow(scr_ota_github, 12, T(STR_GH_OTA_AUTOCHECK), ghOnAutoToggle);

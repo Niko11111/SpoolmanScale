@@ -35,6 +35,7 @@
 #include "ui/diag_banner.h"
 #include "ui/dried_action.h"
 #include "ui/update_badges.h"
+#include "ui/ota_github.h"
 #include "ui/tare_mark.h"
 #include "ui/fair_card_hold.h"
 #include "ui/tare_offset.h"
@@ -1003,6 +1004,7 @@ constexpr uint32_t COL_ERR_BG      = 0x3d1c20;
 constexpr uint32_t COL_ERR_TEXT    = 0xff8a8e;
 constexpr uint32_t COL_WARN        = 0xf08c00;
 constexpr uint32_t COL_WARN_BG     = 0x3d2a10;
+constexpr uint32_t COL_WARN_PRESS  = 0x6b4a14;
 constexpr uint32_t COL_WARN_TEXT   = 0xffc266;
 constexpr uint32_t COL_PILL_BLUE   = 0x1d3a5c;
 constexpr uint32_t COL_PILL_BLUE_T = 0x7cc4ff;
@@ -1037,6 +1039,11 @@ lv_obj_t *s_badge_bt        = nullptr;
 lv_obj_t *s_badge_backend   = nullptr;
 lv_obj_t *s_lbl_badge_be    = nullptr;
 lv_obj_t *s_btn_gear        = nullptr;
+// "Update" shortcut in the badge row: only on State 1 (no spool), only while an
+// update is waiting. Tapping it opens the GitHub update screen.
+lv_obj_t *s_btn_update      = nullptr;
+bool      s_upd_show        = false;   // last answer of the update check
+bool      s_upd_btn_shown   = false;   // what the button currently does
 
 // Two main cards
 lv_obj_t *s_card_left       = nullptr;
@@ -1205,6 +1212,18 @@ lv_obj_t *makeErrorBadge(lv_obj_t *parent, const char *txt, uint32_t bg, uint32_
   lv_obj_center(l);
   if (out_lbl) *out_lbl = l;
   return b;
+}
+
+// Shows the shortcut on State 1 ("Keine Spule") while an update is waiting,
+// hides it everywhere else. Cached, so the 50 ms refresh does not invalidate
+// the header every tick.
+void applyUpdateShortcut() {
+  if (!s_btn_update) return;
+  const bool want = s_upd_show && s_cur_state == UI_ST_EMPTY && slimVisible();
+  if (want == s_upd_btn_shown) return;
+  s_upd_btn_shown = want;
+  if (want) lv_obj_clear_flag(s_btn_update, LV_OBJ_FLAG_HIDDEN);
+  else      lv_obj_add_flag(s_btn_update, LV_OBJ_FLAG_HIDDEN);
 }
 
 CardUiState computeUiState() {
@@ -1382,6 +1401,7 @@ void refreshTwoCardUI() {
     s_prev_uid[0]   = '\0';
     s_prev_lift_s   = 0xFFFFFFFFUL;
   }
+  applyUpdateShortcut();
 
   if (st == UI_ST_EMPTY) {
     const int w_i = (g_scale_fitted && scale_ready) ? (int)lroundf(scale_weight_g) : -99998;
@@ -1996,6 +2016,19 @@ static void buildSlimLayer() {
   s_badge_backend = makeErrorBadge(badge_row, LV_SYMBOL_WARNING " FilaMan", COL_WARN_BG, COL_WARN,
                                    COL_WARN_TEXT, &s_lbl_badge_be);
 
+  // Update shortcut: same pill as the badges above, but a button. The pill is
+  // 24 px high, so the touch area is grown by 8 px on every side (40 px).
+  s_btn_update = makeErrorBadge(badge_row, LV_SYMBOL_DOWNLOAD " Update", COL_WARN_BG, COL_WARN, COL_WARN_TEXT);
+  lv_obj_add_flag(s_btn_update, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(s_btn_update, 8);
+  lv_obj_set_style_bg_color(s_btn_update, lv_color_hex(COL_WARN_PRESS), LV_STATE_PRESSED);
+  lv_obj_set_style_border_width(s_btn_update, 2, LV_STATE_PRESSED);
+  lv_obj_set_style_shadow_width(s_btn_update, 0, 0);
+  lv_obj_add_event_cb(s_btn_update, [](lv_event_t *) {
+    logSD("UI: Button -> Update shortcut (State 1)");
+    showOtaGithubScreenFromMain();
+  }, LV_EVENT_CLICKED, NULL);
+
   s_btn_gear = lv_btn_create(hdr);
   lv_obj_set_size(s_btn_gear, 44, 38);
   lv_obj_align(s_btn_gear, LV_ALIGN_RIGHT_MID, -12, 2);
@@ -2085,6 +2118,8 @@ void applyMainScreenMode() {
     if (update_available) lv_obj_clear_flag(lbl_burger_badge, LV_OBJ_FLAG_HIDDEN);
     else                  lv_obj_add_flag(lbl_burger_badge, LV_OBJ_FLAG_HIDDEN);
   }
+  s_upd_show      = update_available;
+  s_upd_btn_shown = !s_upd_btn_shown;   // force applyUpdateShortcut() to write
   if (slim) {
     // Force a full repaint: nothing was refreshed while the layer was hidden.
     s_cur_state        = UI_ST_NONE;
@@ -2092,6 +2127,7 @@ void applyMainScreenMode() {
     updateErrorBadges();
     refreshTwoCardUI();
   } else {
+    applyUpdateShortcut();
     updateHeaderStatus();
   }
 }
@@ -2104,4 +2140,9 @@ void buildUI() {
   s_detail_badge = lbl_burger_badge;
   buildSlimLayer();
   applyMainScreenMode();
+}
+
+void mainScreenUpdateShortcut(bool update_waiting) {
+  s_upd_show = update_waiting;
+  applyUpdateShortcut();
 }
