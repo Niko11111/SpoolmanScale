@@ -68,7 +68,6 @@ lv_obj_t *scr_scale_sub  = nullptr;
 lv_obj_t *scr_drying_reminder = nullptr;
 lv_obj_t *scr_display    = nullptr;
 lv_obj_t *scr_system     = nullptr;
-lv_obj_t *scr_ota        = nullptr;
 lv_obj_t *scr_ota_browser = nullptr;
 lv_obj_t *scr_ota_github  = nullptr;
 

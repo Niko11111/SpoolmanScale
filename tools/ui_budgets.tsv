@@ -622,3 +622,7 @@ STR_LOAD_CELL_SUB_PEAK	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
 STR_LOAD_CELL_SUB_NONE_PEAK	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
 STR_LOAD_CELL_SMALL	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub
 STR_DIAG_LOAD_NOTICE_SMALL_TEXT	14	410	WRAP:30	src/ui/diag_popup.cpp:134 scrolling text, 410 px
+STR_OTA_BROWSER	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_BTN_TEXT_W 202 less the icon and two spaces
+STR_GH_OTA_CHECK_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_BTN_TEXT_W 202 less the icon and two spaces
+STR_GH_OTA_UPDATE_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_BTN_TEXT_W 202 less the icon and two spaces
+STR_GH_OTA_DOWNGRADE_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_BTN_TEXT_W 202 less the icon and two spaces

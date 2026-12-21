@@ -159,18 +159,10 @@ const char* const STRINGS[][3] = {
   { "Datum / Date format:", "Datum / Date format:", "Format de date :" },  // STR_DATE_FMT_LABEL
 
   // OTA
-  { "Firmware Update", "Firmware Update",
-    "Mise à jour firmware" },  // STR_OTA_TITLE
-  { "Upload via Webbrowser", "Upload via web browser",
-    "Envoi par navigateur web" },  // STR_OTA_BROWSER
-  { ".bin vom PC + SD-Logging", "Upload from PC + SD logging",
-    "Depuis le PC + journal SD" },  // STR_OTA_BROWSER_SUB
-  { "Update über GitHub", "Update from GitHub",
-    "Mise à jour par GitHub" },  // STR_OTA_GITHUB
-  { "Direkt-Update aus GitHub Releases", "Direct update from GitHub Releases",
-    "Mise à jour directe depuis GitHub Releases" },  // STR_OTA_GITHUB_SUB
-  { "Browser Update", "Browser Update",
-    "Mise à jour par navigateur" },  // STR_OTA_BROWSER_TITLE
+  { "Firmware Update",       "Firmware Update",        "Mise à jour firmware" },  // STR_OTA_TITLE
+  { "Upload via Webbrowser", "Upload via web browser", "Par navigateur web" },  // STR_OTA_BROWSER
+  { "Update über GitHub",    "Update from GitHub",     "Mise à jour par GitHub" },  // STR_OTA_GITHUB
+  { "Browser Update",        "Browser Update",         "Mise à jour par navigateur" },  // STR_OTA_BROWSER_TITLE
   { LV_SYMBOL_WARNING "  Kein WiFi\nBitte zuerst WiFi einrichten.",
     LV_SYMBOL_WARNING "  No WiFi\nPlease set up WiFi first.",
     LV_SYMBOL_WARNING "  Pas de WiFi\nConfigurez d'abord le WiFi." },  // STR_OTA_NO_WIFI
@@ -189,7 +181,6 @@ const char* const STRINGS[][3] = {
   { LV_SYMBOL_WARNING "  Update fehlgeschlagen",
     LV_SYMBOL_WARNING "  Update failed",
     LV_SYMBOL_WARNING "  Échec de la mise à jour" },  // STR_OTA_FAIL
-  { "Aktuell: %s", "Current: %s", "Actuelle : %s" },  // STR_OTA_CURRENT
 
   // QR Popups
   { "Projekt gefällt dir? Kauf mir einen Kaffee!",
@@ -362,9 +353,6 @@ const char* const STRINGS[][3] = {
     "Plus d'infos" },  // STR_BTN_MORE_INFO
 
   // GitHub OTA check screen
-  { "GitHub Update",
-    "GitHub Update",
-    "Mise à jour GitHub" },  // STR_GH_OTA_TITLE
   { "Auf Updates prüfen",
     "Check for Updates",
     "Rechercher des mises à jour" },  // STR_GH_OTA_CHECK_BTN

@@ -2,7 +2,9 @@
 
 #include <stdint.h>
 
-void showOtaGithubScreen();
+// System > Firmware update: the update page, which looks for an update on
+// opening (check_now). Coming back from the browser upload it does not.
+void showOtaGithubScreen(bool check_now);
 void buildOtaGithubScreen();
 // The screen is deleted from several navigation paths that know nothing of
 // the labels on it, while the parked check and the downgrade path write them

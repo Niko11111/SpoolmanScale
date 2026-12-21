@@ -57,6 +57,7 @@ bool show_spoolman_pending = false;
 bool show_connection_from_spoolman_pending = false;
 bool show_system_pending = false;
 bool show_ota_pending = false;
+bool show_ota_return_pending = false;
 bool show_info_pending = false;
 bool show_drying_reminder_pending = false;
 uint8_t show_climate_pending = 0;

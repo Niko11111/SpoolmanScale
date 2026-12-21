@@ -138,7 +138,6 @@
 #include "ui/main_screen_helpers.h"
 #include "ui/more_info_screen.h"
 #include "ui/navigation.h"
-#include "ui/ota_menu.h"
 #include "ui/pc_print_popup.h"
 #include "ui/printer_screen.h"
 #include "ui/scale_menu.h"
@@ -1252,12 +1251,15 @@ void appLoop() {
     }
   }
 
+  // The update page: from System it looks for an update on opening, back
+  // from the browser upload it does not.
   if (show_ota_pending) {
     show_ota_pending = false;
-    if (scr_ota) { lv_obj_del(scr_ota); scr_ota = nullptr; }
-    buildOtaScreen();
-    hideAllOverlays();
-    lv_obj_clear_flag(scr_ota, LV_OBJ_FLAG_HIDDEN);
+    showOtaGithubScreen(true);
+  }
+  if (show_ota_return_pending) {
+    show_ota_return_pending = false;
+    showOtaGithubScreen(false);
   }
   if (show_info_pending) {
     show_info_pending = false;

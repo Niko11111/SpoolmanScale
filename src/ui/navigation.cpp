@@ -75,7 +75,6 @@ void hideAllOverlays() {
   if (scr_display)     lv_obj_add_flag(scr_display,     LV_OBJ_FLAG_HIDDEN);
   if (scr_system)      lv_obj_add_flag(scr_system,      LV_OBJ_FLAG_HIDDEN);
   if (scr_web)         lv_obj_add_flag(scr_web,         LV_OBJ_FLAG_HIDDEN);
-  if (scr_ota)         lv_obj_add_flag(scr_ota,         LV_OBJ_FLAG_HIDDEN);
   if (scr_ota_browser) lv_obj_add_flag(scr_ota_browser, LV_OBJ_FLAG_HIDDEN);
   otaBrowserEndVisit();
   if (scr_ota_github)  lv_obj_add_flag(scr_ota_github,  LV_OBJ_FLAG_HIDDEN);
@@ -140,7 +139,6 @@ void hideAllOverlays() {
 }
 
 void deleteOtaScreens() {
-  if (scr_ota)         { lv_obj_del(scr_ota);         scr_ota         = nullptr; }
   lbl_gh_btn_badge = nullptr;
   if (scr_ota_browser) { lv_obj_del(scr_ota_browser); scr_ota_browser = nullptr; }
   otaBrowserEndVisit();

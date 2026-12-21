@@ -129,7 +129,8 @@ extern bool show_spoolman_pending;
 // the WiFi menu and the Bluetooth screen, whose tiles it has to redraw.
 extern bool show_connection_from_spoolman_pending;
 extern bool show_system_pending;
-extern bool show_ota_pending;
+extern bool show_ota_pending;          // System > Firmware update, with a check
+extern bool show_ota_return_pending;   // back from the browser upload, without one
 extern bool show_info_pending;
 extern bool show_drying_reminder_pending;
 // The climate screen: where it is opened from (ClimateScreenFrom, 0 none),

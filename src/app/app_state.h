@@ -84,7 +84,6 @@ extern lv_obj_t *scr_scale_sub;
 extern lv_obj_t *scr_drying_reminder;
 extern lv_obj_t *scr_display;
 extern lv_obj_t *scr_system;
-extern lv_obj_t *scr_ota;
 extern lv_obj_t *scr_ota_browser;
 extern lv_obj_t *scr_ota_github;
 
