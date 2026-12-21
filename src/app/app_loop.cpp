@@ -920,12 +920,11 @@ void appLoop() {
       lv_obj_clear_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN);
     }
   }
-  // Here and not in the switch's callback: the System screen it sits on is
-  // rebuilt, and the panel turns between two refreshes, never during a flush.
+  // Here and not in the web handler: the panel turns between two refreshes,
+  // never during a flush.
   if (display_flip_pending) {
     display_flip_pending = false;
     displayOrientationSet(pending_display_flip);
-    refreshSystemScreen();
   }
   // After the scale menu's own rebuild: a tap and a browser change in the same
   // pass then rebuild it twice, but never show it when it was closed.

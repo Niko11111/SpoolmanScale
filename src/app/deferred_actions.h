@@ -42,9 +42,9 @@ extern bool live_zone_rebuild_pending;
 // percent). Redrawn from the loop, not from inside the web handler.
 extern bool header_redraw_pending;
 // The picture is to be turned by 180 degrees, or back: pending_display_flip
-// says which. Set by the switch on the scale and by the browser alike. The
-// loop turns the panel, stores the choice and rebuilds the System screen the
-// switch sits on - the tap's own callback must not delete that screen.
+// says which. Set by the switch in the browser (Settings > Display/Sound),
+// the only place it is offered (Nikolai, 05.12.2026): it is set once, when
+// the scale is mounted. The loop turns the panel and stores the choice.
 extern bool display_flip_pending;
 extern bool pending_display_flip;
 // A switch of the weighing changed, on the scale or in the browser

@@ -5057,11 +5057,7 @@ const char* const STRINGS[][3] = {
   { "Australien und Pazifik",   "Australia and the Pacific", "Australie et Pacifique" },  // STR_TZ_REGION_PACIFIC
   { "Dieser Browser steht auf", "This browser is set to",    "Ce navigateur est réglé sur" },  // STR_W_TZ_BROWSER
   { "Übernehmen",               "Use it",                    "Utiliser" },  // STR_W_TZ_TAKE
-  // Display turned by 180 degrees: System list row and web settings switch
-  { "Display um 180° drehen", "Rotate display 180°",
-    "Pivoter l'écran 180°" },  // STR_DISP_FLIP
-  { "Für eine kopfüber montierte Waage", "For a scale mounted upside down",
-    "Balance montée à l'envers" },  // STR_DISP_FLIP_SUB
+  // Display turned by 180 degrees: the web settings switch
   { "Display um 180° drehen", "Rotate the display by 180°",
     "Pivoter l'écran de 180°" },  // STR_W_FLIP
   { "Für eine Waage, die andersherum eingebaut ist. Die Touch-Eingabe dreht sich mit dem Bild.",

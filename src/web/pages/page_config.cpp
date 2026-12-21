@@ -266,7 +266,7 @@ static void addDisplayCard(String &h) {
     addSwitch(h, "bp", g_bat_percent, STR_W_BAT_PCT, STR_W_BAT_PCT_HINT);
     h += F("</div>");
   }
-  // On the scale this switch sits under System, next to the language.
+  // Only here, not on the scale: it is set once, when the scale is mounted.
   addSwitch(h, "fl", displayIsFlipped(), STR_W_FLIP, STR_W_FLIP_HINT);
   h += F("</div>");
   h += F("<div class='field'><label>");
@@ -712,9 +712,9 @@ static void routes(WebServer &srv) {
                                          : "{\"ok\":true,\"v\":0}");
   });
 
-  // Parked for the loop, like the switch on the scale (display_flip_pending):
-  // the panel turns there, between two refreshes, the choice is stored and
-  // the System screen follows. The answer reports what was asked for.
+  // Parked for the loop (display_flip_pending): the panel turns there,
+  // between two refreshes, and the choice is stored. The answer reports what
+  // was asked for.
   srv.on("/api/flip", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
     const bool on = (srv.arg("plain").toInt() != 0);
