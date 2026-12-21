@@ -15,7 +15,8 @@
 //  made to measure.
 //
 //  The limits are the maintainer's (Nikolai, 05.12.2026): a notice from
-//  100 % of the rated load, and no weight written back above 120 %. A
+//  100 % of the rated load, and no weight written back above 120 %, or
+//  135 % on a 1 kg cell (Nikolai, 21.12.2026, see loadOverPct()). A
 //  full 2 kg spool with its empty spool weighs about 2.3 to 2.5 kg, so a
 //  warning or a block below the rated load would have refused every
 //  such spool on the recommended 2 kg cell.
@@ -46,6 +47,18 @@ constexpr uint16_t LOAD_CELL_RECOMMENDED_KG = 2;
 // the block above the datasheet's safe overload.
 constexpr float LOAD_NOTICE_PCT = 100.0f;
 constexpr float LOAD_OVER_PCT   = 120.0f;
+// The 1 kg cell gets more room (Nikolai, 21.12.2026). A full 1 kg spool on
+// its empty spool weighs 1.2 to 1.35 kg, so 120 % would refuse every one of
+// them; the pad is not counted, it lay on the cell when the calibration took
+// its zero. 135 % is still below the datasheet's ultimate overload of 150 %.
+// The picker and the notice say the cell is too small for full spools.
+constexpr uint16_t LOAD_CELL_SMALL_KG  = 1;
+constexpr float    LOAD_OVER_PCT_SMALL = 135.0f;
+
+// Above which share of the rated load a weight is out of range.
+inline float loadOverPct(uint16_t cell_kg) {
+  return cell_kg == LOAD_CELL_SMALL_KG ? LOAD_OVER_PCT_SMALL : LOAD_OVER_PCT;
+}
 // How far the load has to fall back below a limit before the state above it
 // ends. A filtered reading still moves by a few grams next to a running
 // printer, and a 2 kg spool sits right at a 2 kg cell's rated load: without
@@ -74,7 +87,7 @@ inline float loadCellLimitG(uint16_t cell_kg, float pct) {
 //
 // Going up a limit counts at once; going back down only once the load is the
 // hysteresis band below it. "From 100 %" includes the rated load itself,
-// "above 120 %" does not include 120 %.
+// "above 120 %" does not include 120 % (135 % on a 1 kg cell, loadOverPct()).
 //
 // No cell, a reading that is not a number, or a load below zero (a tare taken
 // with something on the pad, a swapped A+/A-) are all LOAD_OK: none of them is
@@ -84,7 +97,7 @@ inline LoadCellState loadCellState(float gross_g, uint16_t cell_kg, LoadCellStat
   if (cell_kg == 0 || !isfinite(gross_g) || gross_g <= 0.0f) return LOAD_OK;
 
   const float notice_g = loadCellLimitG(cell_kg, LOAD_NOTICE_PCT);
-  const float over_g   = loadCellLimitG(cell_kg, LOAD_OVER_PCT);
+  const float over_g   = loadCellLimitG(cell_kg, loadOverPct(cell_kg));
   const float band_g   = loadCellLimitG(cell_kg, LOAD_HYSTERESIS_PCT);
 
   if (gross_g > over_g) return LOAD_OVER;

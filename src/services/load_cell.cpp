@@ -165,7 +165,7 @@ static void logChange(LoadCellState from, LoadCellState to, float gross_g, uint1
       logSDf("Load cell: %.0f g on the %u kg cell - past the rated load", gross_g, (unsigned)kg);
     }
     logSDf("Load cell: %.0f g on the %u kg cell, %.0f %% of its rated load - over the safe "
-           "overload of %.0f %%, weights are not written", gross_g, (unsigned)kg, pct, LOAD_OVER_PCT);
+           "overload of %.0f %%, weights are not written", gross_g, (unsigned)kg, pct, loadOverPct(kg));
   } else if (to == LOAD_NOTICE && from == LOAD_OK) {
     logSDf("Load cell: %.0f g on the %u kg cell, %.0f %% of its rated load - at or over the "
            "rated load", gross_g, (unsigned)kg, pct);

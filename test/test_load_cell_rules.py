@@ -1,6 +1,6 @@
 """Compile the production load cell rules and read the decisions back: no
 cell set never warns, the notice starts at the rated load, writing stops only
-above 120 %, and the hysteresis holds a state until the load has clearly left
+above 120 % (135 % on a 1 kg cell), and the hysteresis holds a state until the load has clearly left
 it, in both directions (services/load_cell_rules.h, issue #116)."""
 import subprocess
 import tempfile
@@ -58,11 +58,12 @@ int main() {
   for (uint8_t opt = 1; opt < LOAD_CELL_OPTION_COUNT; opt++) {
     const uint16_t kg = loadCellKgOf(opt);
     const float rated = kg * 1000.0f;
-    const float over  = kg * 1200.0f;   // exact in float, as the header computes it
+    // Exact in float, as the header computes it: 120 %, 135 % on 1 kg.
+    const float over  = kg * (kg == 1 ? 1350.0f : 1200.0f);
     assert(from_ok(rated - 1.0f, kg) == LOAD_OK);
     assert(from_ok(rated, kg) == LOAD_NOTICE);          // "from 100 %" includes it
     assert(from_ok(rated + 1.0f, kg) == LOAD_NOTICE);
-    assert(from_ok(over, kg) == LOAD_NOTICE);           // "above 120 %" does not
+    assert(from_ok(over, kg) == LOAD_NOTICE);           // "above" does not
     assert(from_ok(over + 1.0f, kg) == LOAD_OVER);
     assert(mayWriteWeight(from_ok(over, kg)));
     assert(!mayWriteWeight(from_ok(over + 1.0f, kg)));
@@ -104,6 +105,22 @@ int main() {
   assert(!mayWriteWeight(from_ok(2450.0f, kg2)));
   assert(!mayWriteWeight(from_ok(2500.0f, kg2)));
 
+  // The 1 kg cell (Nikolai, 21.12.2026): a full 1 kg spool on a 250 g empty
+  // spool is 125 %, noticed and saved; the block starts above 135 %.
+  const uint16_t kg1 = 1;
+  assert(loadOverPct(kg1) == 135.0f);
+  assert(loadOverPct(kg2) == 120.0f);
+  assert(loadOverPct(5) == 120.0f);
+  for (float g : {1000.0f, 1250.0f, 1350.0f}) {
+    assert(from_ok(g, kg1) == LOAD_NOTICE);
+    assert(mayWriteWeight(from_ok(g, kg1)));
+  }
+  assert(from_ok(1360.0f, kg1) == LOAD_OVER);
+  assert(!mayWriteWeight(from_ok(1360.0f, kg1)));
+  // Its band works from its own limit: back below 135 % - 2 % only.
+  assert(loadCellState(1340.0f, kg1, LOAD_OVER) == LOAD_OVER);
+  assert(loadCellState(1320.0f, kg1, LOAD_OVER) == LOAD_NOTICE);
+
   // Nothing that is no evidence of a load blocks a working scale.
   assert(from_ok(-500.0f, kg2) == LOAD_OK);
   assert(loadCellState(-500.0f, kg2, LOAD_OVER) == LOAD_OK);
@@ -111,8 +128,9 @@ int main() {
   assert(from_ok(INFINITY, kg2) == LOAD_OK);
   assert(loadCellState(NAN, kg2, LOAD_OVER) == LOAD_OK);
 
-  // A 1 kg cell with a full 1 kg spool on it (about 1.25 kg): out of range.
-  assert(from_ok(1250.0f, 1) == LOAD_OVER);
+  // A 1 kg cell with a full 1 kg spool on it (about 1.25 kg): noticed, saved
+  // (out of range up to 21.12.2026, see the 1 kg block above).
+  assert(from_ok(1250.0f, 1) == LOAD_NOTICE);
   // A 5 kg cell carries the same spool without a word.
   assert(from_ok(2500.0f, 5) == LOAD_OK);
 

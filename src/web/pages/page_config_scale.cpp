@@ -219,6 +219,11 @@ static void loadCellRow(String& h, const SettingDesc& s, const char* sub) {
     h += String((unsigned)v);
     h += v == g_load_cell ? F("' selected>") : F("'>");
     h += htmlEsc(name);
+    // The device's picker says it under the name, here it follows it.
+    if (loadCellKgOf(v) == LOAD_CELL_SMALL_KG) {
+      h += F(" - ");
+      h += htmlEsc(T(STR_LOAD_CELL_SMALL));
+    }
     h += F("</option>");
   }
   h += F("</select>");

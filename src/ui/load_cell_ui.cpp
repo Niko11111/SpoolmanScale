@@ -127,8 +127,10 @@ static void openPicker() {
   PickerEntry e[LOAD_CELL_OPTION_COUNT];
   for (uint8_t v = 0; v < LOAD_CELL_OPTION_COUNT; v++) {
     loadCellOptionName(v, names[v], sizeof(names[v]));
-    const bool recommended = loadCellKgOf(v) == LOAD_CELL_RECOMMENDED_KG;
-    e[v] = { v, names[v], recommended ? T(STR_LOAD_CELL_RECOMMENDED) : nullptr };
+    const uint16_t kg = loadCellKgOf(v);
+    const char* sub = kg == LOAD_CELL_RECOMMENDED_KG ? T(STR_LOAD_CELL_RECOMMENDED)
+                    : kg == LOAD_CELL_SMALL_KG       ? T(STR_LOAD_CELL_SMALL) : nullptr;
+    e[v] = { v, names[v], sub };
   }
   showOptionPicker({ T(STR_LOAD_CELL), e, LOAD_CELL_OPTION_COUNT, g_load_cell,
                      T(STR_LOAD_CELL_FOOTER), pick, back });
@@ -168,7 +170,10 @@ static void tintWeight() {
 static void showRefusal() {
   char kg[LOAD_CELL_NAME_BYTES];
   loadCellOptionName(g_load_cell, kg, sizeof(kg));
-  showInfoPopupArg(STR_LOAD_REFUSED_TITLE, STR_LOAD_REFUSED_TEXT, kg, INFO_WARN);
+  // The size with its limit, "2 kg, 120 %": the limit is not the same for all.
+  char arg[LOAD_CELL_NAME_BYTES + 8];
+  snprintf(arg, sizeof(arg), "%s, %.0f %%", kg, loadOverPct(loadCellKg()));
+  showInfoPopupArg(STR_LOAD_REFUSED_TITLE, STR_LOAD_REFUSED_TEXT, arg, INFO_WARN);
 }
 
 void loadCellUiTick() {

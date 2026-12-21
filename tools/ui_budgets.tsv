@@ -620,3 +620,5 @@ STR_LOAD_CELL_SUB_NO_ZERO	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtit
 STR_SETUP_CELL_TEXT	16	456	WRAP:4	src/ui/load_cell_ui.cpp buildSetupStep, SETUP_CELL_TEXT_W, until the row at 170
 STR_LOAD_CELL_SUB_PEAK	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
 STR_LOAD_CELL_SUB_NONE_PEAK	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
+STR_LOAD_CELL_SMALL	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub
+STR_DIAG_LOAD_NOTICE_SMALL_TEXT	14	410	WRAP:30	src/ui/diag_popup.cpp:134 scrolling text, 410 px

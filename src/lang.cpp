@@ -5074,9 +5074,9 @@ const char* const STRINGS[][3] = {
   { "Empfohlen in der Bauanleitung",
     "Recommended in the build guide",
     "Conseillé par le guide" },  // STR_LOAD_CELL_RECOMMENDED
-  { "Die Nennlast steht auf der Zelle. Hinweis ab 100 %, kein Speichern über 120 %.",
-    "The rated load is printed on the cell. A notice from 100 %, nothing saved above 120 %.",
-    "Valeur inscrite sur le capteur. Avis dès 100 %, rien d'enregistré après 120 %." },  // STR_LOAD_CELL_FOOTER
+  { "Die Nennlast steht auf der Zelle. Hinweis ab 100 %, kein Speichern über 120 % (1 kg: 135 %).",
+    "The rated load is printed on the cell. A notice from 100 %, nothing saved above 120 % (1 kg: 135 %).",
+    "Valeur inscrite sur le capteur. Avis dès 100 %, rien d'enregistré après 120 % (1 kg : 135 %)." },  // STR_LOAD_CELL_FOOTER
   { "Nennlast %s",
     "Rated load %s",
     "Nominal %s" },  // STR_LOAD_CELL_SUB
@@ -5085,16 +5085,18 @@ const char* const STRINGS[][3] = {
     "Non réglé, aucun contrôle" },  // STR_LOAD_CELL_SUB_NONE
   { "Die Nennlast steht auf dem Aufkleber der Wägezelle, beim YZC-133 meist 1, 2, 3, 5, 10 oder 20 kg.\n\n"
     "Ab der Nennlast (100 %) zeigt die Waage einen Hinweis und speichert weiter. Über 120 %, der sicheren Überlast laut Datenblatt, gilt das Gewicht als außerhalb des Messbereichs und wird nicht gespeichert, weder von Hand noch automatisch. Darüber kann sich die Zelle dauerhaft verbiegen.\n\n"
+    "Eine 1-kg-Zelle ist für volle Spulen zu klein: Eine volle 1-kg-Spule wiegt mit Leerspule etwa 1,25 kg, also 125 %. Damit sie nutzbar bleibt, liegt ihre Grenze bei 135 %, noch unter der Grenzlast laut Datenblatt (150 %). Besser ist eine 2-kg-Zelle.\n\n"
     "Gezählt wird die ganze Last auf der Zelle seit der Kalibrierung, auch wenn TARE sie auf 0 g gestellt hat. Dafür muss die Waage einmal mit dieser Firmware kalibriert sein, bis dahin zählt sie ab dem letzten TARE.\n\n"
     "Nicht eingestellt: keine Prüfung, wie bisher.",
     "The rated load is on the load cell's label, on a YZC-133 usually 1, 2, 3, 5, 10 or 20 kg.\n\n"
     "From the rated load (100 %) on, the scale shows a notice and still saves. Above 120 %, the safe overload in the datasheet, the weight counts as out of range and is not saved, neither by hand nor automatically. Beyond that the cell can bend for good.\n\n"
+    "A 1 kg cell is too small for full spools: a full 1 kg spool on its empty spool weighs about 1.25 kg, 125 %. So that it can still be used, its limit is 135 %, still below the datasheet's ultimate overload (150 %). A 2 kg cell is the better choice.\n\n"
     "What counts is the whole load on the cell since the calibration, even when TARE has set it to 0 g. For that the scale has to be calibrated once with this firmware; until then it counts from the last TARE.\n\n"
     "Not set: nothing is checked, as before.",
-    "Elle figure sur l'étiquette du capteur ; YZC-133 : souvent 1, 2, 3, 5, 10 ou 20 kg.\n\nDès la charge nominale (100 %), la balance affiche un avis et enregistre toujours. Au-delà de 120 %, la surcharge sûre de la fiche technique, le poids est hors plage et n'est pas enregistré, ni à la main ni automatiquement. Au-delà, le capteur peut se déformer pour de bon.\n\nCompte toute la charge sur le capteur depuis l'étalonnage, même si TARE l'a ramenée à 0 g. Il faut pour cela un étalonnage avec ce firmware ; avant, elle compte depuis le dernier TARE.\n\nNon réglé : aucun contrôle, comme avant." },  // STR_LOAD_CELL_INFO
-  { "Nennlast laut Aufkleber. Hinweis ab 100 %, über 120 % wird nichts gespeichert.",
-    "Rated load from the label. A notice from 100 %, nothing saved above 120 %.",
-    "Charge nominale de l'étiquette. Avis dès 100 %, rien d'enregistré au-delà de 120 %." },  // STR_W_LOAD_CELL_HINT
+    "Elle figure sur l'étiquette du capteur ; YZC-133 : souvent 1, 2, 3, 5, 10 ou 20 kg.\n\nDès la charge nominale (100 %), la balance affiche un avis et enregistre toujours. Au-delà de 120 %, la surcharge sûre de la fiche technique, le poids est hors plage et n'est pas enregistré, ni à la main ni automatiquement. Au-delà, le capteur peut se déformer pour de bon.\n\nUn capteur de 1 kg est trop petit pour des bobines pleines : pleine, une bobine de 1 kg pèse environ 1,25 kg, soit 125 %. Pour qu'il reste utilisable, sa limite est 135 %, sous la surcharge limite (150 %). Mieux vaut 2 kg.\n\nCompte toute la charge sur le capteur depuis l'étalonnage, même si TARE l'a ramenée à 0 g. Il faut pour cela un étalonnage avec ce firmware ; avant, elle compte depuis le dernier TARE.\n\nNon réglé : aucun contrôle, comme avant." },  // STR_LOAD_CELL_INFO
+  { "Nennlast laut Aufkleber. Hinweis ab 100 %, über 120 % wird nichts gespeichert (1 kg: 135 %).",
+    "Rated load from the label. A notice from 100 %, nothing saved above 120 % (1 kg: 135 %).",
+    "Charge nominale de l'étiquette. Avis dès 100 %, rien d'enregistré au-delà de 120 % (1 kg : 135 %)." },  // STR_W_LOAD_CELL_HINT
   { "Überlast - Wägezelle über Nennlast",
     "Overload - load cell over rated load",
     "Surcharge - au-delà du nominal" },  // STR_DIAG_LOAD_NOTICE_BANNER
@@ -5102,33 +5104,33 @@ const char* const STRINGS[][3] = {
     "Load cell at its rated load",
     "Capteur à sa charge nominale" },  // STR_DIAG_LOAD_NOTICE_TITLE
   { "Auf der Wägezelle liegt ihre Nennlast oder mehr. Das Gewicht wird weiter angezeigt und gespeichert, ist am Rand des Messbereichs aber weniger genau.\n\n"
-    "Über 120 %% der Nennlast speichert die Waage kein Gewicht mehr.\n\n"
+    "Über %d %% der Nennlast speichert die Waage kein Gewicht mehr.\n\n"
     "Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage, Wägezelle.",
     "The load cell carries its rated load or more. The weight is still shown and saved, but at the edge of the range it is less accurate.\n\n"
-    "Above 120 %% of the rated load the scale saves no weight any more.\n\n"
+    "Above %d %% of the rated load the scale saves no weight any more.\n\n"
     "If the wrong size is set, change it under Spools & scale, Load cell.",
-    "Le capteur de pesée porte sa charge nominale ou plus. Le poids est toujours affiché et enregistré, mais en limite de plage il est moins précis.\n\nAu-delà de 120 %% du nominal, plus aucun poids n'est enregistré.\n\nMauvaise taille ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_NOTICE_TEXT
+    "Le capteur de pesée porte sa charge nominale ou plus. Le poids est toujours affiché et enregistré, mais en limite de plage il est moins précis.\n\nAu-delà de %d %% du nominal, plus aucun poids n'est enregistré.\n\nMauvaise taille ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_NOTICE_TEXT
   { "Außer Messbereich - nicht gespeichert",
     "Out of range - weight not saved",
     "Hors plage - poids non enregistré" },  // STR_DIAG_LOAD_OVER_BANNER
   { "Wägezelle überlastet",
     "Load cell overloaded",
     "Capteur surchargé" },  // STR_DIAG_LOAD_OVER_TITLE
-  { "Auf der Wägezelle liegen mehr als 120 %% ihrer Nennlast, die sichere Überlast laut Datenblatt. Darüber kann sich die Zelle dauerhaft verbiegen.\n\n"
+  { "Auf der Wägezelle liegen mehr als %d %% ihrer Nennlast. Darüber kann sich die Zelle dauerhaft verbiegen.\n\n"
     "Das Gewicht ist außerhalb des Messbereichs und wird nicht gespeichert, weder von Hand noch automatisch.\n\n"
     "Nimm die Spule ab. Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage, Wägezelle.",
-    "The load cell carries more than 120 %% of its rated load, the safe overload in the datasheet. Beyond that the cell can bend for good.\n\n"
+    "The load cell carries more than %d %% of its rated load. Beyond that the cell can bend for good.\n\n"
     "The weight is out of range and is not saved, neither by hand nor automatically.\n\n"
     "Take the spool off. If the wrong size is set, change it under Spools & scale, Load cell.",
-    "Le capteur porte plus de 120 %% de sa charge nominale, la surcharge sûre de sa fiche technique. Au-delà, il peut se déformer pour de bon.\n\nLe poids est hors plage et n'est pas enregistré, ni à la main ni automatiquement.\n\nRetirez la bobine. Mauvaise taille réglée ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_OVER_TEXT
+    "Le capteur porte plus de %d %% de sa charge nominale. Au-delà, il peut se déformer pour de bon.\n\nLe poids est hors plage et n'est pas enregistré, ni à la main ni automatiquement.\n\nRetirez la bobine. Mauvaise taille réglée ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_OVER_TEXT
   { "Nicht gespeichert",
     "Not saved",
     "Non enregistré" },  // STR_LOAD_REFUSED_TITLE
-  { "Die Last liegt über 120 %% der Wägezelle (%s) und damit außerhalb ihres Messbereichs. Das Gewicht wurde nicht gespeichert.\n\n"
+  { "Die Last liegt über der Grenze der Wägezelle (%s) und damit außerhalb ihres Messbereichs. Das Gewicht wurde nicht gespeichert.\n\n"
     "Nimm die Spule ab. Passt die Einstellung Wägezelle nicht zu deiner Zelle, ändere sie unter Spulen & Waage.",
-    "The load is above 120 %% of the load cell (%s), outside the range it can measure. The weight was not saved.\n\n"
+    "The load is above the load cell's limit (%s), outside the range it can measure. The weight was not saved.\n\n"
     "Take the spool off. If the load cell setting does not match your cell, change it under Spools & scale.",
-    "La charge dépasse 120 %% du capteur (%s), hors de sa plage de mesure. Le poids n'a pas été enregistré.\n\nRetirez la bobine. Si le réglage Capteur de pesée ne convient pas, changez-le dans Bobines et balance." },  // STR_LOAD_REFUSED_TEXT
+    "La charge dépasse la limite du capteur (%s), hors de sa plage de mesure. Le poids n'a pas été enregistré.\n\nRetirez la bobine. Si le réglage Capteur de pesée ne convient pas, changez-le dans Bobines et balance." },  // STR_LOAD_REFUSED_TEXT
   { "Nennlast %s, neu kalibrieren",
     "Rated load %s, calibrate again",
     "Nominal %s, réétalonner" },  // STR_LOAD_CELL_SUB_NO_ZERO
@@ -5142,6 +5144,15 @@ const char* const STRINGS[][3] = {
     "Non réglé, max. atteint %.0f g" },  // STR_LOAD_CELL_SUB_NONE_PEAK
   { "Höchste Last der Zelle", "Highest load on the cell",
     "Charge maximale du capteur" },  // STR_W_R_CELL_PEAK
+  { "Zu klein für volle Spulen, Grenze 135 %", "Too small for full spools, limit 135 %",
+    "Trop petit pour bobines pleines, limite 135 %" },  // STR_LOAD_CELL_SMALL
+  { "Auf der 1-kg-Zelle liegt ihre Nennlast oder mehr. Für volle Spulen ist sie zu klein: Eine volle 1-kg-Spule bringt sie mit Leerspule auf etwa 125 %%. Die Bauanleitung empfiehlt 2 kg.\n\n"
+    "Bis %d %% wird das Gewicht weiter angezeigt und gespeichert, am Rand des Messbereichs aber weniger genau.\n\n"
+    "Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage, Wägezelle.",
+    "The 1 kg cell carries its rated load or more. It is too small for full spools: a full 1 kg spool on its empty spool takes it to about 125 %%. The build guide recommends 2 kg.\n\n"
+    "Up to %d %% the weight is still shown and saved, but at the edge of the range it is less accurate.\n\n"
+    "If the wrong size is set, change it under Spools & scale, Load cell.",
+    "Le capteur de 1 kg porte sa charge nominale ou plus. Trop petit pour des bobines pleines : pleine, une bobine de 1 kg l'amène à env. 125 %%. Le guide conseille 2 kg.\n\nJusqu'à %d %%, le poids est toujours affiché et enregistré, mais en limite de plage il est moins précis.\n\nMauvaise taille ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_NOTICE_SMALL_TEXT
 };
 
 StringID tagWriteResultString(uint8_t code) {

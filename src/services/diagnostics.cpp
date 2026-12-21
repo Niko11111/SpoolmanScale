@@ -251,10 +251,18 @@ int diagTextString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TEXT;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TEXT;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TEXT;
-    case DIAG_LOAD_NOTICE:        return STR_DIAG_LOAD_NOTICE_TEXT;
+    // The 1 kg cell is told it is too small for full spools.
+    case DIAG_LOAD_NOTICE:        return loadCellKg() == LOAD_CELL_SMALL_KG
+                                         ? STR_DIAG_LOAD_NOTICE_SMALL_TEXT
+                                         : STR_DIAG_LOAD_NOTICE_TEXT;
     case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_TEXT;
     default:                      return STR_DIAG_UNCAL_TEXT;
   }
+}
+
+int diagTextArg(DiagCode c) {
+  if (c == DIAG_LOAD_NOTICE || c == DIAG_LOAD_OVER) return (int)lroundf(loadOverPct(loadCellKg()));
+  return (int)DIAG_NOISE_G;
 }
 
 DiagAction diagAction(DiagCode c) {

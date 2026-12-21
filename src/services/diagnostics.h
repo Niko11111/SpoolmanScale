@@ -74,6 +74,9 @@ DiagCode diagnosticsCurrent();
 int diagBannerString(DiagCode c);
 int diagTitleString(DiagCode c);
 int diagTextString(DiagCode c);
+// The one number a text carries: the threshold the noisy text tripped, the
+// load cell's limit in percent for the two load texts.
+int diagTextArg(DiagCode c);
 DiagAction diagAction(DiagCode c);
 
 // Plain ASCII for the serial log, the SD log and the status page. Never

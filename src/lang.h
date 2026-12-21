@@ -2334,6 +2334,8 @@ enum StringID {
   STR_LOAD_CELL_SUB_PEAK,    // Load cell row: %s rated load, %.0f the highest load in grams
   STR_LOAD_CELL_SUB_NONE_PEAK, // Load cell row, no size set: %.0f the highest load in grams
   STR_W_R_CELL_PEAK,         // Web status, hardware: the highest load the cell has carried
+  STR_LOAD_CELL_SMALL,       // Load cell picker: line under the 1 kg option, and after it in the browser
+  STR_DIAG_LOAD_NOTICE_SMALL_TEXT, // Diagnosis popup text on a 1 kg cell, formatted: %d the limit, a literal percent is %%
   STR_COUNT
 };
 
