@@ -6,6 +6,7 @@
 
 #include "app/app_state.h"
 #include "ui/bambuddy_options_screen.h"
+#include "ui/factor_screen.h"
 #include "ui/filaman_options_screen.h"
 #include "ui/language_screen.h"
 #include "ui/last_used_screen.h"
@@ -68,7 +69,13 @@ void refreshOpenSettingsScreen() {
   if (isOpen(scr_spoolman_options)) rebuildInPlace(&scr_spoolman_options, buildSpoolmanOptionsScreen);
   if (isOpen(scr_filaman_options))  rebuildInPlace(&scr_filaman_options, buildFilaManOptionsScreen);
   if (isOpen(scr_bambuddy_options)) rebuildInPlace(&scr_bambuddy_options, buildBamBuddyOptionsScreen);
-  // The zone: its picker moves the tick, the language screen its row.
-  if (isOpen(scr_timezone))         rebuildInPlace(&scr_timezone, buildTimeZoneScreen);
+  // The zone: its picker moves the tick, into the new zone's region if the
+  // open one does not hold it; the language screen sets its row.
+  if (isOpen(scr_timezone)) {
+    timeZoneScreenFollowZone();
+    rebuildInPlace(&scr_timezone, buildTimeZoneScreen);
+  }
   languageScreenZoneChanged();
+  // The calibration's load cell row.
+  factorCellSizeChanged();
 }

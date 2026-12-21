@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "app/app_state.h"
+#include "app/deferred_actions.h"
 #include "app_config.h"
 #include "hardware/scale.h"
 #include "hardware/scale_state.h"
@@ -136,6 +137,10 @@ static void notePeak(float gross_g) {
   }
   s_peak_stored_g = s_peak_seen_g;
   logSDf("Load cell: highest load so far %.0f g", s_peak_seen_g);
+  // The load cell row names it: an open Spools & scale is rebuilt in place,
+  // as after a change in the browser (ui/settings_refresh.h). At most every
+  // 10 s, and only for a new high.
+  web_settings_refresh_pending = true;
 }
 
 // scale_weight_g is the load above the current zero, and every tare moves that
@@ -165,7 +170,7 @@ static void logChange(LoadCellState from, LoadCellState to, float gross_g, uint1
       logSDf("Load cell: %.0f g on the %u kg cell - past the rated load", gross_g, (unsigned)kg);
     }
     logSDf("Load cell: %.0f g on the %u kg cell, %.0f %% of its rated load - over the safe "
-           "overload of %.0f %%, weights are not written", gross_g, (unsigned)kg, pct, loadOverPct(kg));
+           "limit of %.0f %%, weights are not written", gross_g, (unsigned)kg, pct, loadOverPct(kg));
   } else if (to == LOAD_NOTICE && from == LOAD_OK) {
     logSDf("Load cell: %.0f g on the %u kg cell, %.0f %% of its rated load - at or over the "
            "rated load", gross_g, (unsigned)kg, pct);
@@ -195,11 +200,11 @@ static void notePeakReadings(float pad_g) {
     return;
   }
   const RawRing& ring = scaleSettleRing();
-  uint32_t fresh = scaleSettleFed() - seen_fed;
-  seen_fed = scaleSettleFed();
-  if (fresh > (uint32_t)ring.count) fresh = (uint32_t)ring.count;
+  const uint32_t fed = scaleSettleFed();
+  const uint32_t fresh = loadPeakFreshReadings(fed, seen_fed, ring.count);
+  seen_fed = fed;
   for (uint32_t back = fresh; back > 0; back--) {
-    const int at = (ring.next + SCALE_SETTLE_READINGS - (int)back) % SCALE_SETTLE_READINGS;
+    const int at = loadPeakRingIndex(ring.next, back, SCALE_SETTLE_READINGS);
     const float g = loadCellGrossG((float)(ring.raw[at] - zero_offset) / cal_factor);
     if (have_previous) notePeak(loadPeakHeldG(previous_g, g));
     previous_g    = g;

@@ -115,6 +115,19 @@ inline LoadCellState loadCellState(float gross_g, uint16_t cell_kg, LoadCellStat
 // hundred at most.
 constexpr float    LOAD_PEAK_STEP_G       = 50.0f;
 constexpr uint32_t LOAD_PEAK_WRITE_GAP_MS = 10000;
+// The readings of the raw ring (hardware/scale_settle.h) that came in since
+// the last pass: the feed counter's step, never more than the ring holds.
+// Unsigned, so a counter that wrapped still gives the right step.
+inline uint32_t loadPeakFreshReadings(uint32_t fed, uint32_t seen_fed, int ring_count) {
+  const uint32_t fresh = fed - seen_fed;
+  return fresh > (uint32_t)ring_count ? (uint32_t)ring_count : fresh;
+}
+// Where the reading `back` places behind the newest one sits, `back` from 1
+// (the newest), in a ring of `size` whose next write goes to `next`.
+inline int loadPeakRingIndex(int next, uint32_t back, int size) {
+  return (next + size - (int)back) % size;
+}
+
 // A load counts once two readings in a row carried it, about 0.2 s on a
 // NAU7802 or an RS485 cell: a hand pressing on the pad or a spool dropped on
 // it is kept, one bad reading is not. The lower of the two is what held.

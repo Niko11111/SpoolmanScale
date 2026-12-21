@@ -49,6 +49,16 @@ static lv_obj_t* buildList(lv_obj_t *parent) {
   return list;
 }
 
+void timeZoneScreenFollowZone() {
+  const int active = timeZoneIndex();
+  if (s_tz_region < 0 || active < 0) return;
+  if (TZ_LIST[active].regions & timeZoneRegionBit((uint8_t)s_tz_region)) return;
+  s_tz_region = -1;
+  for (uint8_t pos = 0; pos < TZ_REGION_COUNT; pos++) {
+    if (TZ_LIST[active].regions & timeZoneRegionBit(pos)) { s_tz_region = (int8_t)pos; break; }
+  }
+}
+
 static void openTimeZoneList(int8_t region) {
   s_tz_region = region;
   show_timezone_pending = true;

@@ -6,6 +6,9 @@
 // Picks the zone every timestamp on this device is written in. Reached from
 // the language screen, which is where the other presentation settings live.
 void buildTimeZoneScreen();
+// Before a rebuild after the browser changed the zone: a region list that
+// does not hold the new zone turns to the one that does, so the tick shows.
+void timeZoneScreenFollowZone();
 
 // Where Back goes, and whether the screen offers a way out at all. The picker
 // is reached from the language screen in the menu and from the welcome screen

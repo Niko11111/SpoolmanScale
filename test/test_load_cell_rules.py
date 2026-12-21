@@ -37,6 +37,19 @@ int main() {
   assert(!loadPeakWorthStoring(1900.0f, 1200.0f, LOAD_PEAK_WRITE_GAP_MS - 1));
   assert(!loadPeakWorthStoring(NAN, 0.0f, UINT32_MAX));
   assert(!loadPeakWorthStoring(-300.0f, 0.0f, UINT32_MAX));
+  // The ring walk: the step of the feed counter, capped at what the ring
+  // holds, across a counter that wrapped; and the index behind `next`.
+  assert(loadPeakFreshReadings(10, 9, 8) == 1);
+  assert(loadPeakFreshReadings(10, 10, 8) == 0);
+  assert(loadPeakFreshReadings(30, 10, 8) == 8);
+  assert(loadPeakFreshReadings(5, 2, 3) == 3);
+  assert(loadPeakFreshReadings(2, 2, 0) == 0);
+  assert(loadPeakFreshReadings(1u, 0xFFFFFFFFu, 8) == 2);
+  assert(loadPeakRingIndex(3, 1, 8) == 2);
+  assert(loadPeakRingIndex(0, 1, 8) == 7);
+  assert(loadPeakRingIndex(0, 8, 8) == 0);
+  assert(loadPeakRingIndex(2, 3, 8) == 7);
+
   // A single reading never counts on its own: the lower of two in a row does.
   assert(loadPeakHeldG(1000.0f, 2500.0f) == 1000.0f);
   assert(loadPeakHeldG(2480.0f, 2500.0f) == 2480.0f);

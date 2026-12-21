@@ -2323,12 +2323,12 @@ enum StringID {
   STR_W_LOAD_CELL_HINT,        // Web settings: line under the load cell row, plain text
   STR_DIAG_LOAD_NOTICE_BANNER, // Main screen banner: load at or over the load cell's rated load
   STR_DIAG_LOAD_NOTICE_TITLE,  // Diagnosis popup title, load at the rated load
-  STR_DIAG_LOAD_NOTICE_TEXT,   // Diagnosis popup text, formatted: a literal percent is %%
-  STR_DIAG_LOAD_OVER_BANNER,   // Main screen banner: load over 120 % of the rated load
+  STR_DIAG_LOAD_NOTICE_TEXT,   // Diagnosis popup text, formatted: %d = the cell's limit in percent; a literal percent is %%
+  STR_DIAG_LOAD_OVER_BANNER,   // Main screen banner: load over the cell's limit (120 %, 135 % on 1 kg)
   STR_DIAG_LOAD_OVER_TITLE,    // Diagnosis popup title, load over the safe overload
-  STR_DIAG_LOAD_OVER_TEXT,     // Diagnosis popup text, formatted: a literal percent is %%
+  STR_DIAG_LOAD_OVER_TEXT,     // Diagnosis popup text, formatted: %d = the cell's limit in percent; a literal percent is %%
   STR_LOAD_REFUSED_TITLE,      // Popup title after a weight was refused for the load cell's range
-  STR_LOAD_REFUSED_TEXT,       // Popup text, formatted: %s = the cell size, e.g. 2 kg; a literal percent is %%
+  STR_LOAD_REFUSED_TEXT,       // Popup text, formatted: %s = the size and its limit, e.g. "2 kg, 120 %"; a literal percent is %%
   STR_LOAD_CELL_SUB_NO_ZERO,  // Load cell row subtitle before a calibration under this firmware: %s = the size
   STR_SETUP_CELL_TEXT,        // First setup, load cell step: what the size is for, plain text
   STR_LOAD_CELL_SUB_PEAK,    // Load cell row: %s rated load, %.0f the highest load in grams

@@ -73,10 +73,18 @@ static lv_obj_t *lbl_factor_display = nullptr;
 // Everything below the header, rebuilt per step: released asynchronously, so
 // a button may change the step from its own callback.
 static lv_obj_t *cal_body = nullptr;
+// Counts every build of a step. A wait for a steady pad remembers the one it
+// was asked on: back from the load cell picker, step 1 is the same step but a
+// new build, and a zero asked before the trip must not land on it.
+static uint32_t s_body_gen  = 0;
+static uint32_t s_asked_gen = 0;
+// The load cell row's size on step 1, set again after a browser change.
+static lv_obj_t *s_cell_size = nullptr;
 
 static void buildCalStep();
 
 static void dropStepPointers() {
+  s_cell_size           = nullptr;
   lbl_factor_display    = nullptr;
   lbl_factor_result     = nullptr;
   lbl_factor_cal_weight = nullptr;
@@ -88,6 +96,7 @@ static void goToStep(CalStep s) {
   // would be appended to.
   if (s == CAL_STEP_EMPTY) factor_input[0] = '\0';
   cal_step = s;
+  s_body_gen++;
   dropStepPointers();
   releaseScreen(&cal_body);
   buildCalStep();
@@ -209,7 +218,8 @@ static lv_obj_t *addWeightCard(lv_obj_t *body, int x, int w, int h, int caption_
 // An answer from the wait for a steady pad belongs to the step that asked:
 // left or gone meanwhile, nothing is stored.
 static bool stillOnStep(CalStep step) {
-  if (scr_factor && !lv_obj_has_flag(scr_factor, LV_OBJ_FLAG_HIDDEN) && cal_step == step) return true;
+  if (scr_factor && !lv_obj_has_flag(scr_factor, LV_OBJ_FLAG_HIDDEN) && cal_step == step &&
+      s_asked_gen == s_body_gen) return true;
   logSD("Calibration: the step was left while the pad settled, nothing stored");
   return false;
 }
@@ -250,6 +260,7 @@ static void onZero(lv_event_t *e) {
     return;
   }
   if (lbl_factor_result) lv_label_set_text(lbl_factor_result, T(STR_CAL_SETTLING));
+  s_asked_gen = s_body_gen;
   tareSettleRequest(applyCalZero, "calibration zero", false);
 }
 
@@ -261,6 +272,7 @@ static void addLoadCellRow(lv_obj_t *body) {
   loadCellOptionName(g_load_cell, size, sizeof(size));
   lv_obj_t *row = makeListBtn(body, LV_SYMBOL_DOWNLOAD, T(STR_LOAD_CELL), size,
                               loadCellKg() != 0);
+  s_cell_size = lv_obj_get_child(row, 2);   // icon, title, size, arrow
   lv_obj_set_width(row, CAL_TEXT_W);
   lv_obj_set_pos(row, CAL_TEXT_X, CAL_CELL_ROW_Y);
   // Title and size are sized for a full-width row; here they end before the
@@ -378,6 +390,7 @@ static void onCalculate(lv_event_t *e) {
   } else {
     s_known_g = known_g;
     lv_label_set_text(lbl_factor_result, T(STR_CAL_SETTLING));
+    s_asked_gen = s_body_gen;
     tareSettleRequest(applyCalFactor, "calibration factor", true);
   }
 }
@@ -486,6 +499,13 @@ void factorLiveText(char *buf, size_t len, float grams) {
   snprintf(buf, len, T(STR_CAL_LIVE_G), g);
 }
 
+void factorCellSizeChanged() {
+  if (!s_cell_size) return;
+  char size[LOAD_CELL_NAME_BYTES];
+  loadCellOptionName(g_load_cell, size, sizeof(size));
+  lv_label_set_text(s_cell_size, size);
+}
+
 void factorBackFromLoadCell() {
   if (!scr_factor) { showFactorScreen(); return; }
   goToStep(CAL_STEP_EMPTY);
@@ -524,6 +544,7 @@ void buildFactorScreen() {
   cal_body = nullptr;
   factor_input[0] = '\0';
   cal_step = CAL_STEP_EMPTY;
+  s_body_gen++;
   scr_factor = buildOverlayScreen();
 
   // In the settings the help keeps its place beside the title: the steps
