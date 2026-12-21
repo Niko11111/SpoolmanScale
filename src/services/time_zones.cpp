@@ -122,3 +122,12 @@ int timeZoneFindPosix(const char *tz) {
     if (strcmp(TZ_LIST[i].tz, tz) == 0) return (int)i;
   return -1;
 }
+
+int timeZoneResolve(const char *stored_id, const char *stored_tz, int fallback) {
+  const int by_id = timeZoneFindId(stored_id);
+  const int by_tz = timeZoneFindPosix(stored_tz);
+  if (by_tz >= 0 && by_tz != by_id) return by_tz;
+  if (by_id >= 0) return by_id;
+  if (stored_tz && stored_tz[0]) return -1;
+  return fallback;
+}

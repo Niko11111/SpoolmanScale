@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "hardware/sd_logger.h"
 #include "services/prefs_store.h"
 
 // The zone is stored twice: its tzdata id ("tz_id"), which picks the row and
@@ -35,11 +36,22 @@ int timeZoneDefaultIndexForLang(uint8_t lang) {
 }
 
 int timeZoneIndex() {
-  const int by_id = timeZoneFindId(prefsGetString(PREF_KEY_TZ_ID, "").c_str());
-  if (by_id >= 0) return by_id;
-  const String stored = prefsGetString(PREF_KEY_TZ, "");
-  if (stored.length()) return timeZoneFindPosix(stored.c_str());
-  return timeZoneDefaultIndexForLang(prefsGetUChar(PREF_KEY_LANG, LANG_DEFAULT));
+  return timeZoneResolve(prefsGetString(PREF_KEY_TZ_ID, "").c_str(),
+                         prefsGetString(PREF_KEY_TZ, "").c_str(),
+                         timeZoneDefaultIndexForLang(prefsGetUChar(PREF_KEY_LANG, LANG_DEFAULT)));
+}
+
+// Writes the id beside a zone that was stored as a string only: by a firmware
+// before the id, or by one that changed it after a downgrade. Without it, the
+// next rule change in the table would leave such a scale on the old string.
+// Only for a zone somebody chose - the language default stays a default.
+static void timeZoneKeepIdInStep() {
+  if (!prefsGetString(PREF_KEY_TZ, "").length()) return;
+  const int i = timeZoneIndex();
+  if (i < 0) return;
+  if (prefsGetString(PREF_KEY_TZ_ID, "") == TZ_LIST[i].id) return;
+  prefsPutString(PREF_KEY_TZ_ID, TZ_LIST[i].id);
+  logSDf("Time: zone id %s stored beside its string", TZ_LIST[i].id);
 }
 
 String timeZoneGet() {
@@ -51,6 +63,7 @@ String timeZoneGet() {
 }
 
 void timeZoneApply() {
+  timeZoneKeepIdInStep();
   const String tz = timeZoneGet();
   setenv("TZ", tz.c_str(), 1);
   tzset();

@@ -60,6 +60,15 @@ int main() {
   std::printf("find\t%d\t%d\t%d\t%d\n", timeZoneFindId("Europe/Berlin"),
               timeZoneFindPosix("CET-1CEST,M3.5.0,M10.5.0/3"), timeZoneFindId("Nowhere/X"),
               timeZoneFindPosix(""));
+  // id, string: the same row; a downgrade changed the string; the row's rule
+  // changed (string unknown); string only; nothing stored; a hand-set string.
+  std::printf("resolve\t%d\t%d\t%d\t%d\t%d\t%d\n",
+              timeZoneResolve("Asia/Tokyo", "JST-9", 7),
+              timeZoneResolve("Asia/Tokyo", "CET-1CEST,M3.5.0,M10.5.0/3", 7),
+              timeZoneResolve("Asia/Tokyo", "JST-8", 7),
+              timeZoneResolve("", "JST-9", 7),
+              timeZoneResolve("", "", 7),
+              timeZoneResolve("", "XYZ-3", 7));
 }
 """
 
@@ -72,16 +81,18 @@ def dump_table():
                         str(src), str(root / "src/services/time_zones.cpp"), "-o", str(exe)],
                        check=True)
         out = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
-    rows, regions, find = [], [], None
+    rows, regions, find, resolve = [], [], None, None
     for line in out.splitlines():
         f = line.split("\t")
         if f[0] == "region":
             regions.append(int(f[1]))
         elif f[0] == "find":
             find = [int(x) for x in f[1:]]
+        elif f[0] == "resolve":
+            resolve = [int(x) for x in f[1:]]
         else:
             rows.append(dict(id=f[0], name=f[1], tz=f[2], offset=f[3], cities=f[4], regions=int(f[5])))
-    return rows, regions, find
+    return rows, regions, find, resolve
 
 
 def load_reference():
@@ -106,7 +117,7 @@ def disagreement_s(a, b):
 
 
 def main():
-    rows, regions, find = dump_table()
+    rows, regions, find, resolve = dump_table()
     ref = load_reference()
     errors = []
     by_tz = {}
@@ -174,6 +185,10 @@ def main():
     berlin = ids.index("Europe/Berlin")
     if find != [berlin, berlin, -1, -1]:
         errors.append(f"timeZoneFindId/Posix answer {find}, expected [{berlin}, {berlin}, -1, -1]")
+    tokyo = ids.index("Asia/Tokyo")
+    want = [tokyo, berlin, tokyo, tokyo, 7, -1]
+    if resolve != want:
+        errors.append(f"timeZoneResolve answers {resolve}, expected {want}")
 
     if errors:
         print("\n".join(errors))

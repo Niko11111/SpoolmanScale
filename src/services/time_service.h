@@ -35,8 +35,8 @@ void   timeZoneApply();
 // Falls back to the raw POSIX string for a zone that is not in the table.
 const char* timeZoneName();
 
-// Index into TZ_LIST: the stored id, else the stored string, else the
-// language's default; -1 for a string no row carries.
+// Index into TZ_LIST of the stored zone, see timeZoneResolve(); the
+// language's default when nothing is stored, -1 for a string no row carries.
 int    timeZoneIndex();
 
 // The zone a language implies, as an index into TZ_LIST. German means central

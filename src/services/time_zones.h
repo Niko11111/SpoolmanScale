@@ -54,3 +54,10 @@ uint8_t timeZoneRegionBit(uint8_t region_index);
 // Index of the row with this id or this POSIX string, -1 when there is none.
 int timeZoneFindId(const char *id);
 int timeZoneFindPosix(const char *tz);
+
+// The row a stored zone means: the stored id, unless the stored string names
+// another row - a firmware before the id writes only the string, so after a
+// downgrade it holds the newer choice. A string no row carries is the other
+// case: the row's rule changed with an update, and the id finds it; without
+// an id that string means no row (-1). Nothing stored: `fallback`.
+int timeZoneResolve(const char *stored_id, const char *stored_tz, int fallback);

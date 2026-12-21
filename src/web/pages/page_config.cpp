@@ -452,7 +452,10 @@ static void addScript(String &h) {
          "$('tz-sg').hidden=false;"
          "$('tz-sg-b').addEventListener('click',()=>{sel.value=hit.value;"
          "sel.dispatchEvent(new Event('change'));});}"
-         "tzSuggest();"
+         // After the rest of the script has bound its controls, and fenced:
+         // the fine pass can take a moment on a phone, and nothing it does
+         // may cost the page a working switch.
+         "setTimeout(()=>{try{tzSuggest();}catch(e){}},0);"
          // Same shape as the mDNS switch for the four below: the box already
          // shows what was asked for, so a failure has to put it back.
          // doRestart() comes from webShellRestartUi().
