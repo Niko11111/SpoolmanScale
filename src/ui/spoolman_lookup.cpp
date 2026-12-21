@@ -296,6 +296,31 @@ static void captureExtraField(JsonObjectConst extra, const char* key,
   out[out_len - 1] = '\0';
 }
 
+// Spoolman's own tags of a spool, normalized and comma separated - the shape
+// the card_uids helpers read. Shared with the link list's rows, see
+// spool_flow_internal.h.
+void nativeTagsJoin(JsonObjectConst spool, char* out, size_t out_size, int spool_id) {
+  out[0] = '\0';
+  JsonArrayConst tags = spool["tags"];
+  if (tags.isNull()) return;
+  size_t used = 0;
+  for (JsonObjectConst t : tags) {
+    const char* raw = t["uid"] | "";
+    if (!raw[0]) continue;
+    char norm[TAG_UID_CMP_MAX];
+    tagUidNormalize(raw, norm, sizeof(norm));
+    if (!norm[0]) continue;
+    const size_t need = strlen(norm) + (used ? 1 : 0);
+    if (used + need >= out_size) {
+      logSDf("native tags: spool %d has more than fits, list truncated", spool_id);
+      break;
+    }
+    if (used) out[used++] = ',';
+    strcpy(out + used, norm);
+    used += strlen(norm);
+  }
+}
+
 // Keeps both stores that can bind a spool to a tag within reach of the unlink,
 // which runs from an LVGL callback where an HTTP request is out of the
 // question. The unlink popup needs the UID count before it opens, because that
@@ -326,26 +351,7 @@ void captureBindings(JsonObjectConst spool) {
   // every one of them out. Without this list it could only ever drop the tag
   // that happened to be on the reader, and the spool would keep being found
   // by the others while the screen said it was unlinked.
-  char* out = sm_tag_values[TAG_FIELD_NATIVE];
-  out[0] = '\0';
-  JsonArrayConst tags = spool["tags"];
-  if (tags.isNull()) return;
-  size_t used = 0;
-  for (JsonObjectConst t : tags) {
-    const char* raw = t["uid"] | "";
-    if (!raw[0]) continue;
-    char norm[TAG_UID_CMP_MAX];
-    tagUidNormalize(raw, norm, sizeof(norm));
-    if (!norm[0]) continue;
-    const size_t need = strlen(norm) + (used ? 1 : 0);
-    if (used + need >= CARD_UIDS_MAX) {
-      logSDf("native tags: spool %d has more than fits, list truncated", sm_id);
-      break;
-    }
-    if (used) out[used++] = ',';
-    strcpy(out + used, norm);
-    used += strlen(norm);
-  }
+  nativeTagsJoin(spool, sm_tag_values[TAG_FIELD_NATIVE], CARD_UIDS_MAX, sm_id);
 }
 
 // The tail FilaMan's Bambu Lab plugin appends to a chip uid. It is what the

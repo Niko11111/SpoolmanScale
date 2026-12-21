@@ -309,7 +309,8 @@ static bool copyListBuild(JsonDocument& doc, bool archived, const char* material
     // Not a tag here, and deliberately emptied rather than left alone:
     // link_spools[] lives in PSRAM and is not zeroed, and the shared list
     // builders skip every row that is already bound, see linkSpoolBound().
-    for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++) s.tag_values[f][0] = '\0';
+    for (uint8_t f = 0; f < TAG_FIELD_COUNT; f++) s.tag_values[f][0] = '\0';
+    s.listed_bound = false;   // the copy list keeps its order by name
     strncpy(s.name,     spool["filament"]["name"]           | "", sizeof(s.name)-1);
     s.name[sizeof(s.name)-1] = '\0';
     strncpy(s.vendor,   spool["filament"]["vendor"]["name"] | "", sizeof(s.vendor)-1);

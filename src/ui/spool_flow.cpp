@@ -103,6 +103,11 @@ static int compareLinkSpools(const void* a, const void* b) {
   // spool the tag is most likely to belong to.
   if (x->article_hit != y->article_hit) return x->article_hit ? -1 : 1;
 
+  // Free spools before the ones that already have a tag: those are offered
+  // for a second tag only, and a new spool must not drown among them
+  // (issue #125). The copy list marks none, its order stays by name.
+  if (x->listed_bound != y->listed_bound) return x->listed_bound ? 1 : -1;
+
   const bool xv = (x->vendor[0] != '\0');
   const bool yv = (y->vendor[0] != '\0');
   if (xv != yv) return xv ? -1 : 1;
@@ -122,6 +127,16 @@ static int compareLinkSpools(const void* a, const void* b) {
 // never in a button callback - backendHasCardUidsField() can reach the network
 // on the first call, and it is the same answer patchSpoolTag() decides on.
 static bool link_cu_ok = false;
+// Whether the list keeps spools that already have a tag: wherever a second one
+// can be added, so the tag on the other flange can be linked from the list.
+// The list field above, or Spoolman's own relation on a server that has it
+// (tagFieldHoldsSeveral()) - there a link adds a tag and replaces none.
+static bool link_keep_bound = false;
+
+static void linkSettleKeepBound() {
+  link_keep_bound = link_cu_ok || (tagFieldIsNative() && tagFieldHoldsSeveral());
+}
+
 
 UnlinkedSpool* link_spools = nullptr;  // PSRAM-allocated at fetch time, freed after link flow
 int            link_spool_count = 0;
@@ -301,6 +316,12 @@ unsigned long link_tag_first_seen_ms = 0;       // time of first detection
 // Not static: the tag lookup hands it to the list cache together with the
 // inventory it has just scanned, so that there stays one version of this rule.
 bool spoolHasAnyTag(JsonObjectConst spool) {
+  // Spoolman's own tag relation (0.27) binds a spool as much as any extra
+  // field does. Without this every spool bound only there counted as free
+  // (issue #125, Jensilein). Every list that feeds this asks for tags[].uid.
+  JsonArrayConst native = spool["tags"];
+  if (!native.isNull() && native.size() > 0) return true;
+
   JsonObjectConst extra = spool["extra"];
   if (extra.isNull()) return false;
 
@@ -343,11 +364,17 @@ static void linkFillTagValues(UnlinkedSpool& s, JsonObjectConst spool) {
              key, s.id, (int)v.length());
     }
   }
+  // Spoolman's own tags into the slot the row keeps for them. Only read here:
+  // no write takes its values from this slot, linkTargetValues() hands on the
+  // extra fields alone.
+  nativeTagsJoin(spool, s.tag_values[TAG_FIELD_NATIVE], CARD_UIDS_MAX, s.id);
+  s.listed_bound = spoolHasAnyTag(spool);
 }
 
-// True when any tag field of this spool holds something, whichever one it is.
+// True when any tag field of this spool holds something, whichever one it is,
+// Spoolman's own tags included.
 static bool linkSpoolBound(const UnlinkedSpool& s) {
-  for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++)
+  for (uint8_t f = 0; f < TAG_FIELD_COUNT; f++)
     if (s.tag_values[f][0]) return true;
   return false;
 }
@@ -367,7 +394,7 @@ static bool linkSpoolBound(const UnlinkedSpool& s) {
 // archived list dropped exactly the roll that is bought again.
 static bool linkSpoolSkip(const UnlinkedSpool& s) {
   if (copy_flow_via_list) return false;
-  if (link_cu_ok) return false;
+  if (link_keep_bound) return false;
   return linkSpoolBound(s);
 }
 
@@ -466,7 +493,7 @@ static LinkFilterVerdict linkFilterVerdict(JsonObjectConst spool, bool is_bambu,
   // Nor in the copy flow at all: a spool that already has its tag is the usual
   // template - the one on the shelf that is being bought again - and the
   // Bambu copy list never hid it either.
-  if (!archived_only && !copy_flow_via_list && !link_cu_ok && spoolHasAnyTag(spool))
+  if (!archived_only && !copy_flow_via_list && !link_keep_bound && spoolHasAnyTag(spool))
     return LINK_SKIP_TAG;
 
   if (!is_bambu) return LINK_KEEP;
@@ -575,8 +602,9 @@ LinkFetch fetchAllSpoolsForLink(bool is_bambu, const char* material_filter, bool
   { const bool is_list = tagFieldIsList();
     const bool present = is_list && backendHasExtraField(tagFieldKey());
     link_cu_ok = is_list && g_card_uids_write && present;
-    logSDf("link fetch: append=%d (field=%s list=%d write=%d present=%d)",
-           link_cu_ok ? 1 : 0, tagFieldKeyName(), is_list ? 1 : 0,
+    linkSettleKeepBound();
+    logSDf("link fetch: append=%d keep_bound=%d (field=%s list=%d write=%d present=%d)",
+           link_cu_ok ? 1 : 0, link_keep_bound ? 1 : 0, tagFieldKeyName(), is_list ? 1 : 0,
            g_card_uids_write ? 1 : 0, present ? 1 : 0); }
 
   logSDf("link fetch: is_bambu=%d material_filter='%s' archived_only=%d",
@@ -601,6 +629,8 @@ LinkFetch fetchAllSpoolsForLink(bool is_bambu, const char* material_filter, bool
   // flow has to see that whichever one the user has selected right now.
   for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++)
     fL["extra"][tagFieldSpec(f).key] = true;
+  // And Spoolman's own relation, which binds a spool as well (#125).
+  fL["tags"][0]["uid"] = true;
   fL["filament"]["id"] = true;
   fL["filament"]["name"] = true;
   fL["filament"]["material"] = true;
@@ -790,7 +820,9 @@ static bool linkFetchBuild(JsonDocument& doc, bool from_cache, bool is_bambu,
     s.from_cache = from_cache;
     s.article_hit = linkArticleHit(spool);
     if (from_cache) {
-      for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++) s.tag_values[f][0] = '\0';
+      for (uint8_t f = 0; f < TAG_FIELD_COUNT; f++) s.tag_values[f][0] = '\0';
+      // The placeholder says bound or not, and that is all the order needs.
+      s.listed_bound = spoolHasAnyTag(spool);
     } else {
       linkFillTagValues(s, spool);
     }
@@ -1158,7 +1190,7 @@ static LinkRowRefresh linkRefreshRow(int idx) {
     return LINK_ROW_CHANGED;
   }
   const bool bound = spoolHasAnyTag(spool);
-  if (bound && !link_cu_ok && !copy_flow_via_list) {
+  if (bound && !link_keep_bound && !copy_flow_via_list) {
     // It would never have been in this list. Only this one row of the cache
     // was wrong, so only that is put right: the list that follows comes out of
     // the cache again, without the spool.
@@ -1534,11 +1566,9 @@ bool doLinkPatchUid(int spool_id, bool is_bambu, const char* link_uuid) {
   // Asked before the reload below, because the answer to it is already in.
   if (patchSpoolTagTakeNativeMissing()) nativemissing_pending = true;
 
-  // The next list comes out of the cache, and this spool is no longer free.
-  // Not for Spoolman's own tag relation: spoolHasAnyTag() does not see it, so
-  // a downloaded list keeps offering such a spool, and the cache has to say
-  // what a download would say - no more and no less.
-  if (!tagFieldSelected().is_native) spoolCacheSetBound(spool_id, true);
+  // The next list comes out of the cache, and this spool is no longer free:
+  // spoolHasAnyTag() sees Spoolman's own tags too, so a download says the same.
+  spoolCacheSetBound(spool_id, true);
 
   // And the uid index learns the tag it has just watched being bound. The
   // searches find it from now on, but the index must not be what calls it
@@ -2068,6 +2098,7 @@ void linkIdLookupAndPatch(int entered_id, bool is_bambu) {
   // The ID path skips the list fetch, so it has to settle this for itself.
   link_cu_ok = tagFieldIsList() && g_card_uids_write &&
                backendHasExtraField(tagFieldKey());
+  linkSettleKeepBound();
 
   JsonDocument doc;
   DeserializationError err = DeserializationError::Ok;
@@ -2632,6 +2663,14 @@ static void showLinkConfirmPopup(int idx) {
       // is already bound and that nothing will be replaced.
       showWarnPopupA(link_spools[cidx].id, linkTargetBase(link_spools[cidx].id),
                      link_flow_is_bambu, "", true);
+    } else if (link_keep_bound && linkSpoolBound(link_spools[cidx])) {
+      // The same question where Spoolman's own relation takes the second tag,
+      // which used to add it without one (#125). The row was read fresh
+      // behind the tap (linkRefreshRow()), so its tags are the server's.
+      const UnlinkedSpool& row = link_spools[cidx];
+      const char* have = row.tag_values[TAG_FIELD_NATIVE][0]
+                       ? row.tag_values[TAG_FIELD_NATIVE] : linkTargetBase(row.id);
+      showWarnPopupA(row.id, have ? have : "", link_flow_is_bambu, "", true);
     } else {
       // The id is copied now; the list it came from may be freed before
       // the handler runs.
