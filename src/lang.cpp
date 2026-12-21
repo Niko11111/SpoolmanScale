@@ -5141,6 +5141,9 @@ const char* const STRINGS[][3] = {
     "Up to %d %% the weight is still shown and saved, but at the edge of the range it is less accurate.\n\n"
     "If the wrong size is set, change it under Spools & scale, Load cell.",
     "Le capteur de 1 kg porte sa charge nominale ou plus. Trop petit pour des bobines pleines : pleine, une bobine de 1 kg l'amène à env. 125 %%. Le guide conseille 2 kg.\n\nJusqu'à %d %%, le poids est toujours affiché et enregistré, mais en limite de plage il est moins précis.\n\nMauvaise taille ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_NOTICE_SMALL_TEXT
+  { "An: Nimmst du eine erkannte Spule von der Waage, fragt die Waage, wohin sie kommt, und speichert den Lagerort im Inventar. Einmal je Spule, nur mit WLAN.\n\nAus: Beim Abnehmen wird nichts gefragt. Den Lagerort setzt du dann selbst.\n\nOhne Wägezelle fragt die Waage nie von selbst: erst das Gewicht zeigt, dass die Spule wirklich weg ist.",
+    "On: when you take a recognised spool off the scale, the scale asks where it goes and saves the location in the inventory. Once per spool, only with WiFi.\n\nOff: nothing is asked on removal. You set the location yourself.\n\nWithout a load cell the scale never asks on its own: only the weight shows that the spool is really gone.",
+    "Activé : si vous retirez une bobine reconnue, la balance demande où elle va et enregistre l'emplacement dans l'inventaire. Une fois par bobine, avec Wi-Fi.\n\nDésactivé : rien n'est demandé. Vous réglez l'emplacement vous-même.\n\nSans capteur de charge, rien n'est demandé : seul le poids prouve que la bobine est partie." },  // STR_AUTO_LOC_POPUP_INFO
 };
 
 StringID tagWriteResultString(uint8_t code) {

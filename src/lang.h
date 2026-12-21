@@ -2332,6 +2332,8 @@ enum StringID {
   STR_W_R_CELL_PEAK,         // Web status, hardware: the highest load the cell has carried
   STR_LOAD_CELL_SMALL,       // Load cell picker: line under the 1 kg option, and after it in the browser
   STR_DIAG_LOAD_NOTICE_SMALL_TEXT, // Diagnosis popup text on a 1 kg cell, formatted: %d the limit, a literal percent is %%
+  // "?" on Location on removal (Slim UI PR #132, rockybeachradio)
+  STR_AUTO_LOC_POPUP_INFO,
   STR_COUNT
 };
 
