@@ -16,6 +16,7 @@
 #include "services/backend.h"
 #include "services/device_name.h"
 #include "services/diagnostics.h"
+#include "services/load_cell.h"
 #include "services/mdns_service.h"
 #include "services/partition_layout.h"
 #include "hardware/flash_log.h"
@@ -249,6 +250,12 @@ static String body() {
     h += F("</span><span class='v' id='wt'>");
     h += w;
     h += F("</span></div>");
+    // The same number the scale's load cell row names (services/load_cell.h).
+    if (loadCellPeakG() >= LOAD_PEAK_STEP_G) {
+      char p[16];
+      snprintf(p, sizeof(p), "%.0f g", loadCellPeakG());
+      h += row(T(STR_W_R_CELL_PEAK), p);
+    }
   }
   // The room climate in one line; its curves live on the drying page.
   h += webClimateStatusRow();

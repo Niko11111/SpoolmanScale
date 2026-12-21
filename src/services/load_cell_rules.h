@@ -94,6 +94,22 @@ inline LoadCellState loadCellState(float gross_g, uint16_t cell_kg, LoadCellStat
   return LOAD_OK;
 }
 
+// The highest load the cell has carried is kept in NVS, as TheRentalScale
+// keeps its cells' (trs_cell_log): what tells an overloaded cell from a
+// faulty one later is how far it ever went. Stored in steps of 50 g and at
+// most every 10 s, so a spool put down - whose calm average climbs over a
+// second - is one write and not twenty, and a lifetime of spools a few
+// hundred at most.
+constexpr float    LOAD_PEAK_STEP_G       = 50.0f;
+constexpr uint32_t LOAD_PEAK_WRITE_GAP_MS = 10000;
+
+// Whether the highest load seen is worth storing over the one stored.
+// since_write_ms: since the last write, UINT32_MAX when none this boot.
+inline bool loadPeakWorthStoring(float seen_g, float stored_g, uint32_t since_write_ms) {
+  if (!isfinite(seen_g) || seen_g < stored_g + LOAD_PEAK_STEP_G) return false;
+  return since_write_ms >= LOAD_PEAK_WRITE_GAP_MS;
+}
+
 // Whether a weight read in this state may go to a backend. The notice still
 // saves: the reading is at the edge of the range, not outside it, and a full
 // 2 kg spool on a 2 kg cell has to keep working.

@@ -45,6 +45,7 @@
 #include "ui/nfc_reset_popup.h"
 #include "services/auto_weight_state.h"
 #include "services/display_orientation.h"
+#include "services/load_cell.h"
 #include "services/location_state.h"
 #include "web/web_server.h"
 #include "services/remote_link.h"
@@ -903,6 +904,7 @@ void appLoop() {
     // Zero first, while the old factor can still say in grams what it took.
     saveTareOffset(0, "calibration reset");
     saveCalFactor(CAL_FACTOR_DEFAULT);
+    loadCellForgetPeak();
     resetScaleFilter();
     scale_weight_g = 0.0f;
     logSD("Calibration reset to defaults");

@@ -5,6 +5,7 @@
 
 #include "app/app_state.h"
 #include "app_config.h"
+#include "hardware/scale.h"
 #include "hardware/sd_logger.h"
 #include "services/prefs_store.h"
 #include "services/user_options.h"
@@ -15,6 +16,8 @@
 // The NVS key of the calibration's zero. Internal state, like zero_offset
 // beside it (tools/settings_sides.tsv).
 #define LOAD_CAL_ZERO_KEY "cal_zero"
+// The highest load the cell has carried, whole grams. Internal state as well.
+#define LOAD_PEAK_KEY "cell_peak"
 
 uint8_t g_load_cell = LOAD_CELL_NOT_SET;
 
@@ -27,6 +30,12 @@ static LoadCellState s_state    = LOAD_OK;
 static float         s_gross_g  = 0.0f;   // the last reading, as the cell carries it
 static float         s_peak_g   = 0.0f;   // the highest since the state left OK
 static bool          s_refused  = false;
+
+// The highest load ever: as stored, and as seen since boot (never below it).
+static float    s_peak_stored_g  = 0.0f;
+static float    s_peak_seen_g    = 0.0f;
+static bool     s_peak_written   = false;   // this boot
+static uint32_t s_peak_written_ms = 0;
 
 uint16_t loadCellKg() { return loadCellKgOf(g_load_cell); }
 
@@ -53,9 +62,44 @@ void loadCellLoadCalZero() {
 
 // A factor of 1000 is the factory value and means "not calibrated"
 // (services/cal_factor_rules.h): grams from it are counts divided by a guess,
-// and no limit can be judged on them.
+// and no limit can be judged on them. Not on an RS485 cell, which reads
+// milligrams: there 1000 is grams already, as the fast strand reads it too
+// (hardware/scale_state.cpp).
 static bool calibrated() {
-  return fabsf(cal_factor) >= CAL_FACTOR_MIN && cal_factor != CAL_FACTOR_DEFAULT;
+  if (fabsf(cal_factor) < CAL_FACTOR_MIN) return false;
+  return cal_factor != CAL_FACTOR_DEFAULT || !scaleHardwareNeedsFactor();
+}
+
+void loadCellLoadPeak() {
+  s_peak_stored_g = (float)prefsGetInt(LOAD_PEAK_KEY, 0);
+  s_peak_seen_g   = s_peak_stored_g;
+}
+
+float loadCellPeakG() { return s_peak_seen_g; }
+
+void loadCellForgetPeak() {
+  prefsRemoveKey(LOAD_PEAK_KEY);
+  s_peak_stored_g = 0.0f;
+  s_peak_seen_g   = 0.0f;
+  logSD("Load cell: highest load forgotten with the calibration");
+}
+
+// Kept whether a rated load is set or not: the number is what a size is chosen
+// by, and what an overload is told by later.
+static void notePeak(float gross_g) {
+  if (gross_g > s_peak_seen_g) s_peak_seen_g = gross_g;
+  const uint32_t now = millis();
+  const uint32_t since = s_peak_written ? now - s_peak_written_ms : UINT32_MAX;
+  if (!loadPeakWorthStoring(s_peak_seen_g, s_peak_stored_g, since)) return;
+  // Counted as a write either way: a failing NVS is not asked every pass.
+  s_peak_written    = true;
+  s_peak_written_ms = now;
+  if (!prefsPutInt(LOAD_PEAK_KEY, (int)lroundf(s_peak_seen_g))) {
+    logSD("Load cell: the highest load could not be stored");
+    return;
+  }
+  s_peak_stored_g = s_peak_seen_g;
+  logSDf("Load cell: highest load so far %.0f g", s_peak_seen_g);
 }
 
 // scale_weight_g is the load above the current zero, and every tare moves that
@@ -102,6 +146,8 @@ static void logChange(LoadCellState from, LoadCellState to, float gross_g, uint1
 
 void loadCellNoteSample(float pad_g) {
   const bool judged = g_scale_fitted && scale_ready && calibrated();
+  // A full filter only: right after a tare its first readings are partial.
+  if (judged && scale_filter_full) notePeak(loadCellGrossG(pad_g));
   const uint16_t kg = judged ? loadCellKg() : 0;
 
   // No cell set, or nothing to judge by: OK without a word. A scale lost while

@@ -40,6 +40,15 @@ void loadCellLoadCalZero();
 // number on the screen.
 float loadCellGrossG(float pad_g);
 
+// The highest load the cell has carried, in grams (loadCellGrossG()), kept in
+// NVS over restarts and updates; 0 while none is known. Read once at boot
+// (services/app_settings.cpp), forgotten only with a calibration reset - the
+// one action that says the cell starts over. A load counted from a tare's
+// zero, before the calibration left its own, can only read low, never high.
+void  loadCellLoadPeak();
+float loadCellPeakG();
+void  loadCellForgetPeak();
+
 // Whether a calibration under this firmware left its own zero. Until then the
 // load is counted from the tare's zero, as before (see loadCellGrossG()).
 bool loadCellCalZeroKnown();

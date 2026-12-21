@@ -152,18 +152,27 @@ static const char* bagSub() {
 }
 
 // "Rated load 2 kg", or that none is set and nothing is checked.
+// With the highest load the cell has carried, once there is one worth naming:
+// it is what a size is chosen by.
 static const char* loadCellSub() {
   static char buf[64];
+  const float peak_g = loadCellPeakG();
+  const bool peak = peak_g >= LOAD_PEAK_STEP_G;
   if (loadCellKg() == 0) {
-    copyT(buf, sizeof(buf), STR_LOAD_CELL_SUB_NONE);
-  } else {
-    char kg[LOAD_CELL_NAME_BYTES];
-    loadCellOptionName(g_load_cell, kg, sizeof(kg));
-    // Until a calibration under this firmware left its own zero, a tare
-    // under load can hide part of the load, and the row says what fixes it.
-    const bool full = loadCellCalZeroKnown();
-    snprintf(buf, sizeof(buf), T(full ? STR_LOAD_CELL_SUB : STR_LOAD_CELL_SUB_NO_ZERO), kg);
+    if (peak) snprintf(buf, sizeof(buf), T(STR_LOAD_CELL_SUB_NONE_PEAK), peak_g);
+    else      copyT(buf, sizeof(buf), STR_LOAD_CELL_SUB_NONE);
+    return buf;
   }
+  char kg[LOAD_CELL_NAME_BYTES];
+  loadCellOptionName(g_load_cell, kg, sizeof(kg));
+  // Until a calibration under this firmware left its own zero, a tare
+  // under load can hide part of the load, and the row says what fixes it.
+  if (!loadCellCalZeroKnown())
+    snprintf(buf, sizeof(buf), T(STR_LOAD_CELL_SUB_NO_ZERO), kg);
+  else if (peak)
+    snprintf(buf, sizeof(buf), T(STR_LOAD_CELL_SUB_PEAK), kg, peak_g);
+  else
+    snprintf(buf, sizeof(buf), T(STR_LOAD_CELL_SUB), kg);
   return buf;
 }
 

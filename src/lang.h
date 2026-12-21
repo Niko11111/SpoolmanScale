@@ -2331,6 +2331,9 @@ enum StringID {
   STR_LOAD_REFUSED_TEXT,       // Popup text, formatted: %s = the cell size, e.g. 2 kg; a literal percent is %%
   STR_LOAD_CELL_SUB_NO_ZERO,  // Load cell row subtitle before a calibration under this firmware: %s = the size
   STR_SETUP_CELL_TEXT,        // First setup, load cell step: what the size is for, plain text
+  STR_LOAD_CELL_SUB_PEAK,    // Load cell row: %s rated load, %.0f the highest load in grams
+  STR_LOAD_CELL_SUB_NONE_PEAK, // Load cell row, no size set: %.0f the highest load in grams
+  STR_W_R_CELL_PEAK,         // Web status, hardware: the highest load the cell has carried
   STR_COUNT
 };
 

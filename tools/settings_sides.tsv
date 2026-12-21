@@ -56,6 +56,7 @@ cal_factor	device	ui/factor_screen.cpp:saveCalFactor	-	calibrating needs a weigh
 cal_reset	device	registry	-	a confirmation at the scale, no value of its own
 cal_zero	internal	-	-	the raw zero of the last calibration, which the load on the cell is counted from (services/load_cell.cpp)
 cell_cap	both	registry	registry
+cell_peak	internal	-	-	the highest load the cell has carried, kept by services/load_cell.cpp
 clim_f	device	ui/language_screen.cpp:climateSetFahrenheit	-	follows with section System
 creality	internal	-	-	the on/off switch of an older firmware, read once to move it
 creality_l	internal	-	-	whether a Creality tag has been seen here

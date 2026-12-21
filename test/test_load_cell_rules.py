@@ -29,6 +29,15 @@ int main() {
   assert(loadCellKgOf(LOAD_CELL_OPTION_COUNT) == 0);
   assert(loadCellKgOf(255) == 0);
 
+  // The kept peak: a step of 50 g over the stored one, and not twice in 10 s.
+  assert(!loadPeakWorthStoring(49.0f, 0.0f, UINT32_MAX));
+  assert(loadPeakWorthStoring(50.0f, 0.0f, UINT32_MAX));
+  assert(!loadPeakWorthStoring(1249.0f, 1200.0f, UINT32_MAX));
+  assert(loadPeakWorthStoring(1250.0f, 1200.0f, LOAD_PEAK_WRITE_GAP_MS));
+  assert(!loadPeakWorthStoring(1900.0f, 1200.0f, LOAD_PEAK_WRITE_GAP_MS - 1));
+  assert(!loadPeakWorthStoring(NAN, 0.0f, UINT32_MAX));
+  assert(!loadPeakWorthStoring(-300.0f, 0.0f, UINT32_MAX));
+
   // Not set: never anything, whatever lies on the pad.
   for (float g : {0.0f, 999.0f, 2500.0f, 50000.0f})
     for (LoadCellState prev : {LOAD_OK, LOAD_NOTICE, LOAD_OVER})
