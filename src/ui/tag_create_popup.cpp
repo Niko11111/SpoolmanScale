@@ -673,7 +673,7 @@ static void runCreate() {
   // The new spool starts with what lies on the pad; out of the load cell's
   // range that is no weight to file. The card stays open for another try
   // once the spool is off (services/load_cell.h).
-  if (!loadCellMayWrite(scale_weight_g, "new spool")) return;
+  if (!loadCellMayWrite(scaleSnapshotG(), "new spool")) return;
   TagCreateResult r;
   const SpoolStart start = startValues();
   logSDf("TagCreate: start %s gross=%.0f tare=%d (%s%s) label=%d%s -> initial=%d remaining=%.0f",

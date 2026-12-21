@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <math.h>
+#include <string.h>
 
 #include "app/app_state.h"
 #include "app_config.h"
@@ -16,6 +17,9 @@
 // The NVS key of the calibration's zero. Internal state, like zero_offset
 // beside it (tools/settings_sides.tsv).
 #define LOAD_CAL_ZERO_KEY "cal_zero"
+// The converter the zero was taken with, by scaleHardwareName(): counts of a
+// NAU7802 mean nothing to an RS485 cell's milligrams.
+#define LOAD_CAL_ZERO_ADC_KEY "cal_zero_adc"
 // The highest load the cell has carried, whole grams. Internal state as well.
 #define LOAD_PEAK_KEY "cell_peak"
 
@@ -25,6 +29,7 @@ uint8_t g_load_cell = LOAD_CELL_NOT_SET;
 // before it stored only the tare's zero, and that one may hold a load.
 static bool    s_cal_zero_known = false;
 static int32_t s_cal_zero       = 0;
+static char    s_cal_zero_adc[12] = "";   // empty: taken before the key existed
 
 static LoadCellState s_state    = LOAD_OK;
 static float         s_gross_g  = 0.0f;   // the last reading, as the cell carries it
@@ -36,6 +41,9 @@ static float    s_peak_stored_g  = 0.0f;
 static float    s_peak_seen_g    = 0.0f;
 static bool     s_peak_written   = false;   // this boot
 static uint32_t s_peak_written_ms = 0;
+// The load that is holding still, and since when (LOAD_PEAK_HOLD_MS).
+static float    s_hold_g         = 0.0f;
+static uint32_t s_hold_since_ms  = 0;
 
 uint16_t loadCellKg() { return loadCellKgOf(g_load_cell); }
 
@@ -50,7 +58,9 @@ void loadCellOptionName(uint8_t option, char *out, size_t out_size) {
 void loadCellSaveCalZero(int32_t raw) {
   s_cal_zero       = raw;
   s_cal_zero_known = true;
-  if (!prefsPutInt(LOAD_CAL_ZERO_KEY, raw)) {
+  snprintf(s_cal_zero_adc, sizeof(s_cal_zero_adc), "%s", scaleHardwareName());
+  if (!prefsPutInt(LOAD_CAL_ZERO_KEY, raw) ||
+      !prefsPutString(LOAD_CAL_ZERO_ADC_KEY, s_cal_zero_adc)) {
     logSD("Load cell: calibration zero could not be stored, the tare's zero stands in");
   }
 }
@@ -58,6 +68,23 @@ void loadCellSaveCalZero(int32_t raw) {
 void loadCellLoadCalZero() {
   s_cal_zero_known = prefsHasKey(LOAD_CAL_ZERO_KEY);
   s_cal_zero       = s_cal_zero_known ? prefsGetInt(LOAD_CAL_ZERO_KEY, 0) : 0;
+  snprintf(s_cal_zero_adc, sizeof(s_cal_zero_adc), "%s",
+           prefsGetString(LOAD_CAL_ZERO_ADC_KEY, "").c_str());
+}
+
+void loadCellForgetCalZero() {
+  prefsRemoveKey(LOAD_CAL_ZERO_KEY);
+  prefsRemoveKey(LOAD_CAL_ZERO_ADC_KEY);
+  s_cal_zero_known  = false;
+  s_cal_zero        = 0;
+  s_cal_zero_adc[0] = '\0';
+}
+
+// The calibration's zero, if it was taken with the converter fitted now. Asked
+// at use and not at boot: loadPrefs() runs before the scale is probed.
+static bool calZeroValid() {
+  if (!s_cal_zero_known) return false;
+  return !s_cal_zero_adc[0] || strcmp(s_cal_zero_adc, scaleHardwareName()) == 0;
 }
 
 // A factor of 1000 is the factory value and means "not calibrated"
@@ -77,24 +104,41 @@ void loadCellLoadPeak() {
 
 float loadCellPeakG() { return s_peak_seen_g; }
 
+void loadCellFactorChanged(float old_factor, float new_factor) {
+  if (s_peak_seen_g <= 0.0f || !loadPeakVoidedByFactor(old_factor, new_factor)) return;
+  logSDf("Load cell: factor %.1f -> %.1f, the highest load weighed in the old one goes",
+         old_factor, new_factor);
+  loadCellForgetPeak();
+}
+
 void loadCellForgetPeak() {
   prefsRemoveKey(LOAD_PEAK_KEY);
   s_peak_stored_g = 0.0f;
   s_peak_seen_g   = 0.0f;
-  logSD("Load cell: highest load forgotten with the calibration");
+  logSD("Load cell: highest load forgotten");
 }
 
 // Kept whether a rated load is set or not: the number is what a size is chosen
 // by, and what an overload is told by later.
 static void notePeak(float gross_g) {
-  if (gross_g > s_peak_seen_g) s_peak_seen_g = gross_g;
   const uint32_t now = millis();
+  if (!isfinite(gross_g)) return;
+  if (fabsf(gross_g - s_hold_g) > LOAD_PEAK_HOLD_TOL_G) {
+    s_hold_g        = gross_g;
+    s_hold_since_ms = now;
+    return;
+  }
+  if (now - s_hold_since_ms < LOAD_PEAK_HOLD_MS) return;
+  if (gross_g > s_peak_seen_g) s_peak_seen_g = gross_g;
   const uint32_t since = s_peak_written ? now - s_peak_written_ms : UINT32_MAX;
   if (!loadPeakWorthStoring(s_peak_seen_g, s_peak_stored_g, since)) return;
   // Counted as a write either way: a failing NVS is not asked every pass.
   s_peak_written    = true;
   s_peak_written_ms = now;
   if (!prefsPutInt(LOAD_PEAK_KEY, (int)lroundf(s_peak_seen_g))) {
+    // Taken as stored all the same, so a failing NVS is not asked and logged
+    // again every 10 s; the next step up tries once more.
+    s_peak_stored_g = s_peak_seen_g;
     logSD("Load cell: the highest load could not be stored");
     return;
   }
@@ -116,7 +160,7 @@ static void notePeak(float gross_g) {
 // limits covers the drift of the zero since then. Until a calibration has run
 // under this firmware the tare's zero stands in, which is today's behaviour.
 float loadCellGrossG(float pad_g) {
-  if (!s_cal_zero_known || !calibrated()) return pad_g;
+  if (!calZeroValid() || !calibrated()) return pad_g;
   return pad_g + (float)(zero_offset - s_cal_zero) / cal_factor;
 }
 
@@ -202,7 +246,7 @@ bool loadCellMayWrite(float pad_g, const char *what) {
   return false;
 }
 
-bool loadCellCalZeroKnown() { return s_cal_zero_known; }
+bool loadCellCalZeroKnown() { return calZeroValid(); }
 
 bool loadCellTakeRefusal() {
   const bool r = s_refused;

@@ -211,7 +211,7 @@ static void bagRow(String& h, const SettingDesc& s, const char* sub) {
 static void loadCellRow(String& h, const SettingDesc& s, const char* sub) {
   rowStart(h, "div", "w", s, sub);
   helpButton(h, s);
-  h += F("<select id='lc'>");
+  h += F("<select id='cellcap'>");
   for (uint8_t v = 0; v < LOAD_CELL_OPTION_COUNT; v++) {
     char name[LOAD_CELL_NAME_BYTES];
     loadCellOptionName(v, name, sizeof(name));
@@ -299,7 +299,7 @@ void configScaleScript(String& h) {
          "const want=lu.value;post('/api/lumode',want).then(r=>{if(r.ok){was=want;scRows();}else lu.value=was;"
          "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          // The load cell goes through the settings table like the switches.
-         "const lc=$('lc');if(lc){let was=lc.value;lc.addEventListener('change',()=>{"
+         "const lc=$('cellcap');if(lc){let was=lc.value;lc.addEventListener('change',()=>{"
          "const want=lc.value;post('/api/settings','cell_cap='+want).then(r=>{if(r.ok){was=want;scRows();}else lc.value=was;"
          "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          // The scale answers with the grams it kept, which is what the field

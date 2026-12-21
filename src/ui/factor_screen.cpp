@@ -311,7 +311,10 @@ static void applyCalFactor(int32_t raw, TareSettleEnd how) {
     if (lbl_factor_result) lv_label_set_text(lbl_factor_result, T(STR_CAL_IMPLAUSIBLE));
     return;
   }
+  const float old_factor = cal_factor;
   saveCalFactor(calFactorFromMeasured(factor));
+  // A peak weighed in a factor this far off was never the cell's load.
+  loadCellFactorChanged(old_factor, cal_factor);
   // The filter still holds readings in the old factor's units; step 3
   // would show them settling for a second and a half, on the one screen
   // whose job is to check the reading.

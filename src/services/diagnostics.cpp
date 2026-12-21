@@ -9,6 +9,7 @@
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
+#include "hardware/scale.h"
 #include "services/load_cell.h"
 #include "services/user_options.h"
 #include "services/zero_check.h"
@@ -140,12 +141,13 @@ void diagnosticsTick() {
     // What is left is the reset line, which holds the chip mute when it is
     // missing, and that is what the text sends people to first.
     next = DIAG_PN532_MUTE;
-  } else if (scale_ready && cal_factor == CAL_FACTOR_DEFAULT) {
+  } else if (scale_ready && cal_factor == CAL_FACTOR_DEFAULT && scaleHardwareNeedsFactor()) {
     // The exact comparison is sound: the value is assigned literally from this
     // constant in app_state.cpp and app_settings.cpp, and a real calibration
     // never ends on it (services/cal_factor_rules.h). This is also why there is
     // no "calibrated" flag in NVS - one would read false for every device that
-    // was calibrated before this code existed.
+    // was calibrated before this code existed. An RS485 cell reads milligrams,
+    // grams at the factory factor already, and is never uncalibrated by it.
     next = DIAG_SCALE_UNCALIBRATED;
   } else if (loadCellCurrent() != LOAD_OK) {
     // Ahead of everything about measurement quality: it is happening on the

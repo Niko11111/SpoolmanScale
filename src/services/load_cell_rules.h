@@ -102,6 +102,19 @@ inline LoadCellState loadCellState(float gross_g, uint16_t cell_kg, LoadCellStat
 // hundred at most.
 constexpr float    LOAD_PEAK_STEP_G       = 50.0f;
 constexpr uint32_t LOAD_PEAK_WRITE_GAP_MS = 10000;
+// Only a load that held counts: within 5 g for a second, so one bad reading
+// is never kept for good, and a spool still settling is not either.
+constexpr float    LOAD_PEAK_HOLD_TOL_G   = 5.0f;
+constexpr uint32_t LOAD_PEAK_HOLD_MS      = 1000;
+// A new calibration whose factor differs this much from the old one says the
+// old grams were wrong, and the peak weighed in them goes with them.
+constexpr float    LOAD_PEAK_FACTOR_DRIFT = 0.05f;
+
+// Whether a calibration from old_factor to new_factor voids the kept peak.
+inline bool loadPeakVoidedByFactor(float old_factor, float new_factor) {
+  if (!isfinite(old_factor) || !isfinite(new_factor) || old_factor == 0.0f) return true;
+  return fabsf(new_factor / old_factor - 1.0f) > LOAD_PEAK_FACTOR_DRIFT;
+}
 
 // Whether the highest load seen is worth storing over the one stored.
 // since_write_ms: since the last write, UINT32_MAX when none this boot.

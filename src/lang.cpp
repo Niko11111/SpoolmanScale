@@ -5133,7 +5133,7 @@ const char* const STRINGS[][3] = {
     "Rated load %s, calibrate again",
     "Nominal %s, réétalonner" },  // STR_LOAD_CELL_SUB_NO_ZERO
   { "Die Nennlast steht auf dem Aufkleber der Zelle, die Bauanleitung empfiehlt 2 kg. Ab der Nennlast warnt die Waage, über 120 % wird nichts gespeichert. Später auch unter Spulen & Waage.",
-    "The rated load is on the cell's label; the build guide recommends 2 kg. From the rated load the scale warns, above 120 %, nothing is saved. Later also under Spools & scale.",
+    "The rated load is on the cell's label; the build guide recommends 2 kg. From the rated load the scale warns; above 120 % nothing is saved. Later also under Spools & scale.",
     "La charge nominale figure sur l'étiquette du capteur ; le guide conseille 2 kg. Avis dès la charge nominale, rien d'enregistré au-delà de 120 %. Plus tard aussi dans Bobines et balance." },  // STR_SETUP_CELL_TEXT
   // The highest load the cell has carried
   { "Nennlast %s, bisher max. %.0f g", "Rated load %s, highest so far %.0f g",

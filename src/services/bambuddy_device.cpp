@@ -7,6 +7,7 @@
 #include "app_config.h"
 #include "hardware/scale.h"
 #include "hardware/scale_state.h"
+#include "services/load_cell.h"
 #include "hardware/sd_logger.h"
 #include "app/tare_settle.h"
 #include "services/auto_weight_state.h"
@@ -227,7 +228,11 @@ void bambuddyDeviceTick() {
       // same window the automatic weighing waits for. Reporting it lets
       // the web interface distinguish a spool being placed from one that
       // is lying still.
-      const bool stable = (s_win_max - s_win_min) < AUTO_WEIGHT_THRESH_G;
+      // Never settled while the cell is out of range: BamBuddy weighs a
+      // spool off a settled reading, and the scale's own write gate
+      // (services/load_cell.h) refuses exactly that weight.
+      const bool stable = (s_win_max - s_win_min) < AUTO_WEIGHT_THRESH_G &&
+                          mayWriteWeight(loadCellCurrent());
       if (bbWeightReportDue(scale_weight_g, s_last_weight_g, stable, s_last_stable)) {
         bbScaleReading(base, key, scale_weight_g, stable, scaleHardwareLatestRaw());
         s_last_weight_g = scale_weight_g;

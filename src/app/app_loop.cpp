@@ -905,6 +905,7 @@ void appLoop() {
     saveTareOffset(0, "calibration reset");
     saveCalFactor(CAL_FACTOR_DEFAULT);
     loadCellForgetPeak();
+    loadCellForgetCalZero();
     resetScaleFilter();
     scale_weight_g = 0.0f;
     logSD("Calibration reset to defaults");

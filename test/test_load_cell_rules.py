@@ -37,6 +37,13 @@ int main() {
   assert(!loadPeakWorthStoring(1900.0f, 1200.0f, LOAD_PEAK_WRITE_GAP_MS - 1));
   assert(!loadPeakWorthStoring(NAN, 0.0f, UINT32_MAX));
   assert(!loadPeakWorthStoring(-300.0f, 0.0f, UINT32_MAX));
+  // A recalibration keeps the peak within 5 %, voids it beyond, either sign.
+  assert(!loadPeakVoidedByFactor(420.0f, 430.0f));
+  assert(loadPeakVoidedByFactor(420.0f, 840.0f));
+  assert(loadPeakVoidedByFactor(420.0f, 380.0f));
+  assert(!loadPeakVoidedByFactor(-420.0f, -425.0f));
+  assert(loadPeakVoidedByFactor(420.0f, -420.0f));
+  assert(loadPeakVoidedByFactor(0.0f, 420.0f));
 
   // Not set: never anything, whatever lies on the pad.
   for (float g : {0.0f, 999.0f, 2500.0f, 50000.0f})

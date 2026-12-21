@@ -161,7 +161,7 @@ void doCopySpoolCreate(int template_spool_id, int template_filament_id,
   if (!wifi_ok) return;
   // The copy starts with what lies on the pad, like a new spool from a tag:
   // out of the load cell's range nothing is created (services/load_cell.h).
-  if (!loadCellMayWrite(scale_weight_g, "copied spool")) return;
+  if (!loadCellMayWrite(scaleSnapshotG(), "copied spool")) return;
   // The template's empty spool is one someone stored, at whichever level
   // spoolTare() found it: the reading is weighed against it, and a full copy
   // files what it weighs as its full weight (spool_start.h).

@@ -32,8 +32,11 @@ void loadCellOptionName(uint8_t option, char *out, size_t out_size);
 // The raw zero of the last calibration, kept apart from the tare's zero.
 // Saved by the calibration's own zero step (ui/factor_screen.cpp) and read
 // once at boot (services/app_settings.cpp).
+// Forgotten with a calibration reset (app/app_loop.cpp), and not used while a
+// different converter is fitted than the one it was taken with.
 void loadCellSaveCalZero(int32_t raw);
 void loadCellLoadCalZero();
+void loadCellForgetCalZero();
 
 // What the cell physically carries, in grams, for a reading of pad_g on the
 // current zero. See the comment on the definition for why this is not the
@@ -42,12 +45,16 @@ float loadCellGrossG(float pad_g);
 
 // The highest load the cell has carried, in grams (loadCellGrossG()), kept in
 // NVS over restarts and updates; 0 while none is known. Read once at boot
-// (services/app_settings.cpp), forgotten only with a calibration reset - the
-// one action that says the cell starts over. A load counted from a tare's
+// (services/app_settings.cpp), forgotten with a calibration reset - the one
+// action that says the cell starts over - or a calibration that moves the
+// factor by more than 5 %. Only a load that held for a second counts. A load counted from a tare's
 // zero, before the calibration left its own, can only read low, never high.
 void  loadCellLoadPeak();
 float loadCellPeakG();
 void  loadCellForgetPeak();
+// After a calibration stored a new factor: forgets the peak when the factor
+// moved by more than LOAD_PEAK_FACTOR_DRIFT, as its grams were wrong.
+void  loadCellFactorChanged(float old_factor, float new_factor);
 
 // Whether a calibration under this firmware left its own zero. Until then the
 // load is counted from the tare's zero, as before (see loadCellGrossG()).
