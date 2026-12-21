@@ -43,6 +43,9 @@ static lv_obj_t* buildList(lv_obj_t *parent) {
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_clear_flag(list, LV_OBJ_FLAG_SCROLL_ELASTIC);
+  // Rebuilt in place after a browser change, at the same scroll offset
+  // (ui/settings_refresh.cpp).
+  lv_obj_add_flag(list, UI_FLAG_OPTION_LIST);
   return list;
 }
 

@@ -645,6 +645,7 @@ static void routes(WebServer &srv) {
       return;
     }
     timeZoneSetIndex((size_t)idx);
+    web_settings_refresh_pending = true;   // the zone open on the scale follows
     logSDf("Web: time zone set to %s (%s, %s)", TZ_LIST[idx].name, TZ_LIST[idx].id, TZ_LIST[idx].tz);
     srv.send(200, "text/plain", TZ_LIST[idx].name);
   });

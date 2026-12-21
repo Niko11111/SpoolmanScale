@@ -33,12 +33,19 @@ static int s_pick_date = -1;   // a DateFormat, -1 untouched
 // repaints both rather than rebuilding the screen and losing its scroll.
 static lv_obj_t *s_unit_c = nullptr;
 static lv_obj_t *s_unit_f = nullptr;
+// The zone's name on its row, set again when the browser changes the zone.
+static lv_obj_t *s_tz_value = nullptr;
 
 static void commitLanguageChoice() {
   if (s_pick_lang >= 0) prefsPutUChar("lang", (uint8_t)s_pick_lang);
   if (s_pick_date >= 0) prefsPutUChar("date_fmt", (uint8_t)s_pick_date);
   logSDf("Language: committed lang=%d date_fmt=%d", s_pick_lang, s_pick_date);
   s_pick_lang = s_pick_date = -1;
+}
+
+void languageScreenZoneChanged() {
+  if (!scr_language || !s_tz_value) return;
+  lv_label_set_text(s_tz_value, timeZoneName());
 }
 
 void hideLanguageScreen() {
@@ -138,6 +145,7 @@ void showLanguageScreen() {
   logSD("UI: Screen -> Language");
   closeLanguageScreen();
   s_pick_lang = s_pick_date = -1;
+  s_tz_value  = nullptr;   // the old one's label goes with it
   lv_obj_t *scr = lv_obj_create(lv_scr_act());
   scr_language = scr;
   // Whoever deletes it, the pointer stops pointing at it. The back and close
@@ -301,6 +309,7 @@ void showLanguageScreen() {
   lv_obj_set_style_border_color(btn_tz, lv_color_hex(UI_COL_ROW_PRESSED), 0);
 
   lv_obj_t *lbl_tz_val = lv_label_create(btn_tz);
+  s_tz_value = lbl_tz_val;
   { char buf[48]; strncpy(buf, timeZoneName(), sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
     lv_label_set_text(lbl_tz_val, buf); }

@@ -7,6 +7,7 @@
 #include "app/app_state.h"
 #include "app_config.h"
 #include "hardware/scale.h"
+#include "hardware/scale_state.h"
 #include "hardware/sd_logger.h"
 #include "services/prefs_store.h"
 #include "services/user_options.h"
@@ -41,9 +42,6 @@ static float    s_peak_stored_g  = 0.0f;
 static float    s_peak_seen_g    = 0.0f;
 static bool     s_peak_written   = false;   // this boot
 static uint32_t s_peak_written_ms = 0;
-// The load that is holding still, and since when (LOAD_PEAK_HOLD_MS).
-static float    s_hold_g         = 0.0f;
-static uint32_t s_hold_since_ms  = 0;
 
 uint16_t loadCellKg() { return loadCellKgOf(g_load_cell); }
 
@@ -123,12 +121,6 @@ void loadCellForgetPeak() {
 static void notePeak(float gross_g) {
   const uint32_t now = millis();
   if (!isfinite(gross_g)) return;
-  if (fabsf(gross_g - s_hold_g) > LOAD_PEAK_HOLD_TOL_G) {
-    s_hold_g        = gross_g;
-    s_hold_since_ms = now;
-    return;
-  }
-  if (now - s_hold_since_ms < LOAD_PEAK_HOLD_MS) return;
   if (gross_g > s_peak_seen_g) s_peak_seen_g = gross_g;
   const uint32_t since = s_peak_written ? now - s_peak_written_ms : UINT32_MAX;
   if (!loadPeakWorthStoring(s_peak_seen_g, s_peak_stored_g, since)) return;
@@ -188,10 +180,36 @@ static void logChange(LoadCellState from, LoadCellState to, float gross_g, uint1
   }
 }
 
+// The peak is taken from every reading of the chip, not from the calm 0.8 s
+// average the limits judge: a hand pressing on the pad for half a second is
+// gone in that mean. Read from the ring tare and calibration average from
+// (hardware/scale_state.h), the readings that came in since the last pass.
+// An HX711 has no such readings and gives its moving average, once the
+// filter is full again after a tare.
+static void notePeakReadings(float pad_g) {
+  static uint32_t seen_fed = 0;
+  static bool     have_previous = false;
+  static float    previous_g = 0.0f;
+  if (!scaleHardwareFastStrand()) {
+    if (scale_filter_full) notePeak(loadCellGrossG(pad_g));
+    return;
+  }
+  const RawRing& ring = scaleSettleRing();
+  uint32_t fresh = scaleSettleFed() - seen_fed;
+  seen_fed = scaleSettleFed();
+  if (fresh > (uint32_t)ring.count) fresh = (uint32_t)ring.count;
+  for (uint32_t back = fresh; back > 0; back--) {
+    const int at = (ring.next + SCALE_SETTLE_READINGS - (int)back) % SCALE_SETTLE_READINGS;
+    const float g = loadCellGrossG((float)(ring.raw[at] - zero_offset) / cal_factor);
+    if (have_previous) notePeak(loadPeakHeldG(previous_g, g));
+    previous_g    = g;
+    have_previous = true;
+  }
+}
+
 void loadCellNoteSample(float pad_g) {
   const bool judged = g_scale_fitted && scale_ready && calibrated();
-  // A full filter only: right after a tare its first readings are partial.
-  if (judged && scale_filter_full) notePeak(loadCellGrossG(pad_g));
+  if (judged) notePeakReadings(pad_g);
   const uint16_t kg = judged ? loadCellKg() : 0;
 
   // No cell set, or nothing to judge by: OK without a word. A scale lost while

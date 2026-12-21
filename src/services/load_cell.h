@@ -47,8 +47,10 @@ float loadCellGrossG(float pad_g);
 // NVS over restarts and updates; 0 while none is known. Read once at boot
 // (services/app_settings.cpp), forgotten with a calibration reset - the one
 // action that says the cell starts over - or a calibration that moves the
-// factor by more than 5 %. Only a load that held for a second counts. A load counted from a tare's
-// zero, before the calibration left its own, can only read low, never high.
+// factor by more than 5 %. Every reading counts once the next one carried it
+// too (about 0.2 s), so a hand pressing on the pad is kept. A load counted
+// from a tare's zero, before the calibration left its own, can only read low,
+// never high.
 void  loadCellLoadPeak();
 float loadCellPeakG();
 void  loadCellForgetPeak();
