@@ -242,7 +242,7 @@ void buildFirstBootScreen() {
   if (timeZoneIndex() < 0) {
     const int def = timeZoneDefaultIndexForLang((uint8_t)g_lang);
     if (def >= 0 && (size_t)def < TZ_COUNT) {
-      timeZoneSet(TZ_LIST[def].tz);
+      timeZoneSetIndex((size_t)def);
       logSDf("Setup: time zone %s from the language", TZ_LIST[def].name);
     }
   }

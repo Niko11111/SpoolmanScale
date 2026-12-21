@@ -7,51 +7,17 @@
 
 #include "services/prefs_store.h"
 
-// A short list rather than every zone there is: these cover where the device
-// actually gets used. The value is the POSIX string the C library wants,
-// rules included, so daylight saving is handled rather than assumed. A zone
-// without daylight saving gets its own row even where one with the same
-// offset exists: Queensland on "Australia Eastern" would run an hour ahead
-// for half the year. Only UTC and CET are addressed by index (below); the
-// preference stores the string, so rows may go anywhere else.
-const TimeZoneEntry TZ_LIST[] = {
-  { "UTC",                   "UTC0",                            "UTC+0"            },
-  { "Europe (CET/CEST)",     "CET-1CEST,M3.5.0,M10.5.0/3",      "UTC+1 / +2"       },
-  { "Europe (UK)",           "GMT0BST,M3.5.0/1,M10.5.0",        "UTC+0 / +1"       },
-  { "Europe (EET/EEST)",     "EET-2EEST,M3.5.0/3,M10.5.0/4",    "UTC+2 / +3"       },
-  { "Turkey / Moscow",       "<+03>-3",                         "UTC+3"            },
-  { "South Africa",          "SAST-2",                          "UTC+2"            },
-  { "West Africa",           "WAT-1",                           "UTC+1"            },
-  { "Canada Atlantic",       "AST4ADT,M3.2.0,M11.1.0",          "UTC-4 / -3"       },
-  { "US Eastern",            "EST5EDT,M3.2.0,M11.1.0",          "UTC-5 / -4"       },
-  { "US Central",            "CST6CDT,M3.2.0,M11.1.0",          "UTC-6 / -5"       },
-  { "Mexico City",           "CST6",                            "UTC-6"            },
-  { "US Mountain",           "MST7MDT,M3.2.0,M11.1.0",          "UTC-7 / -6"       },
-  { "US Arizona",            "MST7",                            "UTC-7"            },
-  { "US Pacific",            "PST8PDT,M3.2.0,M11.1.0",          "UTC-8 / -7"       },
-  { "US Alaska",             "AKST9AKDT,M3.2.0,M11.1.0",        "UTC-9 / -8"       },
-  { "US Hawaii",             "HST10",                           "UTC-10"           },
-  { "New Zealand",           "NZST-12NZDT,M9.5.0,M4.1.0/3",     "UTC+12 / +13"     },
-  { "Australia Eastern",     "AEST-10AEDT,M10.1.0,M4.1.0/3",    "UTC+10 / +11"     },
-  { "Australia Queensland",  "AEST-10",                         "UTC+10"           },
-  { "Australia Central",     "ACST-9:30ACDT,M10.1.0,M4.1.0/3",  "UTC+9:30 / +10:30"},
-  { "Japan",                 "JST-9",                           "UTC+9"            },
-  { "Singapore",             "<+08>-8",                         "UTC+8"            },
-  { "Thailand / Vietnam",    "<+07>-7",                         "UTC+7"            },
-  { "India",                 "IST-5:30",                        "UTC+5:30"         },
-  { "Gulf (Dubai)",          "<+04>-4",                         "UTC+4"            },
-  { "Brazil (Sao Paulo)",    "<-03>3",                          "UTC-3"            },
-};
-const size_t TZ_COUNT = sizeof(TZ_LIST) / sizeof(TZ_LIST[0]);
-
-#define TZ_INDEX_CET  1
-#define TZ_INDEX_UTC  0
+// The zone is stored twice: its tzdata id ("tz_id"), which picks the row and
+// so the rules of the firmware that is running, and the POSIX string ("tz")
+// beside it. The string serves a firmware that knows no ids (0.9.3 and
+// earlier, after a downgrade) and a row this firmware no longer has.
+#define PREF_KEY_TZ_ID "tz_id"
+#define PREF_KEY_TZ    "tz"
 
 // Read straight from preferences rather than through lang.h. The language
 // screen writes this key, and going through the header would drag the T()
 // macro into a file that has no use for it.
 #define PREF_KEY_LANG  "lang"
-#define PREF_KEY_TZ    "tz"
 #define LANG_VALUE_DE  0
 // France keeps the same zone as Germany. A number here too, for the reason the
 // comment above gives: this file stays clear of lang.h.
@@ -60,16 +26,28 @@ const size_t TZ_COUNT = sizeof(TZ_LIST) / sizeof(TZ_LIST[0]);
 // on the same language here as it does everywhere else.
 #define LANG_DEFAULT   1
 
+#define TZ_ID_CET "Europe/Berlin"
+#define TZ_ID_UTC "Etc/UTC"
+
 int timeZoneDefaultIndexForLang(uint8_t lang) {
   const bool cet = (lang == LANG_VALUE_DE) || (lang == LANG_VALUE_FR);
-  return cet ? TZ_INDEX_CET : TZ_INDEX_UTC;
+  return timeZoneFindId(cet ? TZ_ID_CET : TZ_ID_UTC);
+}
+
+int timeZoneIndex() {
+  const int by_id = timeZoneFindId(prefsGetString(PREF_KEY_TZ_ID, "").c_str());
+  if (by_id >= 0) return by_id;
+  const String stored = prefsGetString(PREF_KEY_TZ, "");
+  if (stored.length()) return timeZoneFindPosix(stored.c_str());
+  return timeZoneDefaultIndexForLang(prefsGetUChar(PREF_KEY_LANG, LANG_DEFAULT));
 }
 
 String timeZoneGet() {
-  const String stored = prefsGetString(PREF_KEY_TZ, "");
-  if (stored.length()) return stored;
-  const uint8_t lang = prefsGetUChar(PREF_KEY_LANG, LANG_DEFAULT);
-  return String(TZ_LIST[timeZoneDefaultIndexForLang(lang)].tz);
+  const int i = timeZoneIndex();
+  if (i >= 0) return String(TZ_LIST[i].tz);
+  // A string no row carries: set by hand, or a row a later firmware dropped.
+  // It still runs the clock.
+  return prefsGetString(PREF_KEY_TZ, TZ_LIST[0].tz);
 }
 
 void timeZoneApply() {
@@ -78,17 +56,11 @@ void timeZoneApply() {
   tzset();
 }
 
-void timeZoneSet(const char *tz) {
-  prefsPutString(PREF_KEY_TZ, tz ? tz : "");
+void timeZoneSetIndex(size_t idx) {
+  if (idx >= TZ_COUNT) return;
+  prefsPutString(PREF_KEY_TZ_ID, TZ_LIST[idx].id);
+  prefsPutString(PREF_KEY_TZ, TZ_LIST[idx].tz);
   timeZoneApply();
-}
-
-int timeZoneIndex() {
-  const String tz = timeZoneGet();
-  for (size_t i = 0; i < TZ_COUNT; i++) {
-    if (tz == TZ_LIST[i].tz) return (int)i;
-  }
-  return -1;
 }
 
 const char* timeZoneName() {

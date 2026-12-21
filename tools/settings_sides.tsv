@@ -175,7 +175,8 @@ tls_insec	web	-	web/pages/page_backend.cpp:/api/tls	beside the address it applie
 tls_keep	web	-	web/pages/page_backend.cpp:/api/tlskeep	beside the address it applies to
 tt_wr_weight	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
 tw_unfinished	internal	-	-	a tag write cut off by a restart
-tz	both	ui/timezone_screen.cpp:timeZoneSet	web/pages/page_config.cpp:/api/timezone
+tz	both	ui/timezone_screen.cpp:timeZoneSetIndex	web/pages/page_config.cpp:/api/timezone
+tz_id	both	ui/timezone_screen.cpp:timeZoneSetIndex	web/pages/page_config.cpp:/api/timezone
 ui_accent	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
 ui_follow	web	-	web/pages/page_theme.cpp:/api/theme	colours are picked in the browser
 ui_gain	web	-	web/pages/page_config.cpp:/api/gain	follows with section Display/Sound

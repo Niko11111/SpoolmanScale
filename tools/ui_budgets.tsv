@@ -593,3 +593,9 @@ STR_PRN_DONE_NO_QR	20	360	NEVER	src/ui/print_card.cpp result title
 # writes 14h35, an h wider than the colon.
 STR_AMSV_CLOCK	16	456	NEVER	src/ui/ams_job_row.cpp status line, AMSV_STATUS_W
 STR_REBOOT_MSG_THEME	14	380	NEVER	src/ui/reboot_popup.cpp:49 400 px box, centred, -20 air
+STR_TZ_REGION_NAMERICA	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_SAMERICA	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_EUROPE	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_AFRICA	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_ASIA	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_PACIFIC	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width

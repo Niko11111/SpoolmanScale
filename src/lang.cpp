@@ -5047,6 +5047,21 @@ const char* const STRINGS[][3] = {
     "Attente d'un poids stable ..." },  // STR_CAL_SETTLING
   { "Gewicht war unruhig, bitte prüfen", "The weight was not steady, please check",
     "Poids instable, veuillez vérifier" },  // STR_CAL_UNSETTLED
+  { "Nord- und Mittelamerika", "North and Central America",
+    "Amérique du Nord et centrale" },  // STR_TZ_REGION_NAMERICA
+  { "Südamerika", "South America",
+    "Amérique du Sud" },  // STR_TZ_REGION_SAMERICA
+  { "Europa", "Europe",
+    "Europe" },  // STR_TZ_REGION_EUROPE
+  { "Afrika", "Africa",
+    "Afrique" },  // STR_TZ_REGION_AFRICA
+  { "Asien und Naher Osten", "Asia and the Middle East",
+    "Asie et Moyen-Orient" },  // STR_TZ_REGION_ASIA
+  { "Australien und Pazifik", "Australia and the Pacific",
+    "Australie et Pacifique" },  // STR_TZ_REGION_PACIFIC
+  { "Dieser Browser steht auf", "This browser is set to",
+    "Ce navigateur est réglé sur" },  // STR_W_TZ_BROWSER
+  { "Übernehmen",                        "Use it",                                  "Utiliser" },  // STR_W_TZ_TAKE
 };
 
 StringID tagWriteResultString(uint8_t code) {

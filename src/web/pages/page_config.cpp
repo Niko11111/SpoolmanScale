@@ -33,6 +33,7 @@
 #include "hardware/scale_state.h"
 #include "services/user_options.h"
 #include "services/time_service.h"
+#include "ui/timezone_screen.h"
 #include "services/wifi_manager.h"
 #include "web/pages/page_config_nfc.h"
 #include "web/pages/page_config_scale.h"
@@ -302,6 +303,23 @@ static void addThemeRow(String &h) {
 // The value is the index, not the POSIX string. One of those is "<-03>3", and
 // a value carrying angle brackets through an HTML attribute is a fight not
 // worth having when the server has the table anyway.
+static void addZoneOption(String &h, size_t i, bool selected) {
+  h += F("<option value='");
+  h += String((unsigned)i);
+  h += F("' data-id='");
+  h += TZ_LIST[i].id;
+  h += F("'");
+  if (selected) h += F(" selected");
+  h += F(">");
+  h += TZ_LIST[i].cities;
+  h += F(" (");
+  h += TZ_LIST[i].offset;
+  h += F(")</option>");
+}
+
+// Grouped by region as on the scale. A row listed in two regions appears in
+// both groups and is marked selected in the first only, or the browser would
+// show the last.
 static void addTimeZoneCard(String &h) {
   h += F("<div class='card wide'><h2>");
   h += T(STR_TZ_TITLE);
@@ -315,20 +333,32 @@ static void addTimeZoneCard(String &h) {
     h += timeZoneName();
     h += F("</option>");
   }
+  bool marked = false;
   for (size_t i = 0; i < TZ_COUNT; i++) {
-    h += F("<option value='");
-    h += String((unsigned)i);
-    h += F("'");
-    if (cur == (int)i) h += F(" selected");
-    h += F(">");
-    h += TZ_LIST[i].name;
-    h += F(" (");
-    h += TZ_LIST[i].offset;
-    h += F(")</option>");
+    if (TZ_LIST[i].regions) continue;
+    addZoneOption(h, i, cur == (int)i);
+    marked = marked || cur == (int)i;
+  }
+  for (uint8_t pos = 0; pos < TZ_REGION_COUNT; pos++) {
+    const uint8_t bit = timeZoneRegionBit(pos);
+    h += F("<optgroup label='");
+    h += T(timeZoneRegionCaption(bit));
+    h += F("'>");
+    for (size_t i = 0; i < TZ_COUNT; i++) {
+      if (!(TZ_LIST[i].regions & bit)) continue;
+      const bool sel = !marked && cur == (int)i;
+      addZoneOption(h, i, sel);
+      marked = marked || sel;
+    }
+    h += F("</optgroup>");
   }
   h += F("</select><span class='hint' style='flex:1;margin:0'>");
   h += T(STR_TZ_HINT);
-  h += F("</span></div><span class='msg' id='tz-s'></span></div>");
+  h += F("</span></div>"
+         "<div class='inrow' id='tz-sg' hidden><span class='hint' id='tz-sg-t' style='flex:1;margin:0'></span>"
+         "<button class='quiet' id='tz-sg-b'>");
+  h += T(STR_W_TZ_TAKE);
+  h += F("</button></div><span class='msg' id='tz-s'></span></div>");
 }
 
 // Its own script. When the pages were split the shared block stayed behind
@@ -347,6 +377,8 @@ static void addScript(String &h) {
   h += webShellJsStrings();
   h += F("const M={also:");
   h += jsStr(T(STR_W_DEVNAME_ALSO));
+  h += F(",tzb:");
+  h += jsStr(T(STR_W_TZ_BROWSER));
   h += F("};"
          // Repainting from one object keeps the verdict, the switch and the
          // fallback addresses from ever disagreeing with each other.
@@ -389,8 +421,35 @@ static void addScript(String &h) {
          "function setGain(){postFlash('/api/gain',$('gn').value,'gn-s',4000);}"
          // The zone applies the moment it is picked, so there is no Save
          // button to bind: the select is the control.
-         "$('tz').addEventListener('change',()=>{"
+         "$('tz').addEventListener('change',()=>{$('tz-sg').hidden=true;"
          "postFlash('/api/timezone',$('tz').value,'tz-s',4000);});"
+         // The browser knows its own zone. Offered, never set: a laptop on
+         // holiday is no reason to move the scale. Its tzdata name first;
+         // failing that, the row whose zone gives every half hour of the
+         // coming year the same offset, found in two passes so the fine one
+         // runs on a handful of rows only. A browser without longOffset
+         // offers nothing.
+         "function tzFmt(z){try{return new Intl.DateTimeFormat('en-US',{timeZone:z,timeZoneName:'longOffset'});}catch(e){return null;}}"
+         "function tzOff(f,d){const p=f.formatToParts(d).find(x=>x.type==='timeZoneName');"
+         "const m=p&&p.value.match(/([+-])(\\d+)(?::(\\d+))?/);"
+         "return m?(m[1]==='-'?-1:1)*(m[2]*60+(+m[3]||0)):0;}"
+         "function tzSame(a,b,step,n,t0){for(let i=0;i<n;i++){const d=new Date(t0+i*step);"
+         "if(tzOff(a,d)!==tzOff(b,d))return false;}return true;}"
+         "function tzSuggest(){let bz;try{bz=Intl.DateTimeFormat().resolvedOptions().timeZone;}catch(e){return;}"
+         "const fb=bz&&tzFmt(bz);if(!fb)return;"
+         "const sel=$('tz'),H=3600000,t0=Date.now();"
+         "const opts=[...sel.options].filter(o=>o.dataset.id);"
+         "let hit=opts.find(o=>o.dataset.id===bz);"
+         "if(!hit){const fs=new Map();"
+         "const near=opts.filter(o=>{const f=fs.get(o.dataset.id)||tzFmt(o.dataset.id);fs.set(o.dataset.id,f);"
+         "return f&&tzSame(fb,f,15*24*H,25,t0);});"
+         "hit=near.find(o=>tzSame(fb,fs.get(o.dataset.id),H/2,17520,t0));}"
+         "if(!hit||hit.value===sel.value)return;"
+         "$('tz-sg-t').textContent=M.tzb+' '+bz+': '+hit.textContent;"
+         "$('tz-sg').hidden=false;"
+         "$('tz-sg-b').addEventListener('click',()=>{sel.value=hit.value;"
+         "sel.dispatchEvent(new Event('change'));});}"
+         "tzSuggest();"
          // Same shape as the mDNS switch for the four below: the box already
          // shows what was asked for, so a failure has to put it back.
          // doRestart() comes from webShellRestartUi().
@@ -565,7 +624,7 @@ static void routes(WebServer &srv) {
     srv.send(200, "application/json", String("{\"limit\":") + v + "}");
   });
 
-  // Applied at once: timeZoneSet() hands the string to the C library, so the
+  // Applied at once: timeZoneSetIndex() hands the string to the C library, so the
   // next line written to the log is already in the new zone. No restart.
   srv.on("/api/timezone", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, "timezone")) return;
@@ -578,8 +637,8 @@ static void routes(WebServer &srv) {
       srv.send(400, "text/plain", "unknown zone");
       return;
     }
-    timeZoneSet(TZ_LIST[idx].tz);
-    logSDf("Time zone set to %s (%s)", TZ_LIST[idx].name, TZ_LIST[idx].tz);
+    timeZoneSetIndex((size_t)idx);
+    logSDf("Web: time zone set to %s (%s, %s)", TZ_LIST[idx].name, TZ_LIST[idx].id, TZ_LIST[idx].tz);
     srv.send(200, "text/plain", TZ_LIST[idx].name);
   });
 

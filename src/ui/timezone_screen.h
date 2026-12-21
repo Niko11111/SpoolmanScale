@@ -1,5 +1,8 @@
 #pragma once
 
+#include <stdint.h>
+#include "lang.h"
+
 // Picks the zone every timestamp on this device is written in. Reached from
 // the language screen, which is where the other presentation settings live.
 void buildTimeZoneScreen();
@@ -9,3 +12,7 @@ void buildTimeZoneScreen();
 // during first setup; in setup there is no main screen worth escaping to yet,
 // so the close button is left off.
 void setTimeZoneReturnToWelcome(bool to_welcome);
+
+// The caption of a region (a TimeZoneRegion bit), shared with the web page so
+// the two never name a region differently.
+StringID timeZoneRegionCaption(uint8_t bit);

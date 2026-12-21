@@ -2301,6 +2301,15 @@ enum StringID {
   STR_CAL_SETTLING,           // calibration status line while zero or factor waits for a steady pad
   STR_CAL_UNSETTLED,          // calibration status line: taken after 3 s although the pad still moved
 
+  STR_TZ_REGION_NAMERICA,     // time zone picker: region row, North and Central America with the Caribbean
+  STR_TZ_REGION_SAMERICA,     // time zone picker: region row, South America
+  STR_TZ_REGION_EUROPE,       // time zone picker: region row, Europe
+  STR_TZ_REGION_AFRICA,       // time zone picker: region row, Africa
+  STR_TZ_REGION_ASIA,         // time zone picker: region row, Asia with the Middle East
+  STR_TZ_REGION_PACIFIC,      // time zone picker: region row, Australia and the Pacific islands
+  STR_W_TZ_BROWSER,           // web settings: before the browser's own zone name and the row it matches
+  STR_W_TZ_TAKE,              // web settings: button that takes the browser's zone over
+
   STR_COUNT
 };
 
