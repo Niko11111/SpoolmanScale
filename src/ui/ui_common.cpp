@@ -1,4 +1,5 @@
 #include "ui_common.h"
+#include "ui/tap_guard.h"
 #include "navigation.h"
 
 #include <cstdio>
@@ -211,6 +212,9 @@ lv_obj_t* makeListBtn(lv_obj_t* list, const char* ico_sym, const char* title,
   lv_obj_add_style(btn, &s_lb_frame, 0);
   if (toggle_active) lv_obj_add_style(btn, &s_lb_frame_active, 0);
   lv_obj_add_style(btn, &s_lb_pressed, LV_STATE_PRESSED);
+  // First of its callbacks, so a press that only stopped the list never
+  // reaches the caller's.
+  uiTapGuard(btn);
 
   lv_obj_t *ico = lv_label_create(btn);
   lv_label_set_text(ico, ico_sym);
