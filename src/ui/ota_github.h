@@ -4,7 +4,18 @@
 
 // System > Firmware update: the update page, which looks for an update on
 // opening (check_now). Coming back from the browser upload it does not.
-void showOtaGithubScreen(bool check_now);
+// Without an argument (the simulator's "open ghota") it does not look.
+void showOtaGithubScreen(bool check_now = false);
+// The background check finished (services/update_check.cpp, loop task):
+// answered is false for a failure or a release too large for the slot. Shown
+// only while the page waits for it.
+void otaGithubBackgroundDone(bool answered);
+// Once per loop pass: a wait for the background check that got no answer
+// gives the page back its tap.
+void otaGithubTick();
+// The button's parked check was dropped (app/app_loop.cpp): the page leaves
+// "checking" for its opening state.
+void otaGithubCheckGaveUp();
 void buildOtaGithubScreen();
 // The screen is deleted from several navigation paths that know nothing of
 // the labels on it, while the parked check and the downgrade path write them

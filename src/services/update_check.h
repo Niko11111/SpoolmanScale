@@ -16,6 +16,10 @@ void updateCheckScheduleFirstRun();
 // Bring the next check forward, used when the user switches the option back on
 // and expects to see a result rather than to wait a day.
 void updateCheckScheduleIn(unsigned long delay_ms);
+// A check now, for the update page that just opened: also with the automatic
+// check switched off and inside the daily window. In this task, so the page
+// stays usable while GitHub is slow or out of reach.
+void updateCheckNow();
 
 // Call once per loop pass. Starts the task when a check is due and applies the
 // result of a finished one.

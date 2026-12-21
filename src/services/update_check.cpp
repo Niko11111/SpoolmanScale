@@ -90,6 +90,9 @@ volatile uint32_t s_found_size = 0;
 
 unsigned long s_due_ms = 0;
 bool s_scheduled = false;
+// Asked for by the update page on opening (updateCheckNow()): runs once with
+// the automatic check switched off, and inside the daily window.
+bool s_forced = false;
 
 // The request itself, in a function of its own that returns. It used to be the
 // body of updateCheckTask(), which ends with vTaskDelete(NULL): that call does
@@ -200,7 +203,7 @@ void updateCheckTask(void* arg) {
 
 void maybeStartCheck() {
   if (!s_scheduled) return;
-  if (!g_upd_autocheck) return;
+  if (!g_upd_autocheck && !s_forced) return;
   if (!wifi_ok) return;
   if (s_task_running) return;
   // Never a second TLS connection while an image is being written.
@@ -218,13 +221,14 @@ void maybeStartCheck() {
     Serial.printf("[upd] postponed, heap %u\n", (unsigned)ESP.getFreeHeap());
     s_result = RES_FAIL_HEAP;
     s_due_ms = millis() + RETRY_DELAY_MS;
+    s_forced = false;   // the page hears of it through the result and shows its tap
     return;
   }
 
   // Without a synced clock this test cannot run; updateCheckTick() then keeps
   // the interval on uptime instead.
   time_t now = time(nullptr);
-  if ((uint32_t)now > TIME_IS_SYNCED && g_upd_last_epoch > TIME_IS_SYNCED &&
+  if (!s_forced && (uint32_t)now > TIME_IS_SYNCED && g_upd_last_epoch > TIME_IS_SYNCED &&
       (uint32_t)now - g_upd_last_epoch < CHECK_INTERVAL_S) {
     s_due_ms = millis() + RETRY_DELAY_MS;
     return;
@@ -234,6 +238,7 @@ void maybeStartCheck() {
   // below, and if it succeeds the task may finish before this line would run.
   s_task_running = true;
   s_due_ms = millis() + RETRY_DELAY_MS;
+  s_forced = false;
 
   BaseType_t ok = xTaskCreatePinnedToCore(updateCheckTask, "updchk",
                                           TASK_STACK_BYTES, nullptr,
@@ -275,6 +280,12 @@ void updateCheckRestoreBadge() {
 void updateCheckScheduleFirstRun() {
   s_due_ms = millis() + FIRST_RUN_DELAY_MS + (esp_random() % FIRST_RUN_JITTER_MS);
   s_scheduled = true;
+}
+
+void updateCheckNow() {
+  s_forced    = true;
+  s_scheduled = true;
+  s_due_ms    = millis();
 }
 
 void updateCheckScheduleIn(unsigned long delay_ms) {
@@ -342,6 +353,11 @@ void updateCheckTick() {
       default:
         break;
     }
+    // The update page, if it waits for this answer: a release it can install,
+    // or none newer. Found too large for the slot counts as no answer there,
+    // its own check then says why.
+    otaGithubBackgroundDone(result == RES_UP_TO_DATE ||
+                            (result == RES_AVAILABLE && update_available));
   }
 
   uint32_t epoch = s_persist_epoch;

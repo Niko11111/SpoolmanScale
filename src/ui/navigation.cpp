@@ -139,7 +139,6 @@ void hideAllOverlays() {
 }
 
 void deleteOtaScreens() {
-  lbl_gh_btn_badge = nullptr;
   if (scr_ota_browser) { lv_obj_del(scr_ota_browser); scr_ota_browser = nullptr; }
   otaBrowserEndVisit();
   lbl_ota_status = nullptr;      // written by the web upload from the loop

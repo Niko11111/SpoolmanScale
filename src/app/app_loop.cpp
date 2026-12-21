@@ -801,15 +801,23 @@ void appLoop() {
   // never returns cannot leave the screen waiting on it.
   // The web worker holds a TLS connection of its own at times; two handshakes
   // at once want more internal heap than there is.
-  if (gh_check_pending) {
+  // Only for the page that asked: hidden behind the browser upload, a check
+  // of up to sixteen seconds would stall the web server serving that upload.
+  if (gh_check_pending && !otaGithubScreenVisible()) {
+    gh_check_pending = false;
+    otaGithubCheckGaveUp();
+    logSD("OTA check: dropped, the update page was left");
+  } else if (gh_check_pending) {
     if (!updateCheckBusy() && webJobState() != WJS_RUNNING) {
       gh_check_pending = false;
       doGithubOtaCheck();
     } else if (millis() - gh_check_wait_since > GH_CHECK_WAIT_MS) {
       gh_check_pending = false;
+      otaGithubCheckGaveUp();
       logSD("OTA check: gave up waiting for the background check");
     }
   }
+  otaGithubTick();
 
   // Extra fields check/create - deferred from LVGL event callback to loop
   perfSection("deferred");

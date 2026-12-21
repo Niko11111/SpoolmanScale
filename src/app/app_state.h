@@ -91,7 +91,6 @@ extern lv_obj_t *lbl_ota_status;
 extern lv_obj_t *lbl_burger_badge;
 extern lv_obj_t *lbl_system_badge;
 extern lv_obj_t *lbl_fw_badge;
-extern lv_obj_t *lbl_gh_btn_badge;
 extern lv_obj_t *lbl_wifi_info;
 extern lv_obj_t *ta_factor_weight;
 extern lv_obj_t *kb_factor;

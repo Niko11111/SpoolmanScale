@@ -215,9 +215,16 @@ static void ghSetAction(bool installs) {
     lv_color_hex(installs ? UI_COL_ON_ACCENT : UI_COL_ACCENT), 0);
 }
 
+// The page waits for the background check it asked for on opening, since then.
+static bool     gh_waiting_bg    = false;
+static uint32_t gh_waiting_since = 0;
+// Two TLS timeouts of eight seconds and the start of the task.
+static constexpr uint32_t GH_BG_WAIT_MS = 20000;
+
 // What the screen says before a search on it: what the background check
 // found, else that nothing has been looked for yet.
 static void ghShowInitial() {
+  gh_waiting_bg = false;
   if (update_available && gh_latest_version[0] != '\0') {
     // The background check only ever reports a newer release, so whatever an
     // earlier manual check left here, this one is not a step back.
@@ -362,21 +369,55 @@ void doGithubOtaFlash(const char* version) {
 }
 
 // Opening the page is asking whether there is an update, so it looks without
-// a tap (PR #132, rockybeachradio). Only with WiFi, only when the background
-// check has not already found one (the install button shows then), and from
-// the loop like the button's check: a TLS request of up to eight seconds.
+// a tap (PR #132, rockybeachradio). Only with WiFi and only when the
+// background check has not already found one (the install button shows then).
+// Through that check's own task on the other core: the TLS request takes up to
+// twice eight seconds when GitHub is out of reach, and the page, its Back and
+// the upload from a computer stay usable meanwhile. A check already running
+// gives its answer here too.
 static void ghCheckOnOpen() {
   if (!wifi_ok || update_available) return;
-  if (gh_check_pending || updateCheckBusy()) return;
   logSD("OTA check: update page opened, looking without a tap");
   ghShowStatus(GH_LOOK_BUSY, T(STR_GH_OTA_CHECKING));
-  gh_check_pending    = true;
-  gh_check_wait_since = millis();
+  gh_waiting_bg    = true;
+  gh_waiting_since = millis();
+  if (!updateCheckBusy()) updateCheckNow();
+}
+
+void otaGithubBackgroundDone(bool answered) {
+  if (!gh_waiting_bg || !lbl_gh_status) return;
+  gh_waiting_bg = false;
+  if (!answered) { ghShowInitial(); return; }
+  if (update_available && gh_latest_version[0] != '\0') { ghShowInitial(); return; }
+  // Nothing newer, asked for by this page: the badge and a version kept from
+  // an earlier answer go, as the background check does while the page is shut.
+  gh_latest_version[0] = '\0';
+  update_available = false;
+  showUpdateBadges(false);
+  gh_found_older = false;
+  ghShowStatus(GH_LOOK_OK, T(STR_GH_OTA_UP_TO_DATE));
+  ghSetAction(false);
+}
+
+void otaGithubTick() {
+  if (!gh_waiting_bg || millis() - gh_waiting_since < GH_BG_WAIT_MS) return;
+  logSD("OTA check: no answer from the background check, the page waits for a tap");
+  ghShowInitial();
+}
+
+void otaGithubCheckGaveUp() {
+  if (lbl_gh_status) ghShowInitial();
 }
 
 void showOtaGithubScreen(bool check_now) {
   logSD("SHOW: OtaGithubScreen");
   logSD("UI: Screen -> OTA GitHub");
+  // Back from the browser upload: the page as it was left, with its result.
+  if (!check_now && scr_ota_github && lbl_gh_status) {
+    hideAllOverlays();
+    lv_obj_clear_flag(scr_ota_github, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
   otaGithubForgetLabels();
   if (!update_available) gh_latest_version[0] = '\0';
 
@@ -485,6 +526,7 @@ static void ghOnPreToggle(lv_event_t *e) {
 }
 
 static void ghOnAction(lv_event_t *e) {
+  gh_waiting_bg = false;   // the tap's own answer is the one shown
   if (!gh_action_installs) {
     // The check is a TLS request of up to eight seconds: from the loop, never
     // from this callback, where "checking" was never drawn and the screen froze.

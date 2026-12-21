@@ -76,7 +76,6 @@ lv_obj_t *lbl_ota_status = nullptr;
 lv_obj_t *lbl_burger_badge   = nullptr;
 lv_obj_t *lbl_system_badge   = nullptr;
 lv_obj_t *lbl_fw_badge       = nullptr;
-lv_obj_t *lbl_gh_btn_badge   = nullptr;
 lv_obj_t *lbl_wifi_info = nullptr;
 
 lv_obj_t *ta_factor_weight = nullptr;
