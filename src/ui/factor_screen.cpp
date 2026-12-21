@@ -57,6 +57,13 @@ void resetActivityTimer();
 #define CAL_KEY_GAP        5
 #define CAL_PAD_COLS       3
 #define CAL_WEIGHT_FONT  (&lv_font_montserrat_ext_28)
+// Step 1 in the settings: the instruction at the top of the left column, the
+// load cell row at its foot, level with the card's lower edge.
+#define CAL_EMPTY_TEXT_Y  (CAL_BODY_Y + 12)
+#define CAL_CELL_ROW_H    64
+#define CAL_CELL_ROW_Y    (CAL_BODY_Y + CAL_CARD_H - CAL_CELL_ROW_H)
+#define CAL_CELL_TEXT_X   52    // makeListBtn(): the text right of the icon
+#define CAL_CELL_ARROW_W  36    // room the arrow keeps on the right
 
 enum CalStep : uint8_t { CAL_STEP_EMPTY = 1, CAL_STEP_PLACE, CAL_STEP_CHECK };
 
@@ -246,11 +253,40 @@ static void onZero(lv_event_t *e) {
   tareSettleRequest(applyCalZero, "calibration zero", false);
 }
 
+// The load cell's size, where a swapped cell gets calibrated (Nikolai,
+// 21.12.2026): the same row and picker as in Spools & scale, narrowed to the
+// left column. Not in the setup, whose next step asks for it anyway.
+static void addLoadCellRow(lv_obj_t *body) {
+  char size[LOAD_CELL_NAME_BYTES];
+  loadCellOptionName(g_load_cell, size, sizeof(size));
+  lv_obj_t *row = makeListBtn(body, LV_SYMBOL_DOWNLOAD, T(STR_LOAD_CELL), size,
+                              loadCellKg() != 0);
+  lv_obj_set_width(row, CAL_TEXT_W);
+  lv_obj_set_pos(row, CAL_TEXT_X, CAL_CELL_ROW_Y);
+  // Title and size are sized for a full-width row; here they end before the
+  // arrow, and a long name is cut with dots rather than run under it.
+  const lv_coord_t text_w = CAL_TEXT_W - CAL_CELL_TEXT_X - CAL_CELL_ARROW_W;
+  for (uint32_t i = 1; i + 1 < lv_obj_get_child_cnt(row); i++) {
+    lv_obj_t *lbl = lv_obj_get_child(row, (int32_t)i);
+    lv_obj_set_width(lbl, text_w);
+    lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
+  }
+  lv_obj_add_event_cb(row, [](lv_event_t *e) {
+    logSD("BTN: Calibration -> Load cell");
+    loadCellPickFromCalibration();
+  }, LV_EVENT_CLICKED, NULL);
+}
+
 static void buildStepEmpty(lv_obj_t *body) {
   lv_obj_t *t = calLabel(body, T(STR_CAL_EMPTY_PAN), UI_FONT_BODY, UI_COL_INK);
   lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(t, CAL_TEXT_W);
-  lv_obj_set_pos(t, CAL_TEXT_X, CAL_BODY_Y + CAL_CARD_H / 2 - 10);
+  if (setup_active) {
+    lv_obj_set_pos(t, CAL_TEXT_X, CAL_BODY_Y + CAL_CARD_H / 2 - 10);
+  } else {
+    lv_obj_set_pos(t, CAL_TEXT_X, CAL_EMPTY_TEXT_Y);
+    addLoadCellRow(body);
+  }
   addWeightCard(body, CAL_CARD_X, CAL_CARD_W, CAL_CARD_H, STR_CAL_SCALE_NOW);
 
   // In the setup: where to find this later. In the settings: the factor
@@ -448,6 +484,14 @@ void factorLiveText(char *buf, size_t len, float grams) {
   char g[16];
   fmtG(g, sizeof(g), grams);
   snprintf(buf, len, T(STR_CAL_LIVE_G), g);
+}
+
+void factorBackFromLoadCell() {
+  if (!scr_factor) { showFactorScreen(); return; }
+  goToStep(CAL_STEP_EMPTY);
+  hideAllOverlays();
+  lv_obj_clear_flag(scr_factor, LV_OBJ_FLAG_HIDDEN);
+  resetActivityTimer();
 }
 
 void closeFactorScreen() {

@@ -37,7 +37,14 @@ static lv_obj_t *s_setup_scr          = nullptr;
 static bool      s_setup_ask_pending  = false;
 static bool      s_setup_next_pending = false;
 static bool      s_setup_back_pending = false;
-static bool      s_picker_from_setup  = false;
+
+// Where the picker goes back to. The setup and the calibration ask for
+// themselves before raising show_load_cell_pending; the row in Spools & scale
+// raises it alone, so the request falls back to the menu once taken and a
+// picker left by a timeout cannot send a later one to the wrong screen.
+enum PickerFrom : uint8_t { PICKER_FROM_MENU, PICKER_FROM_SETUP, PICKER_FROM_CALIBRATION };
+static PickerFrom s_open_from   = PICKER_FROM_MENU;   // asked with the next opening
+static PickerFrom s_picker_from = PICKER_FROM_MENU;   // the picker that is up
 
 // Where the step's parts sit, below the setup header and above its bar.
 #define SETUP_CELL_X       12
@@ -55,6 +62,11 @@ static void pick(uint8_t v) {
 static void back() { s_back_pending = true; }
 
 void loadCellAskInSetup() { s_setup_ask_pending = true; }
+
+void loadCellPickFromCalibration() {
+  s_open_from = PICKER_FROM_CALIBRATION;
+  show_load_cell_pending = true;
+}
 
 static void releaseSetupStep() {
   if (s_setup_scr) { lv_obj_del(s_setup_scr); s_setup_scr = nullptr; }
@@ -86,7 +98,7 @@ static void buildSetupStep() {
                               loadCellKg() != 0);
   lv_obj_set_pos(row, SETUP_CELL_X, SETUP_CELL_ROW_Y);
   lv_obj_add_event_cb(row, [](lv_event_t *e) {
-    s_picker_from_setup = true;
+    s_open_from = PICKER_FROM_SETUP;
     show_load_cell_pending = true;
   }, LV_EVENT_CLICKED, NULL);
 
@@ -183,17 +195,26 @@ void loadCellUiTick() {
   loadCellNoteSample(scale_weight_g);
   if (show_load_cell_pending) {
     show_load_cell_pending = false;
+    s_picker_from = s_open_from;
+    s_open_from   = PICKER_FROM_MENU;
     openPicker();
   }
   if (s_back_pending) {
     s_back_pending = false;
-    if (s_picker_from_setup) {
-      s_picker_from_setup = false;
-      buildSetupStep();          // with the new value in its row
-      releaseOptionPicker();
-    } else {
-      backToScaleMenu();
+    switch (s_picker_from) {
+      case PICKER_FROM_SETUP:
+        buildSetupStep();          // with the new value in its row
+        releaseOptionPicker();
+        break;
+      case PICKER_FROM_CALIBRATION:
+        factorBackFromLoadCell();  // step 1 again, with the new value
+        releaseOptionPicker();
+        break;
+      default:
+        backToScaleMenu();
+        break;
     }
+    s_picker_from = PICKER_FROM_MENU;
   }
   setupTick();
   if (loadCellTakeRefusal()) showRefusal();

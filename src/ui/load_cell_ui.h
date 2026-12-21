@@ -15,3 +15,8 @@ void loadCellUiTick();
 // or put off. Called from the calibration's end (ui/factor_screen.cpp), an
 // event: it only raises the flag, loadCellUiTick() builds the step.
 void loadCellAskInSetup();
+
+// The row on the calibration's first step (ui/factor_screen.cpp): opens the
+// same picker, whose back returns to that step. An event: it only raises the
+// flag, loadCellUiTick() opens the picker.
+void loadCellPickFromCalibration();
