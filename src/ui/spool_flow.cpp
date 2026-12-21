@@ -99,14 +99,16 @@ static int compareLinkSpools(const void* a, const void* b) {
   const UnlinkedSpool* x = (const UnlinkedSpool*)a;
   const UnlinkedSpool* y = (const UnlinkedSpool*)b;
 
+  // Free spools before the ones that already have a tag, even before an
+  // article match: those are offered for a second tag only, and a new spool
+  // must not drown among them (issue #125). The copy list marks none, its
+  // order stays as it was. The vendor and material pickers inherit this, so
+  // a maker with free spools comes before one whose spools are all bound.
+  if (x->listed_bound != y->listed_bound) return x->listed_bound ? 1 : -1;
+
   // An exact product match first, whatever its vendor or name: it is the
   // spool the tag is most likely to belong to.
   if (x->article_hit != y->article_hit) return x->article_hit ? -1 : 1;
-
-  // Free spools before the ones that already have a tag: those are offered
-  // for a second tag only, and a new spool must not drown among them
-  // (issue #125). The copy list marks none, its order stays by name.
-  if (x->listed_bound != y->listed_bound) return x->listed_bound ? 1 : -1;
 
   const bool xv = (x->vendor[0] != '\0');
   const bool yv = (y->vendor[0] != '\0');
@@ -2239,7 +2241,17 @@ void linkIdLookupAndPatch(int entered_id, bool is_bambu) {
   } else if (existing_cu.length() > 0) {
     a_tag = existing_cu;
   } else {
-    ask_a = false;
+    // Spoolman's own tags bind the spool as well (#125). Adding to them is
+    // what a link does where they take a second tag; elsewhere the question
+    // is the one any other bound spool gets.
+    char native[CARD_UIDS_MAX];
+    nativeTagsJoin(doc.as<JsonObjectConst>(), native, sizeof(native), entered_id);
+    if (native[0]) {
+      a_tag = native;
+      a_add = link_keep_bound;
+    } else {
+      ask_a = false;
+    }
   }
 
   // The Bambu tag against the spool typed in, by the verdict every other link
@@ -2726,10 +2738,14 @@ static bool linkWeightHit(const UnlinkedSpool& s, float gross) {
 
 // Order of the rows in the final list: article number and weight, article
 // number only, weight only, the rest. Within one rank the fetch's order stands.
-static int linkRowRank(bool article_hit, bool weight_hit) {
-  return (article_hit ? 2 : 0) + (weight_hit ? 1 : 0);
+// A spool that already has a tag comes after all of those (#125), unless it
+// is the one on the pad by its weight: that is the spool a second tag is
+// being added to.
+static int linkRowRank(const UnlinkedSpool& s, bool weight_hit) {
+  const int by_hits = (s.article_hit ? 2 : 0) + (weight_hit ? 1 : 0);
+  return (!s.listed_bound || weight_hit) ? 4 + by_hits : by_hits;
 }
-#define LINK_ROW_RANKS 4
+#define LINK_ROW_RANKS 8
 
 void showFilteredSpoolList(const char* vendor_name, const char* material_prefix, const char* material_full) {
   crumbSet("spool list build");
@@ -2895,7 +2911,7 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
     // The same question the count above asked, asked once.
     if (!linkRowMatches(s, vendor_name, material_prefix, material_full)) continue;
     const bool weight_hit = linkWeightHit(s, gross);
-    if (linkRowRank(s.article_hit, weight_hit) != rank) continue;
+    if (linkRowRank(s, weight_hit) != rank) continue;
 
     // Past the internal reserve the row is built in PSRAM, see
     // lvListRowFits(); it stops only when PSRAM runs short.
@@ -3020,8 +3036,11 @@ int linkSuggestCandidates(LinkCandidate* out, int max) {
     const int rank = LINK_ROW_RANKS - 1 - k / link_spool_count;
     const UnlinkedSpool& s = link_spools[k % link_spool_count];
     if (!linkRowMatches(s, "", "", "")) continue;
+    // The card says "without a tag". The list keeps bound spools where a
+    // second tag can be added; that stays the list's offer, not the card's.
+    if (s.listed_bound) continue;
     const bool weight_hit = linkWeightHit(s, gross);
-    if (linkRowRank(s.article_hit, weight_hit) != rank) continue;
+    if (linkRowRank(s, weight_hit) != rank) continue;
     if (tagSpoolCompare(g_tag.material, g_tag.color_hex, s.material, s.name, s.vendor,
                         s.color_hex, s.article_hit).any()) continue;
     if (total < max) candidateFromRow(out[total], s, weight_hit);
@@ -3059,8 +3078,9 @@ int linkSuggestOwnSpool(const TagOwnSpool& tag, LinkCandidate* out) {
     const UnlinkedSpool& s = link_spools[i];
     if (s.id != tag.spool_id) continue;
     // Unbound, also where the field takes a list: the card says "this spool
-    // without a tag", and a spool that has one is not that.
-    if (!linkRowMatches(s, "", "", "") || linkSpoolBound(s)) break;
+    // without a tag", and a spool that has one is not that. listed_bound and
+    // not the tag values: a row out of the cache carries none.
+    if (!linkRowMatches(s, "", "", "") || s.listed_bound) break;
     if (ownTagDiffers(tag, s)) { why = "another filament than the tag's"; break; }
     candidateFromRow(*out, s, linkWeightHit(s, linkListGross()));
     found = 1;
