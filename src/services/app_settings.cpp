@@ -14,6 +14,7 @@
 #include "lang.h"
 #include "list_limits.h"
 #include "device_name.h"
+#include "display_orientation.h"
 #include "ota_state.h"
 #include "prefs_store.h"
 #include "settings_registry.h"
@@ -81,6 +82,9 @@ void loadPrefs() {
   // Safe this early: displaySetUiGain() only builds its lookup tables and
   // skips the LVGL repaint until a display exists.
   displaySetUiGain((uint16_t)prefsGetUInt("ui_gain", 100));
+  // The same: kept until displayHardwareBegin() turns the panel with it, so
+  // the first frame is already the right way up.
+  displayOrientationLoad();
   int dim_min = prefsGetUInt("dim_min", DIM_TIMEOUT_DEFAULT / 60000);
   int off_min = prefsGetUInt("off_min", OFF_TIMEOUT_DEFAULT / 60000);
   int sleep_min = prefsGetUInt("sleep_min", SLEEP_TIMEOUT_DEFAULT / 60000);

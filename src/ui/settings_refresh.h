@@ -7,3 +7,8 @@
 // as it is; the others are built fresh whenever they open and are left alone
 // while closed. From the loop only, never from a web handler.
 void refreshOpenSettingsScreen();
+
+// The System screen once its display switch changed, on the scale or in the
+// browser: rebuilt in place, open or hidden, at the same scroll offset. From
+// the loop only (display_flip_pending).
+void refreshSystemScreen();

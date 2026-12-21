@@ -61,6 +61,7 @@ creality_m	both	ui/tag_settings_screen.cpp:tagReadSetMode(TAG_READ_CREALITY	web/
 cu_write	both	registry	registry
 date_fmt	device	ui/language_screen.cpp	-	follows with section System
 dim_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
+disp_flip	both	ui/system_screen.cpp:display_flip_pending	web/pages/page_config.cpp:/api/flip
 dry_clim	both	ui/drying_reminder_screen.cpp:dryingSetClimate	web/pages/page_drying.cpp:/api/drying
 dry_man_r	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying
 dry_man_y	both	ui/drying_reminder_screen.cpp	web/pages/page_drying.cpp:/api/drying

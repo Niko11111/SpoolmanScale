@@ -5047,21 +5047,26 @@ const char* const STRINGS[][3] = {
     "Attente d'un poids stable ..." },  // STR_CAL_SETTLING
   { "Gewicht war unruhig, bitte prüfen", "The weight was not steady, please check",
     "Poids instable, veuillez vérifier" },  // STR_CAL_UNSETTLED
+  // Time zone regions, and the browser's own zone on the settings page
   { "Nord- und Mittelamerika", "North and Central America",
     "Amérique du Nord et centrale" },  // STR_TZ_REGION_NAMERICA
-  { "Südamerika", "South America",
-    "Amérique du Sud" },  // STR_TZ_REGION_SAMERICA
-  { "Europa", "Europe",
-    "Europe" },  // STR_TZ_REGION_EUROPE
-  { "Afrika", "Africa",
-    "Afrique" },  // STR_TZ_REGION_AFRICA
-  { "Asien und Naher Osten", "Asia and the Middle East",
-    "Asie et Moyen-Orient" },  // STR_TZ_REGION_ASIA
-  { "Australien und Pazifik", "Australia and the Pacific",
-    "Australie et Pacifique" },  // STR_TZ_REGION_PACIFIC
-  { "Dieser Browser steht auf", "This browser is set to",
-    "Ce navigateur est réglé sur" },  // STR_W_TZ_BROWSER
-  { "Übernehmen",                        "Use it",                                  "Utiliser" },  // STR_W_TZ_TAKE
+  { "Südamerika",               "South America",             "Amérique du Sud" },  // STR_TZ_REGION_SAMERICA
+  { "Europa",                   "Europe",                    "Europe" },  // STR_TZ_REGION_EUROPE
+  { "Afrika",                   "Africa",                    "Afrique" },  // STR_TZ_REGION_AFRICA
+  { "Asien und Naher Osten",    "Asia and the Middle East",  "Asie et Moyen-Orient" },  // STR_TZ_REGION_ASIA
+  { "Australien und Pazifik",   "Australia and the Pacific", "Australie et Pacifique" },  // STR_TZ_REGION_PACIFIC
+  { "Dieser Browser steht auf", "This browser is set to",    "Ce navigateur est réglé sur" },  // STR_W_TZ_BROWSER
+  { "Übernehmen",               "Use it",                    "Utiliser" },  // STR_W_TZ_TAKE
+  // Display turned by 180 degrees: System list row and web settings switch
+  { "Display um 180° drehen", "Rotate display 180°",
+    "Pivoter l'écran 180°" },  // STR_DISP_FLIP
+  { "Für eine kopfüber montierte Waage", "For a scale mounted upside down",
+    "Balance montée à l'envers" },  // STR_DISP_FLIP_SUB
+  { "Display um 180° drehen", "Rotate the display by 180°",
+    "Pivoter l'écran de 180°" },  // STR_W_FLIP
+  { "Für eine Waage, die andersherum eingebaut ist. Die Touch-Eingabe dreht sich mit dem Bild.",
+    "For a scale mounted the other way up. Touch input turns with the picture.",
+    "Pour une balance montée à l'envers. Le tactile pivote avec l'image." },  // STR_W_FLIP_HINT
 };
 
 StringID tagWriteResultString(uint8_t code) {

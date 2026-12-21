@@ -2310,6 +2310,10 @@ enum StringID {
   STR_W_TZ_BROWSER,           // web settings: before the browser's own zone name and the row it matches
   STR_W_TZ_TAKE,              // web settings: button that takes the browser's zone over
 
+  STR_DISP_FLIP,             // System list: switch that turns the picture by 180 degrees
+  STR_DISP_FLIP_SUB,         // System list: what the switch is for
+  STR_W_FLIP,                // Web settings, Display: the same switch
+  STR_W_FLIP_HINT,           // Web settings, Display: what the switch is for
   STR_COUNT
 };
 
