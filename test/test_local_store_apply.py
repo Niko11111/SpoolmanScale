@@ -457,9 +457,6 @@ int main() {
 }
 '''
 
-# Oops: remove the invalid placeholder line before running.
-source = source.replace('    n = entry(e, sizeof(e), LS_ENTRY_UNKNOWN_TYPE_NOT_USED, 50, pay, 0);\n', '')
-
 with tempfile.TemporaryDirectory() as tmp:
     cpp = Path(tmp) / "t.cpp"
     binary = Path(tmp) / "t"
