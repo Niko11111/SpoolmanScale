@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app/app_state.h"
+#include "app/label_pick.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
 #include "services/backend_job.h"
@@ -25,6 +26,9 @@
 // A result nobody collects is dropped after this, so the slot is free again
 // for the next visitor.
 #define WEB_JOB_KEEP_MS       60000UL
+// The pages ask again every 0.7 to 1.5 s; past this, the one that started the
+// job is gone.
+#define WEB_JOB_WAITED_MS     3000UL
 
 // The same allocator the lookup path uses: the inventory goes into PSRAM,
 // not into the 320 kB the rest of the firmware shares.
@@ -146,6 +150,7 @@ static void webJobTask(void* arg) {
   switch (s_res.kind) {
     case WJ_HOST_TEST: runHostTest(); break;
     case WJ_SPOOLS:    runSpools();   break;
+    case WJ_LABEL_SPOOL: s_res.code = labelPickRun(); s_res.ok = (s_res.code == 200); break;
     case WJ_GH_CHECK:  runGhCheck();  break;
     case WJ_GH_NOTES:  runGhNotes();  break;
     case WJ_BAMBU_CATALOG: runBambuCatalog(); break;
@@ -223,6 +228,10 @@ void webJobTake() {
   s_res.body = "";
   s_res.kind = WJ_NONE;
   s_state = WJS_IDLE;
+}
+
+bool webJobLeftover() {
+  return s_state == WJS_DONE && millis() - s_done_ms > WEB_JOB_WAITED_MS;
 }
 
 void webJobsTick() {

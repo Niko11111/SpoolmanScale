@@ -2388,6 +2388,18 @@ enum StringID {
   STR_EMPTY_GROUP_SUB,        // its subtitle: what is in it
   STR_TAGS_GROUP_ROW,         // row and list title: NFC tags
   STR_TAGS_GROUP_SUB,         // its subtitle: what is in it
+  // The label page's spool search (web/web_label_pick.cpp)
+  STR_W_L_PICK,               // the search field's caption
+  STR_W_L_PICK_HINT,          // what it searches, inside the empty field
+  STR_W_L_PICK_LAST,          // button: back to the last spool scanned
+  STR_W_L_PICK_LOADING,       // list or spool on its way
+  STR_W_L_PICK_NONE,          // the search finds nothing
+  STR_W_L_PICK_MISSING,       // the server has no such id
+  STR_W_L_PICK_FAILED,        // no answer about the spool
+  STR_W_L_PICK_GONE,          // the picked spool left the memory before the print
+  STR_W_L_PRINTING,           // the print is under way
+  STR_W_L_PRINT_QUIET,        // no outcome within a minute and a half
+  STR_W_L_PRINT_OTHER,        // another spool was scanned before the click
   STR_COUNT
 };
 

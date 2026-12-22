@@ -256,6 +256,9 @@ extern bool show_pc_print_pending;
 extern bool print_last_label_pending;
 // The same for the filament's label of that spool.
 extern bool print_last_filament_label_pending;
+// The same for the spool picked there (app/label_pick.h): its id, 0 for none.
+extern int  print_picked_label_pending;
+extern int  print_picked_filament_label_pending;
 extern bool label_dates_pending;
 // The print card's answer to a label the server would not draw: print the
 // same spool with the scale's own layout.

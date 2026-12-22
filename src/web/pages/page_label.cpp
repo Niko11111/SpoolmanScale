@@ -40,6 +40,8 @@
 #include "ui/date_display.h"
 #include "ui/printer_screen.h"
 #include "web/web_access.h"
+#include "web/web_label_pick.h"
+#include "web/web_label_print.h"
 #include "web/web_printer_select.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
@@ -214,13 +216,28 @@ static void qrOffJson(String& j, LabelKind kind, const LabelPrinterConfig& c,
   j += '"';
 }
 
-static String stateJson(LabelKind kind) {
+// The spool a request is about: the one it names, when that is in hand, else
+// the last one scanned. False when there is none.
+static bool spoolOf(WebServer& srv, SpoolLabelData* out) {
+  const int picked = webLabelPickId(srv);
+  return picked ? labelPickInHand(picked, out) : labelSpoolLast(out);
+}
+
+static String stateJson(WebServer& srv) {
+  const LabelKind kind = kindOf(srv);
+  const int picked = webLabelPickId(srv);
+  if (picked) {
+    const LabelPickState pick = webLabelPickAsk(srv, picked);
+    if (pick != LPK_READY) return webLabelPickJson(pick, (int)kind);
+  }
   const LabelPrinterConfig c = labelPrinterLoadConfig();
   SpoolLabelData s{};
-  const bool have = labelSpoolLast(&s);
+  const bool have = spoolOf(srv, &s);
+  // A picked spool comes with its dates.
+  const bool dates = !have || picked || labelSpoolDatesKnown();
   if (!have) sampleSpool(&s);
   // The preview waits for these; the loop asks the backend, once per spool.
-  if (have && !labelSpoolDatesKnown()) label_dates_pending = true;
+  if (!dates) label_dates_pending = true;
   char fil_qr[LABEL_QR_LEN];
   labelQrForFilament(s, fil_qr, sizeof(fil_qr));
   String j;
@@ -235,19 +252,21 @@ static String stateJson(LabelKind kind) {
     j += F("\",\"on\":");
     // The display keeps a spool after it left; the tag says whether it is there.
     j += (tag_present && sm_found && sm_id == s.id) ? F("true") : F("false");
+    j += F(",\"picked\":");
+    j += picked ? F("true") : F("false");
     j += '}';
   } else {
     j += F("null");
   }
   j += F(",\"dates\":");
-  j += (!have || labelSpoolDatesKnown()) ? F("true") : F("false");
+  j += dates ? F("true") : F("false");
   // The switches that would print nothing: once the backend has answered,
   // so a value still on its way is not called missing.
   const LabelLayout l = labelLayoutLoad(kind);
   j += F(",\"idMax\":");
   j += String(labelIdShareLimit(c, l, s));
   j += F(",\"empty\":");
-  j += String((unsigned long)(have && labelSpoolDatesKnown() ? labelEmptyFields(s, l.options) : 0));
+  j += String((unsigned long)(have && dates ? labelEmptyFields(s, l.options) : 0));
   j += F(",\"lacks\":");
   j += String((unsigned long)labelBackendLacks(backendMode()));
   // The printer and stock as the two lists below the preview pick them.
@@ -416,8 +435,9 @@ static void previewCard(String& h) {
          "<span class='msg bad' id='lp-s'></span>"
          "<div class='lb-qr wr' id='lqr' hidden><b>");
   h += T(STR_QR_OFF_TITLE);
-  h += F("</b> <span id='lqr-t'></span></div>"
-         "<div class='row'><span class='k'>");
+  h += F("</b> <span id='lqr-t'></span></div>");
+  webLabelPickField(h);
+  h += F("<div class='row'><span class='k'>");
   h += T(STR_W_L_SPOOL);
   h += F("</span><span class='v' id='lsp'></span></div>");
   printerRows(h, labelPrinterLoadConfig());
@@ -431,8 +451,9 @@ static void previewCard(String& h) {
   h += T(STR_W_L_PRINT);
   h += F("</button><span class='hint' style='flex:1'>");
   h += T(STR_W_L_PRINT_HINT);
-  h += F("</span></div><span class='msg' id='lpb-s'></span>"
-         "<div class='row' id='llr' style='display:none'><span class='k'>");
+  h += F("</span></div>");
+  webLabelPrintPanel(h);
+  h += F("<div class='row' id='llr' style='display:none'><span class='k'>");
   h += T(STR_W_L_LAST_PRINT);
   h += F("</span><span class='v' id='ll'></span></div></div></div>");
 }
@@ -555,6 +576,8 @@ static void scriptTemplate(String& h) {
 // The state, the preview and the saving; the handlers are bound below.
 // $, flash, post, postFlash and getJson come from /app.js.
 static void scriptFunctions(String& h) {
+  webLabelPickScript(h);
+  webLabelPrintScript(h);
   h += F("<script>");
   h += webShellJsStrings();
   h += F("const L={fail:");
@@ -609,7 +632,7 @@ static void scriptFunctions(String& h) {
          "function bigId(p){return p===BI1||p===BI2;}"
          // The kind last looked at, per browser: a convenience, not state.
          "try{K=localStorage.getItem('lbkind')==='1'?1:0;}catch(e){}"
-         "function q(){return '?kind='+K;}");
+         "function q(){return '?kind='+K+pkQ();}");
   scriptTemplate(h);
   h += F("function mask(box){let m=0;"
          "document.querySelectorAll('#'+box+' input').forEach(function(i){"
@@ -650,7 +673,7 @@ static void scriptFunctions(String& h) {
          "$('lqr').hidden=!d.qrOff||srv(d);$('lqr-t').textContent=d.qrOff||'';"
          "setMask('lf',d.fields);setMask('lo',d.options);capRow(d);"
          "if(document.activeElement!==$('ltx'))$('ltx').value=d.text;"
-         "$('lsp').textContent=d.spool?(d.spool.text+' \u00b7 #'+d.spool.id+(d.spool.on?'':' '+L.offPad)):'-';"
+         "$('lsp').textContent=d.spool?(d.spool.text+' \u00b7 #'+d.spool.id+(d.spool.on||d.spool.picked?'':' '+L.offPad)):'-';"
          "$('lme').textContent=d.options&PB&&!d.tape?L.upright:'';"
          "$('ldpi').textContent=d.dpi+' dpi';"
          "if(document.activeElement!==$('lpm'))$('lpm').value=String(d.modelId);"
@@ -662,16 +685,18 @@ static void scriptFunctions(String& h) {
          "$('lmu').style.display=d.checked||d.tape?'none':'';"
          "$('lsa').style.display=d.spool||srv(d)?'none':'';"
          "$('lnp').style.display=d.configured?'none':'';"
-         "$('lpb').disabled=!d.spool||!d.canPrint;"
+         "$('lpb').disabled=LP||!d.spool||!d.canPrint;"
          "$('ll').textContent=(d.lastPrint||'')+(d.lastReason?' ('+d.lastReason+')':'');"
-         "$('llr').style.display=d.lastPrint?'':'none';"
+         "$('llr').style.display=d.lastPrint&&$('lpr').hidden?'':'none';"
          "pic(d);"
          // The dates come from the server a moment later; a new spool on the
          // pad shows up on the next look.
          "const busy=!d.dates||d.fm==='loading'||d.prev==='loading';"
          "clearTimeout(timer);timer=setTimeout(load,busy?1500:5000);}"
          "function load(){if(document.hidden)return;"
-         "getJson('/api/label'+q()).then(function(d){if(d&&d.kind===K)paint(d);});}"
+         "const p=PK,u='/api/label'+q()+(PN?'&new=1':'');"
+         // An answer about the spool picked before this one is dropped.
+         "getJson(u).then(function(d){if(d&&p===PK)PN=0;if(!d&&PW)d={kind:K,pick:'loading'};if(d&&d.kind===K&&p===PK&&!pkWait(d))paint(d);});}"
          "function save(p,f,o){"
          "postFlash('/api/label'+q(),p+','+f+','+o+','+S.idSet,'ls-s',2500).then(load);}");
 }
@@ -712,12 +737,9 @@ static void scriptBindings(String& h) {
          // screen pixels; at any other factor they come out uneven.
          "var f=i.clientWidth*(window.devicePixelRatio||1)/i.naturalWidth;"
          "i.style.imageRendering=f>=1&&Math.abs(f-Math.round(f))<0.05?'pixelated':'auto';});"
-         // The print takes about ten seconds on the scale; the verdict is
-         // fetched after that and shown on the last line.
-         "$('lpb').addEventListener('click',function(){"
-         "postFlash('/api/label/print'+q(),'','lpb-s',4000).then(function(){setTimeout(load,12000);});});"
+         "$('lpb').addEventListener('click',lpStart);"
          "document.addEventListener('visibilitychange',load);"
-         "load();"
+         "pkBind();load();"
          "</script>");
 }
 
@@ -764,7 +786,7 @@ static void sendRasterBmp(WebServer& srv, const LabelRaster& r, uint16_t x0, boo
 // The server draws it at the row's left edge.
 static void sendServerPreview(WebServer& srv, const LabelPrinterConfig& c) {
   SpoolLabelData spool{};
-  const int id = labelSpoolLast(&spool) ? spool.id : 0;
+  const int id = spoolOf(srv, &spool) ? spool.id : 0;
   // The picture the state route announced, even when it has just grown old
   // enough to be fetched again: the page asks for it right after.
   const LabelRaster* in_hand = labelServerPreviewInHand(c, id);
@@ -795,7 +817,11 @@ static void sendPreview(WebServer& srv, LabelKind kind) {
     return;
   }
   SpoolLabelData spool{};
-  if (!labelSpoolLast(&spool)) sampleSpool(&spool);
+  if (!spoolOf(srv, &spool)) {
+    // The sample stands for "nothing scanned yet", never for a named spool.
+    if (webLabelPickId(srv)) { srv.send(409, "text/plain", T(STR_W_L_PICK_GONE)); return; }
+    sampleSpool(&spool);
+  }
   const LabelLayout layout = labelLayoutLoad(kind);
   LabelRaster r{};
   const bool ok = kind == LABEL_KIND_FILAMENT ? labelRenderFilament(c, layout, spool, &r)
@@ -827,9 +853,11 @@ static bool parseLayout(const String& v, LabelLayout* out) {
 }
 
 static void routes(WebServer &srv) {
+  webLabelPickRoutes(srv);
+  webLabelPrintRoutes(srv);
   srv.on("/api/label", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_LABEL))) return;
-    srv.send(200, "application/json", stateJson(kindOf(srv)));
+    srv.send(200, "application/json", stateJson(srv));
   });
 
   srv.on("/api/label", HTTP_POST, [&srv]() {
@@ -880,16 +908,29 @@ static void routes(WebServer &srv) {
   srv.on("/api/label/print", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_LABEL))) return;
     SpoolLabelData s{};
-    if (!labelSpoolLast(&s)) { srv.send(409, "text/plain", T(STR_PRN_ERR_NO_SPOOL)); return; }
+    const int picked = webLabelPickId(srv);
+    if (!spoolOf(srv, &s)) {
+      srv.send(409, "text/plain", T(picked ? STR_W_L_PICK_GONE : STR_PRN_ERR_NO_SPOOL));
+      return;
+    }
+    // The page prints what it shows: another spool scanned since its last look
+    // is not the one that was asked for.
+    const long expected = srv.arg("expect").toInt();
+    if (expected > 0 && expected != s.id) {
+      srv.send(409, "text/plain", T(STR_W_L_PRINT_OTHER));
+      return;
+    }
     if (!labelPrinterConfigured(labelPrinterLoadConfig())) { srv.send(409, "text/plain", T(STR_PRN_ERR_NO_PRINTER)); return; }
     if (!bleEnabled()) { srv.send(409, "text/plain", T(STR_PRN_ERR_BLE_OFF)); return; }
     if (bleStackStuck()) { srv.send(409, "text/plain", T(STR_PRN_ERR_STUCK)); return; }
     const LabelKind kind = kindOf(srv);
-    if (kind == LABEL_KIND_FILAMENT) print_last_filament_label_pending = true;
+    if (picked && kind == LABEL_KIND_FILAMENT) print_picked_filament_label_pending = picked;
+    else if (picked) print_picked_label_pending = picked;
+    else if (kind == LABEL_KIND_FILAMENT) print_last_filament_label_pending = true;
     else print_last_label_pending = true;
     logSDf("Web: %s label print for spool #%d requested",
            kind == LABEL_KIND_FILAMENT ? "filament" : "spool", s.id);
-    srv.send(200, "text/plain", T(STR_W_P_QUEUED));
+    webLabelPrintAccepted(srv);
   });
 }
 
