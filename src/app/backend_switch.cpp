@@ -17,6 +17,7 @@
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
 #include "app/label_server.h"
+#include "app/label_pick.h"
 #include "app/label_spool.h"
 #include "hardware/sd_logger.h"
 #include "services/ams_assign.h"
@@ -51,6 +52,7 @@ void backendApplyHost(const char *host) {
   serverRefusalForget();
   spoolCacheForget("host changed");
   labelSpoolForget();            // the label editor's spool is the old server's
+  labelPickForget();             // so is the one picked in the browser
   labelServerForget();           // and so are its presets and preview
   tagPendingForget();            // its spool id is the old server's
   sm_reachable = false;          // unknown until the new address answers
@@ -142,6 +144,7 @@ static void clearPanelState() {
   // It hands the spool to the label editor on its way out; that one is the
   // old backend's too, and so are the presets and preview from its server.
   labelSpoolForget();
+  labelPickForget();
   labelServerForget();
 
   // What clearTagDisplay() leaves behind. It is written for a spool being

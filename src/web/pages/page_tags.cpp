@@ -16,7 +16,6 @@
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
-#include "services/backend_job.h"
 #include "services/prefs_store.h"
 #include "services/tag_field.h"
 #include "services/tag_link.h"
@@ -25,8 +24,8 @@
 #include "services/user_options.h"
 #include "web/web_access.h"
 #include "web/web_bambu_catalog.h"
-#include "web/web_jobs.h"
 #include "web/web_shell.h"
+#include "web/web_spool_list.h"
 #include "web/web_tag_cfs.h"
 #include "web/web_tag_link.h"
 #include "web/pages/page_tags_opts.h"
@@ -768,33 +767,7 @@ static void routes(WebServer &srv) {
 
   srv.on("/api/spools", HTTP_GET, [&srv]() {
     if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_TAGS))) return;
-    // Start or collect. The list takes up to eight seconds to come in and
-    // used to be fetched inside this handler, holding the loop task for
-    // that long; it runs on the web worker now and the page asks again
-    // until the answer is ready - 202 says "not yet".
-    if (webJobState() == WJS_DONE && webJobKind() == WJ_SPOOLS) {
-      const WebJobResult& r = webJobResult();
-      if (!r.ok) {
-        srv.send(200, "application/json",
-                 String("{\"error\":\"backend HTTP ") + r.code + "\"}");
-      } else {
-        srv.send(200, "application/json", r.body);
-      }
-      webJobTake();
-      return;
-    }
-    if (webJobState() == WJS_RUNNING || backendJobState() == BJS_RUNNING) {
-      // Ours, another job's, or the lookup's inventory on the backend
-      // worker: the page asks again either way.
-      srv.send(202, "application/json", "{\"pending\":true}");
-      return;
-    }
-    if (webJobState() == WJS_DONE) webJobTake();   // somebody else's leftover
-    if (!webJobStart(WJ_SPOOLS, nullptr, false)) {
-      srv.send(200, "application/json", "{\"error\":\"busy\"}");
-      return;
-    }
-    srv.send(202, "application/json", "{\"pending\":true}");
+    webSpoolListSend(srv);
   });
 
   srv.on("/api/tag", HTTP_GET, [&srv]() {

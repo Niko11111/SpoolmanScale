@@ -5,6 +5,7 @@
 
 #include "services/label_layout.h"
 #include "services/label_printer.h"
+#include "services/label_qr_fix.h"
 
 // ============================================================
 //  LABEL PRINTER
@@ -35,6 +36,19 @@ void handlePrinterDeferredActions();
 int printerLastTestResult();
 // The same for the last spool label, printed from the device or the browser.
 int printerLastLabelResult();
+// The same as the print card put it, with the spool it was for. `seq` counts
+// the label prints since boot, 0 before the first: the browser knows by it
+// whether its own print is through.
+enum LabelPrintTone : uint8_t { LPT_OK, LPT_WARN, LPT_BAD };
+struct LabelPrintOutcome {
+  uint32_t seq;
+  int spool_id;
+  LabelPrintTone tone;
+  int title_id;                   // StringID
+  int text_id;                    // StringID, -1 when the note says it all
+  char note[LABEL_QR_NOTE_LEN];   // the server's reason, or what brings the QR code back
+};
+const LabelPrintOutcome& printerLabelOutcome();
 // The label of the spool on the pad, its own or its filament's, under the
 // print card. From the loop: it starts the BLE stack and blocks.
 void printerPrintPadLabel(LabelKind kind);

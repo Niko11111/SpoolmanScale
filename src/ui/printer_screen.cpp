@@ -3,6 +3,7 @@
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
 #include "app/label_server.h"
+#include "app/label_pick.h"
 #include "app/label_spool.h"
 
 #include <Arduino.h>
@@ -16,6 +17,7 @@
 #include "services/label_printer.h"
 #include "services/label_qr_fix.h"
 #include "services/label_render.h"
+#include "services/text_util.h"
 #include "services/fair_card.h"
 #include "ui/ble_devices_screen.h"
 #include "ui/bluetooth_screen.h"
@@ -56,6 +58,28 @@ int printerLastTestResult() { return s_last_test; }
 
 static int s_last_label = -1;
 int printerLastLabelResult() { return s_last_label; }
+static LabelPrintOutcome s_outcome{};
+const LabelPrintOutcome& printerLabelOutcome() { return s_outcome; }
+
+// Keeps what the card says, in the card's own words (printCardResult()).
+static void noteOutcome(int spool_id, LabelPrintResult result, const char* note) {
+  const bool printed = result == LP_OK, unconfirmed = result == LP_SENT_UNCONFIRMED;
+  const bool no_code = printed && note[0];
+  s_outcome.seq++;
+  s_outcome.spool_id = spool_id;
+  s_outcome.tone = no_code || unconfirmed ? LPT_WARN : printed ? LPT_OK : LPT_BAD;
+  s_outcome.title_id = no_code     ? STR_PRN_DONE_NO_QR
+                     : printed     ? STR_PRN_DONE_TITLE
+                     : unconfirmed ? STR_PRN_UNCONF_TITLE : STR_PRN_FAIL_TITLE;
+  s_outcome.text_id = no_code ? -1 : printed ? STR_PRN_DONE_MSG : labelPrintResultString(result);
+  utf8Cut(note, sizeof(s_outcome.note) - 1, s_outcome.note, sizeof(s_outcome.note));
+}
+
+// A label that never got as far as the card.
+static void noteNotStarted(int spool_id, int text_id) {
+  noteOutcome(spool_id, LP_BAD_RASTER, "");
+  s_outcome.text_id = text_id;
+}
 
 // Where the back button leads: the print sheet, when that opened the screen.
 static bool s_back_to_sheet = false;
@@ -65,15 +89,13 @@ void printerScreenFromSheet() { s_back_to_sheet = true; }
 static SpoolLabelData s_own_layout_spool{};
 
 // The raster of a spool's label: the FilaMan preset the editor chose, or the
-// saved template. The scale's own needs the dates first; a slow backend only
-// costs the label its date. The server draws its label with what it holds.
+// saved template, with what the spool carries by now. The server draws its label with what it holds.
 // The filament's label is always the scale's own; it wants the temperatures.
 static LabelPrintResult spoolRaster(const LabelPrinterConfig& c, SpoolLabelData& spool,
                                     bool server, LabelKind kind, LabelRaster* raster) {
   if (server)
     return labelServerPrintRaster(c, spool.id, raster, printCardTick) == 200 ? LP_OK
                                                                              : LP_SERVER_LABEL;
-  labelSpoolFetchDates(&spool);
   const bool ok = kind == LABEL_KIND_FILAMENT
       ? labelRenderFilament(c, labelLayoutLoad(LABEL_KIND_FILAMENT), spool, raster)
       : labelRenderSpool(c, labelLayoutLoad(), spool, raster);
@@ -89,9 +111,10 @@ static void noQrNote(const LabelPrinterConfig& c, const SpoolLabelData& spool, L
 
 // A spool's label under the print card. The card comes first, so the wait
 // for the dates or the server has something on screen. own_layout: the
-// scale's template even where a FilaMan preset is chosen.
+// scale's template even where a FilaMan preset is chosen. complete: the spool
+// already carries what the backend knows, as one picked in the browser does.
 static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
-                            LabelKind kind = LABEL_KIND_SPOOL) {
+                            LabelKind kind = LABEL_KIND_SPOOL, bool complete = false) {
   const LabelPrinterConfig c = labelPrinterLoadConfig();
   const bool server = !own_layout && kind == LABEL_KIND_SPOOL && labelServerInUse();
   LabelPrintResult result = LP_NO_PRINTER;
@@ -100,6 +123,8 @@ static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
     if (!bleEnabled()) result = LP_BLE_OFF;
     else {
       printCardShow();
+      // The scale's own label needs the dates; a slow backend only costs it those.
+      if (!server && !complete) labelSpoolFetchDates(&spool);
       LabelRaster raster{};
       result = spoolRaster(c, spool, server, kind, &raster);
       if (result == LP_OK) result = labelPrinterPrint(c, raster, printCardTick);
@@ -114,6 +139,7 @@ static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
          kind == LABEL_KIND_FILAMENT ? "filament" : "spool",
          server ? "FilaMan preset" : "own layout", (int)result);
   s_last_label = labelPrintResultString(result);
+  noteOutcome(spool.id, result, result == LP_SERVER_LABEL ? labelServerLastReason() : no_qr);
   // Never switched over unasked: the card offers the scale's own layout.
   if (result == LP_SERVER_LABEL) {
     s_own_layout_spool = spool;
@@ -143,6 +169,20 @@ void printerPrintLastLabel(LabelKind kind) {
     return;
   }
   printSpoolLabel(spool, false, kind);
+}
+
+// The spool picked on the label page. The page showed it from the same copy;
+// gone or another one meanwhile, nothing is printed rather than the wrong label.
+static void printPickedLabel(int spool_id, LabelKind kind) {
+  printerOffsetFlush();
+  SpoolLabelData spool{};
+  if (!labelPickInHand(spool_id, &spool)) {
+    logSDf("Printer: spool #%d picked in the browser is no longer in hand, not printed", spool_id);
+    noteNotStarted(spool_id, STR_W_L_PICK_GONE);
+    showInfoPopup(STR_PRN_TITLE, STR_W_L_PICK_GONE, INFO_WARN);
+    return;
+  }
+  printSpoolLabel(spool, false, kind, true);
 }
 
 void closePrinterScreen() {
@@ -533,6 +573,14 @@ void handlePrinterDeferredActions() {
     print_last_label_pending = false;
     print_last_filament_label_pending = false;
     printerPrintLastLabel(kind);
+  }
+  if (print_picked_label_pending || print_picked_filament_label_pending) {
+    const LabelKind kind = print_picked_label_pending ? LABEL_KIND_SPOOL : LABEL_KIND_FILAMENT;
+    const int id = kind == LABEL_KIND_SPOOL ? print_picked_label_pending
+                                            : print_picked_filament_label_pending;
+    print_picked_label_pending = 0;
+    print_picked_filament_label_pending = 0;
+    printPickedLabel(id, kind);
   }
   if (print_own_layout_pending) {
     print_own_layout_pending = false;

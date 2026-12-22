@@ -5269,9 +5269,32 @@ const char* const STRINGS[][3] = {
     "Bobines vides" },  // STR_EMPTY_GROUP_ROW
   { "Erkennen und Schwelle", "Detection and threshold",
     "Détection et seuil" },  // STR_EMPTY_GROUP_SUB
-  { "NFC-Tags",                             "NFC tags",                         "Tags NFC" },  // STR_TAGS_GROUP_ROW
+  { "NFC-Tags", "NFC tags",
+    "Tags NFC" },  // STR_TAGS_GROUP_ROW
   { "Schreiben und lesen", "Writing and reading",
     "Écriture et lecture" },  // STR_TAGS_GROUP_SUB
+  { "Andere Spule suchen", "Find another spool",
+    "Chercher une autre bobine" },  // STR_W_L_PICK
+  { "ID, Hersteller, Name, Material", "ID, maker, name, material",
+    "ID, fabricant, nom, matériau" },  // STR_W_L_PICK_HINT
+  { "Zuletzt gescannte Spule", "Last scanned spool",
+    "Dernière bobine scannée" },  // STR_W_L_PICK_LAST
+  { "Wird geladen ...", "Loading ...",
+    "Chargement ..." },  // STR_W_L_PICK_LOADING
+  { "Keine Spule gefunden", "No spool found",
+    "Aucune bobine trouvée" },  // STR_W_L_PICK_NONE
+  { "Spule #%d gibt es auf dem Server nicht.", "The server has no spool #%d.",
+    "La bobine #%d n'existe pas sur le serveur." },  // STR_W_L_PICK_MISSING
+  { "Spule #%d konnte nicht geladen werden. Der Server antwortet nicht.", "Could not load spool #%d. The server does not answer.",
+    "Impossible de charger la bobine #%d. Le serveur ne répond pas." },  // STR_W_L_PICK_FAILED
+  { "Die gewählte Spule ist nicht mehr geladen. Bitte neu wählen.", "The picked spool is no longer loaded. Please pick it again.",
+    "La bobine choisie n'est plus chargée. Choisissez-la à nouveau." },  // STR_W_L_PICK_GONE
+  { "Etikett für Spule #%d wird gedruckt ...", "Printing the label for spool #%d ...",
+    "Impression de l'étiquette de la bobine #%d ..." },  // STR_W_L_PRINTING
+  { "Keine Rückmeldung von der Waage. Bitte am Drucker nachsehen.", "No answer from the scale. Please check the printer.",
+    "Aucune réponse de la balance. Vérifiez l'imprimante." },  // STR_W_L_PRINT_QUIET
+  { "Inzwischen wurde eine andere Spule gescannt. Vorschau prüfen und erneut drucken.", "Another spool has been scanned meanwhile. Check the preview and print again.",
+    "Une autre bobine a été scannée entre-temps. Vérifiez l'aperçu et relancez l'impression." },  // STR_W_L_PRINT_OTHER
 };
 
 StringID tagWriteResultString(uint8_t code) {

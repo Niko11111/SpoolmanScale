@@ -34,6 +34,7 @@ bool spoolHasAnyTag(JsonObjectConst spool);
 #include "services/server_reach.h"
 #include "services/server_refusal.h"
 #include "services/spool_cache.h"
+#include "services/spool_initial.h"
 #include "services/spool_tare.h"
 #include "services/spoolman_actions.h"
 #include "services/spoolman_api.h"
@@ -535,11 +536,7 @@ float resolveTare(JsonVariantConst spool, uint8_t *source) {
 // value was written and never read, so it survived exactly until the next scan
 // and then snapped back to the type nominal.
 float resolveInitial(JsonVariantConst spool) {
-  float w = spool["initial_weight"] | 0.0f;
-  if (w > 0) return w;                                  // measured for this spool
-  w = spool["filament"]["weight"] | 0.0f;
-  if (w > 0) return w;                                  // nominal for the type
-  return 1000.0f;
+  return spoolInitial(spool);
 }
 
 const char* tareSourceName(uint8_t s) {

@@ -34,6 +34,7 @@ enum WebJobKind : uint8_t {
   WJ_GH_CHECK,    // the latest tag on the chosen channel, TLS
   WJ_GH_NOTES,    // one release's notes, TLS
   WJ_BAMBU_CATALOG, // BambuStudio's colour table, TLS, converted and stored
+  WJ_LABEL_SPOOL, // the spool picked on the label page, see app/label_pick.h, 6 s
   WJ_NET_PROBE     // timing requests to the backend, see web_net_probe.h
 };
 
@@ -68,6 +69,10 @@ WebJobKind  webJobKind();
 // back; a handler calls it once it has sent the answer.
 const WebJobResult& webJobResult();
 void webJobTake();
+
+// A finished result nobody has come for in the time a waiting page would have:
+// another job may take the slot.
+bool webJobLeftover();
 
 // From appLoop(): drops a result no browser came back for.
 void webJobsTick();

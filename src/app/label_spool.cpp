@@ -10,6 +10,7 @@
 #include "app/backend_switch.h"
 #include "app/deferred_actions.h"
 #include "app/label_link.h"
+#include "app/label_spool_json.h"
 #include "bambu/bambu_tag.h"
 #include "hardware/sd_logger.h"
 #include "services/worker_heap.h"
@@ -30,8 +31,6 @@
 #define LABEL_DATE_STACK_BYTES 16384
 #define LABEL_DATE_PRIORITY    1
 #define LABEL_DATE_CORE        0
-// Above this a temperature is a typo or a unit mix-up, not a setting.
-#define LABEL_TEMP_MAX_C       500
 
 struct SpiRamAllocator : ArduinoJson::Allocator {
   void* allocate(size_t size) override {
@@ -46,33 +45,6 @@ struct SpiRamAllocator : ArduinoJson::Allocator {
     return p;
   }
 };
-
-// What the backend adds to the scan: the dates, the temperatures, the
-// drying and the colour's name. One request brings them all, so they travel
-// together.
-struct LabelExtras {
-  char first[12], added[12];
-  int16_t nozzle_min, nozzle_max, bed;
-  int16_t dry_c, dry_h;
-  char page_url[LABEL_QR_LEN];
-  char color_name[LABEL_LINE_LEN];
-};
-
-static void extrasInto(SpoolLabelData* d, const LabelExtras& e) {
-  snprintf(d->first_used, sizeof(d->first_used), "%s", e.first);
-  snprintf(d->added, sizeof(d->added), "%s", e.added);
-  d->nozzle_min = e.nozzle_min;
-  d->nozzle_max = e.nozzle_max;
-  d->bed_temp = e.bed;
-  snprintf(d->color_name, sizeof(d->color_name), "%s", e.color_name);
-  // Known from the scan already; an answer without one takes nothing away.
-  if (e.page_url[0]) snprintf(d->page_url, sizeof(d->page_url), "%s", e.page_url);
-  // The backend's drying wins; without one the tag's from the scan stays.
-  if (e.dry_c > 0 && e.dry_h > 0) {
-    d->dry_temp_c = e.dry_c;
-    d->dry_hours = e.dry_h;
-  }
-}
 
 static LabelExtras extrasOf(const SpoolLabelData& d) {
   LabelExtras e{};
@@ -144,7 +116,7 @@ static void takeFromScan() {
   SpoolLabelData d{};
   if (!labelSpoolFromScan(&d)) return;
   if (s_have_last && s_last.id == d.id) {
-    extrasInto(&d, extrasOf(s_last));
+    labelExtrasInto(&d, extrasOf(s_last));
   } else {
     s_dates_for = 0;
     s_dates_ok  = false;
@@ -171,24 +143,6 @@ bool labelSpoolLast(SpoolLabelData* out) {
 
 bool labelSpoolDatesKnown() { return s_have_last && s_dates_for == s_last.id; }
 
-// "2026-03-03T10:00:00Z" as the servers send it, in the date format the
-// display uses (Settings > Language), so label and screen agree; the year
-// short, as a label has the room for it.
-static void isoToDate(const char* iso, char* out, size_t n) {
-  out[0] = '\0';
-  int y = 0, m = 0, day = 0;
-  if (!iso || sscanf(iso, "%4d-%2d-%2d", &y, &m, &day) != 3) return;
-  char ymd[16];
-  snprintf(ymd, sizeof(ymd), "%04d-%02d-%02d", y, m, day);
-  isoToLabelDate(ymd, out, n);
-}
-
-// A temperature as the backend gave it, 0 for none or nonsense.
-static int16_t tempOf(JsonVariantConst v) {
-  const int t = v | 0;
-  return t > 0 && t < LABEL_TEMP_MAX_C ? (int16_t)t : 0;
-}
-
 // One spool's dates and temperatures from the backend. False when it did not
 // answer; `out` is written only on an answer. Any task.
 static bool fetchDates(const char* base_url, int id, LabelExtras* out) {
@@ -198,30 +152,7 @@ static bool fetchDates(const char* base_url, int id, LabelExtras* out) {
     logSDf("Label: no dates for spool #%d, the label goes without", id);
     return false;
   }
-  // The first use where the backend records one (Spoolman), and the day the
-  // spool was added.
-  LabelExtras e{};
-  isoToDate(doc["first_used"] | "", e.first, sizeof(e.first));
-  isoToDate(doc["registered"] | "", e.added, sizeof(e.added));
-  // A server on the Spoolman way may name the spool's page itself. Spooly does:
-  // its link keeps working when its numbers are counted anew, which a link built
-  // from the id would not.
-  snprintf(e.page_url, sizeof(e.page_url), "%s", backendSpoolLink(doc.as<JsonObjectConst>()));
-  // Spoolman's filament settings; BamBuddy's range arrives under the same
-  // name for its upper end and a name of the scale's own for the lower.
-  JsonObjectConst f = doc["filament"];
-  e.nozzle_max = tempOf(f["settings_extruder_temp"]);
-  e.nozzle_min = tempOf(f["x_extruder_temp_min"]);
-  e.bed = tempOf(f["settings_bed_temp"]);
-  // The colour's name, a field of the scale's own that the BamBuddy and
-  // FilaMan mappings fill; Spoolman keeps none.
-  colorNameClean(f["x_color_name"] | "", e.color_name, sizeof(e.color_name));
-  int dry_c = 0, dry_h = 0;
-  if (dryingParse(dryingTextOf(doc.as<JsonObjectConst>()), &dry_c, &dry_h)) {
-    e.dry_c = (int16_t)dry_c;
-    e.dry_h = (int16_t)dry_h;
-  }
-  *out = e;
+  labelExtrasFromJson(doc.as<JsonObjectConst>(), out);
   return true;
 }
 
@@ -234,7 +165,7 @@ void labelSpoolFetchDates(SpoolLabelData* d) {
   // that loses the date its preview showed because this one failed. A copy
   // whose request failed is asked again here.
   if (labelSpoolDatesKnown() && s_dates_ok && s_last.id == d->id) {
-    extrasInto(d, extrasOf(s_last));
+    labelExtrasInto(d, extrasOf(s_last));
     return;
   }
   // The browser's task is on its request right now and holds the pooled
@@ -246,10 +177,10 @@ void labelSpoolFetchDates(SpoolLabelData* d) {
   }
   LabelExtras e{};
   if (!fetchDates(backendBaseUrl(), d->id, &e)) return;
-  extrasInto(d, e);
+  labelExtrasInto(d, e);
   // A print fetches them too: the copy of the same spool learns them as well.
   if (s_have_last && s_last.id == d->id) {
-    extrasInto(&s_last, e);
+    labelExtrasInto(&s_last, e);
     s_dates_for = d->id;
     s_dates_ok  = true;
   }
@@ -313,7 +244,7 @@ static void collectDateJob() {
   if (s_job.want_link) labelLinkTake(s_job.link);
   if (s_job.gen != backendGeneration() || !s_have_last || s_last.id != s_job.id) return;
   if (s_job.ok) {
-    extrasInto(&s_last, s_job.extras);
+    labelExtrasInto(&s_last, s_job.extras);
     s_dates_ok = true;
   }
   // Asked once, answered or not: a server without dates is not asked again
