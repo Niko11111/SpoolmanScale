@@ -1810,28 +1810,10 @@ static void offerArchiveLeftSpool() {
 }
 
 static void showArchiveLeftPopup() {
-  releaseScreen(&scr_archive_left);
-  scr_archive_left = lv_obj_create(lv_scr_act());
-  lv_obj_set_size(scr_archive_left, 480, 320);
-  lv_obj_set_pos(scr_archive_left, 0, 0);
-  lv_obj_set_style_bg_color(scr_archive_left, lv_color_hex(UI_COL_SCRIM), 0);
-  lv_obj_set_style_bg_opa(scr_archive_left, UI_OPA_SCRIM, 0);
-  lv_obj_set_style_border_width(scr_archive_left, 0, 0);
-  lv_obj_set_style_radius(scr_archive_left, 0, 0);
-  lv_obj_set_style_pad_all(scr_archive_left, 0, 0);
-  lv_obj_clear_flag(scr_archive_left, LV_OBJ_FLAG_SCROLLABLE);
-
+  // The archive question's look (confirm_popup.cpp): the house box and scrim.
   const int box_w = 400, box_h = archive_left_empty ? 210 : 240;
   const int btn_w = 170, btn_h = 56;
-  lv_obj_t *box = lv_obj_create(scr_archive_left);
-  lv_obj_set_size(box, box_w, box_h);
-  lv_obj_align(box, LV_ALIGN_CENTER, 0, 0);
-  lv_obj_set_style_bg_color(box, lv_color_hex(UI_COL_SURFACE), 0);
-  lv_obj_set_style_border_color(box, lv_color_hex(UI_COL_POPUP_BORDER), 0);
-  lv_obj_set_style_border_width(box, 2, 0);
-  lv_obj_set_style_radius(box, 12, 0);
-  lv_obj_set_style_pad_all(box, 0, 0);
-  lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *box = uiPopupBox(&scr_archive_left, box_w, box_h);
 
   lv_obj_t *icon = lv_label_create(box);
   lv_label_set_text(icon, LV_SYMBOL_TRASH);
@@ -1867,7 +1849,7 @@ static void showArchiveLeftPopup() {
   lv_obj_t *btn_yes = lv_btn_create(box);
   lv_obj_set_size(btn_yes, btn_w, btn_h);
   lv_obj_set_pos(btn_yes, 12, btn_y);
-  lv_obj_set_style_radius(btn_yes, 8, 0);
+  lv_obj_set_style_radius(btn_yes, UI_RADIUS_BTN, 0);
   lv_obj_add_event_cb(btn_yes, [](lv_event_t *e) {
     archive_left_yes   = true;
     archive_left_close = true;
@@ -1881,7 +1863,7 @@ static void showArchiveLeftPopup() {
   lv_obj_t *btn_no = lv_btn_create(box);
   lv_obj_set_size(btn_no, btn_w, btn_h);
   lv_obj_set_pos(btn_no, box_w - btn_w - 12, btn_y);
-  lv_obj_set_style_radius(btn_no, 8, 0);
+  lv_obj_set_style_radius(btn_no, UI_RADIUS_BTN, 0);
   lv_obj_set_style_shadow_width(btn_no, 0, 0);
   lv_obj_add_event_cb(btn_no, [](lv_event_t *e) {
     archive_left_close = true;

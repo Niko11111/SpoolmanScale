@@ -18,24 +18,27 @@
 #include "services/tag_create_ntag.h"
 #include "services/tag_write.h"
 #include "services/tare_chain.h"
+#include "buttons.h"
 #include "info_popup.h"
 #include "more_info_screen.h"
 #include "lang.h"
 #include "theme.h"
 #include "ui_common.h"
 
-// One question, three answers. The question and the reading sit on top, the
-// three buttons stack under them: archive and release, archive only, no.
+// One question, three answers, in the look of the archive question
+// (confirm_popup.cpp): 400 px box, the question in one line at 18 px, 56 px
+// buttons with their captions at 18 px. The three stack, the likely answer on
+// top and the way out at the bottom: archive and release, archive only, not now.
 #define ES_BOX_W   400
 #define ES_BTN_X    12
 #define ES_BTN_W   (ES_BOX_W - 2 * ES_BTN_X)
-#define ES_BTN_H    48
+#define ES_BTN_H    56
 #define ES_BTN_GAP   8
-#define ES_BTN_Y0  132
-#define ES_BOX_H   300
-#define ES_ICON_Y   14
-#define ES_TITLE_Y  52
-#define ES_SUB_Y   110
+#define ES_ICON_Y   12
+#define ES_TITLE_Y  48
+#define ES_SUB_Y    80
+#define ES_BTN_Y0  104
+#define ES_BOX_H   (ES_BTN_Y0 + 3 * ES_BTN_H + 2 * ES_BTN_GAP + ES_BTN_X)   // 300
 #define ES_TEXT_PAD 40   // what the question stays clear of the box edge, both sides
 
 static lv_obj_t *s_popup = nullptr;
@@ -67,18 +70,23 @@ static void emptySpoolAnswer(uint8_t action) {
   emptySpoolClosePopups();
 }
 
-// One button's colours, carried together so the helper stays within the
-// five-parameter rule.
-struct EsBtnStyle { uint32_t bg, bg_pressed, ink; };
-
-static void emptySpoolAddButton(lv_obj_t *box, int i, const char *text,
-                                EsBtnStyle style, lv_event_cb_t cb) {
+// One of the three answers. Its look comes from its role (ui/buttons.h), so it
+// reads like the same answer on every other screen; the way out keeps the
+// leave look of every Cancel.
+static lv_obj_t* emptySpoolAddButton(lv_obj_t *box, int i, const char *text,
+                                     lv_event_cb_t cb) {
   int y;
   emptySpoolButtonY(i, &y);
-  lv_obj_t *b = padButton(box, ES_BTN_X, y, ES_BTN_W, ES_BTN_H, style.bg, style.bg_pressed);
+  lv_obj_t *b = lv_btn_create(box);
+  lv_obj_set_size(b, ES_BTN_W, ES_BTN_H);
+  lv_obj_set_pos(b, ES_BTN_X, y);
   lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
-  padLabel(b, text, style.ink, UI_FONT_BODY);
+  lv_obj_t *lbl = lv_label_create(b);
+  lv_label_set_text(lbl, text);
+  lv_obj_set_style_text_font(lbl, UI_FONT_TITLE, 0);
+  lv_obj_center(lbl);
   lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+  return b;
 }
 
 // The trash icon, the question and the reading it was computed from.
@@ -91,8 +99,8 @@ static void emptySpoolAddHeader(lv_obj_t *box, int title_id) {
 
   lv_obj_t *title = lv_label_create(box);
   lv_label_set_text(title, T(title_id));
-  lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_INK_2), 0);
-  lv_obj_set_style_text_font(title, UI_FONT_BODY, 0);
+  lv_obj_set_style_text_color(title, lv_color_hex(UI_COL_INK), 0);
+  lv_obj_set_style_text_font(title, UI_FONT_TITLE, 0);
   lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(title, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(title, ES_BOX_W - ES_TEXT_PAD);
@@ -111,34 +119,26 @@ static void emptySpoolAddHeader(lv_obj_t *box, int title_id) {
   lv_obj_align(lbl_sub, LV_ALIGN_TOP_MID, 0, ES_SUB_Y);
 }
 
-// The three answers: archive and release, archive only, no.
+// The three answers: archive and release, archive only, not now.
 static void emptySpoolAddButtons(lv_obj_t *box) {
-  // Archive and release the tag: the positive answer, what the offer is for.
-  emptySpoolAddButton(box, 0, T(STR_EMPTY_SPOOL_YES),
-                      {UI_COL_OK_BG, UI_COL_OK_BG_PRESSED, UI_COL_OK_TEXT},
-                      [](lv_event_t *e) {
-                        logSDf("BTN: EmptySpool -> archive and release spool %d", s_spool_id);
-                        emptySpoolAnswer(EMPTY_SPOOL_ACT_RELEASE);
-                      });
-  // Archive, but keep the tag: for a tag glued to the reel that goes with it.
-  emptySpoolAddButton(box, 1, T(STR_EMPTY_SPOOL_ARCHIVE_ONLY),
-                      {UI_COL_ROW, UI_COL_ROW_PRESS_FILL, UI_COL_INK_2},
-                      [](lv_event_t *e) {
-                        logSDf("BTN: EmptySpool -> archive only spool %d", s_spool_id);
-                        emptySpoolAnswer(EMPTY_SPOOL_ACT_ARCHIVE);
-                      });
-  // No: nothing changes, and the same spool is not asked again until it moves.
-  int y;
-  emptySpoolButtonY(2, &y);
-  lv_obj_t *no = padButton(box, ES_BTN_X, y, ES_BTN_W, ES_BTN_H, UI_COL_ROW, UI_COL_ROW_PRESS_FILL);
-  lv_obj_set_style_radius(no, UI_RADIUS_BTN, 0);
-  padLabel(no, T(STR_EMPTY_SPOOL_NO), UI_COL_INK_2, UI_FONT_BODY);
-  styleLeaveButton(no);
-  lv_obj_add_event_cb(no, [](lv_event_t *e) {
-    logSDf("BTN: EmptySpool -> no, spool %d stays", s_spool_id);
+  // Archive and release the tag: the answer the offer is for. Green, as the
+  // release after the archive button: the line under the question already
+  // says when it erases the tag on the reader (Nikolai, 22.12.2026).
+  uiBtnRole(emptySpoolAddButton(box, 0, T(STR_EMPTY_SPOOL_YES), [](lv_event_t *e) {
+              logSDf("BTN: EmptySpool -> archive and release spool %d", s_spool_id);
+              emptySpoolAnswer(EMPTY_SPOOL_ACT_RELEASE);
+            }), BTN_CONFIRM);
+  // Archive, but keep the tag: the alternative that is neither go nor leave.
+  uiBtnRole(emptySpoolAddButton(box, 1, T(STR_EMPTY_SPOOL_ARCHIVE_ONLY), [](lv_event_t *e) {
+              logSDf("BTN: EmptySpool -> archive only spool %d", s_spool_id);
+              emptySpoolAnswer(EMPTY_SPOOL_ACT_ARCHIVE);
+            }), BTN_NEUTRAL);
+  // Not now: nothing changes, and the same spool is not asked again until it moves.
+  styleLeaveButton(emptySpoolAddButton(box, 2, T(STR_EMPTY_SPOOL_NO), [](lv_event_t *e) {
+    logSDf("BTN: EmptySpool -> not now, spool %d stays", s_spool_id);
     emptySpoolRefuse(s_spool_id, s_gross_g);
     emptySpoolClosePopups();
-  }, LV_EVENT_CLICKED, NULL);
+  }));
 }
 
 void emptySpoolShow(int spool_id, float gross_g) {

@@ -1,5 +1,7 @@
 #include "web/web_tag_link.h"
 
+#include <ctype.h>
+
 #include "services/tag_link.h"
 #include "services/tag_write.h"
 #include "web/web_access.h"
@@ -260,7 +262,7 @@ void tagLinkRoutes(WebServer& srv) {
     String body = srv.arg("plain");
     body.trim();
     bool digits = body.length() > 0 && body.length() <= 9;
-    for (size_t i = 0; digits && i < body.length(); i++) digits = isDigit(body[i]);
+    for (size_t i = 0; digits && i < body.length(); i++) digits = isdigit((unsigned char)body[i]) != 0;
     sendOk(srv, digits && tagLinkArchiveRequest(body.toInt()));
   });
 }

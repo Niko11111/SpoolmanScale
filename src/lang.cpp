@@ -5175,12 +5175,12 @@ const char* const STRINGS[][3] = {
   { "Nach dem Wiegen erkennt die Waage eine leere Spule (Restgewicht bis zur Leerspulen-Schwelle) und fragt, ob sie archiviert und ihr Tag freigegeben werden soll. \"Nur archivieren\" lässt den Tag an der Spule.",
     "After weighing, the scale notices an empty spool (remaining weight at or below the empty spool threshold) and asks whether to archive it and release its tag. \"Archive only\" keeps the tag on the spool.",
     "Après la pesée, la balance détecte une bobine vide (poids restant sous le seuil) et propose de l'archiver et de libérer son tag. « Archiver seulement » garde le tag." },  // STR_EMPTY_SPOOL_DETECT_INFO
-  { "Spule ist leer - archivieren und Tag freigeben?",
-    "Spool is empty - archive it and release its tag?",
-    "Bobine vide - archiver et libérer le tag ?" },  // STR_EMPTY_SPOOL_TITLE
-  { "Spule sieht leer aus - archivieren und Tag freigeben?",
-    "Spool looks empty - archive it and release its tag?",
-    "La bobine semble vide - archiver et libérer le tag ?" },  // STR_EMPTY_SPOOL_TITLE_LOOKS
+  { "Spule ist leer. Archivieren?",
+    "Spool is empty. Archive it?",
+    "Bobine vide. L'archiver ?" },  // STR_EMPTY_SPOOL_TITLE
+  { "Spule sieht leer aus. Archivieren?",
+    "Spool looks empty. Archive it?",
+    "La bobine semble vide. L'archiver ?" },  // STR_EMPTY_SPOOL_TITLE_LOOKS
   { "%.0f g Rest",
     "%.0f g left",
     "%.0f g restant" },  // STR_EMPTY_SPOOL_SUB
@@ -5190,9 +5190,9 @@ const char* const STRINGS[][3] = {
   { "Nur archivieren",
     "Archive only",
     "Archiver seulement" },  // STR_EMPTY_SPOOL_ARCHIVE_ONLY
-  { "Nein",
-    "No",
-    "Non" },  // STR_EMPTY_SPOOL_NO
+  { "Nicht jetzt",
+    "Not now",
+    "Pas maintenant" },  // STR_EMPTY_SPOOL_NO
   { "%.0f g Rest - Freigeben löscht den Tag auf dem Leser",
     "%.0f g left - releasing erases the tag on the reader",
     "%.0f g restant - libérer efface le tag du lecteur" },  // STR_EMPTY_SPOOL_SUB_ERASE
