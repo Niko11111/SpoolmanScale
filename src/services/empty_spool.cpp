@@ -15,7 +15,7 @@ bool  g_empty_spool_detect        = true;
 static int   s_offer_spool_id = 0;
 static float s_offer_gross_g  = 0.0f;
 
-// "No" was answered for this spool at this reading. The offer stays silent
+// "Not now" was answered for this spool at this reading. The offer stays silent
 // until the weight moves by EMPTY_SPOOL_RECHANGE_G or another spool lies there.
 static int   s_refused_spool_id = 0;
 static float s_refused_gross_g  = -1.0f;
@@ -41,7 +41,7 @@ void emptySpoolConsider(float gross_g) {
 
   const float remaining = emptySpoolRemainingG(gross_g, sm_spool_weight, 0.0f);
   if (!emptySpoolShouldAsk(remaining, g_empty_threshold_g, true)) return;
-  // Not nagging: after "No" the same spool stays quiet until the weight moves.
+  // Not nagging: after "Not now" the same spool stays quiet until the weight moves.
   if (s_refused_spool_id == sm_id &&
       fabsf(gross_g - s_refused_gross_g) < EMPTY_SPOOL_RECHANGE_G) return;
 

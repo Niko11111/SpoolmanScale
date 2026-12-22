@@ -631,7 +631,7 @@ STR_GH_OTA_DOWNGRADE_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_B
 # The offer popup: a 400 px box. The settings switch row is a makeListBtn row
 # with a help circle, so its title has 290 px at f16; the remaining-grams line
 # under the question is a centred caption (f12) with no width, held to the
-# box less the 40 px text pad; the three answers are 376 px buttons at f16.
+# box less the 40 px text pad; the three answers are 376 px buttons at f18.
 STR_EMPTY_SPOOL_DETECT	16	290	NEVER	src/ui/ui_common.cpp makeListBtn row title with help circle (empty_detect row)
 STR_EMPTY_SPOOL_SUB	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad
 STR_EMPTY_SPOOL_ARCHIVE_ONLY	18	334	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air, less the trash and two spaces

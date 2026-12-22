@@ -127,6 +127,14 @@ void handleConfirmPopupDeferredActions() {
     tareDropFollowUp();   // its initial weight would follow the same tare
     return;
   }
+  // The same for a weight saved by hand: a spool swapped in the pass between
+  // the tap and this one would take the weight, and the empty-spool offer,
+  // of the one before it.
+  if (job == CJ_WEIGHT && sm_id != s_job_spool_id) {
+    logSDf("Weight: %.0f g was for spool %d, spool %d is loaded now - not sent",
+           s_job_value, s_job_spool_id, sm_id);
+    return;
+  }
   switch (job) {
     case CJ_WEIGHT: {
       const int code = patchSpoolmanWeight(s_job_value);
@@ -455,7 +463,7 @@ void showSpoolWeightScope(float grams, bool measured) {
 
 void confirmQueueWeight(float netto_g, float gross_g) {
   // The numbers are taken now, the request runs on the next loop pass.
-  s_job = CJ_WEIGHT; s_job_value = netto_g; s_job_gross = gross_g;
+  s_job = CJ_WEIGHT; s_job_value = netto_g; s_job_gross = gross_g; s_job_spool_id = sm_id;
 }
 
 // Where nothing is known about the empty spool, taking it as full derives

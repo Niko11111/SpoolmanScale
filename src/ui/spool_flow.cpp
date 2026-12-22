@@ -1855,7 +1855,9 @@ static void showArchiveLeftPopup() {
     archive_left_close = true;
   }, LV_EVENT_CLICKED, NULL);
   lv_obj_t *lbl_yes = lv_label_create(btn_yes);
-  { char bb[32]; copyT(bb, sizeof(bb), STR_WP_ARCHIVE); lv_label_set_text(lbl_yes, bb); }
+  // The trash in front, as on every Archive button.
+  { char bb[48]; snprintf(bb, sizeof(bb), "%s  %s", LV_SYMBOL_TRASH, T(STR_WP_ARCHIVE));
+    lv_label_set_text(lbl_yes, bb); }
   lv_obj_set_style_text_font(lbl_yes, &lv_font_montserrat_ext_18, 0);
   lv_obj_center(lbl_yes);
   uiBtnRole(btn_yes, BTN_CONFIRM);
