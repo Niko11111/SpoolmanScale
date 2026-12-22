@@ -2354,6 +2354,31 @@ enum StringID {
   STR_EMPTY_SPOOL_ARCHIVE_ONLY,   // offer: archive, keep the tag
   STR_EMPTY_SPOOL_NO,             // offer: not now, asked again once the weight moves
   STR_EMPTY_SPOOL_SUB_ERASE,      // offer: the remaining grams, and that releasing erases the tag on the reader
+
+  // Accuracy self-test: the repeatability check in the scale menu.
+  STR_ACC_CHECK,              // the menu row and the screen title
+  STR_ACC_PUT_ON,             // "put any object on the pad"
+  STR_ACC_LIFT_OFF,           // "lift it off"
+  STR_ACC_PROGRESS,           // "%d of %d" cycles
+  STR_ACC_SPREAD_FMT,         // "Spread: %.1f g"
+  STR_ACC_ZERO_FMT,           // "Zero return: %.1f g"
+  STR_ACC_GOOD,               // the verdict: repeats well
+  STR_ACC_SLIGHT,             // the verdict: slight spread
+  STR_ACC_LARGE,              // the verdict: large spread
+  STR_ACC_AGAIN,              // button: run the test again
+
+  // Self diagnosis: the auto-tare drift watch.
+  STR_DIAG_DRIFT_BANNER,
+  STR_DIAG_DRIFT_TITLE,
+  STR_DIAG_DRIFT_TEXT,
+
+  // The drift history on the status page in the browser.
+  STR_W_C_DRIFT,              // the card title
+  STR_W_DRIFT_NOTE,           // the note under the chart
+  STR_W_DRIFT_EMPTY,          // no corrections recorded yet
+  STR_W_DRIFT_KEY,            // the chart's legend: one correction in grams
+  STR_W_DRIFT_OK,             // the verdict text: quiet
+  STR_W_DRIFT_HINT,           // the verdict text: drifting
   STR_COUNT
 };
 

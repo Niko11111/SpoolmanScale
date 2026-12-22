@@ -31,6 +31,7 @@ enum DiagCode : uint8_t {
   DIAG_SCALE_ZERO_OFF,      // first settled reading after boot far below zero
   DIAG_LOAD_NOTICE,         // at or over the load cell's rated load (issue #116)
   DIAG_LOAD_OVER,           // over its safe overload: out of range, not written
+  DIAG_SCALE_DRIFT,         // auto-tare keeps correcting a zero that wanders
 };
 
 // What the popup offers besides "Later". Deliberately small: an action the

@@ -102,6 +102,7 @@
 #include "ui/diag_banner.h"
 #include "ui/ams_assign_popup.h"
 #include "ui/second_tag_popup.h"
+#include "ui/accuracy_check.h"
 #include "ui/ams_assign_screen.h"
 #include "ui/filaman_fields_screen.h"
 #include "ui/backend_screen.h"
@@ -895,6 +896,14 @@ void appLoop() {
     show_factor_pending = false;
     showFactorScreen();
   }
+  if (show_accuracy_check_pending) {
+    show_accuracy_check_pending = false;
+    showAccuracyCheck();
+  }
+  if (accuracy_check_back_pending) {
+    accuracy_check_back_pending = false;
+    accuracyCheckClose();
+  }
   // "Check again" in the diagnosis popup. The bus probe belongs to the loop
   // task, so the popup only asked - this is where it happens. The full sweep
   // refreshes the line the status page and the boot log share; the diagnosis
@@ -1669,6 +1678,10 @@ void appLoop() {
     scaleAutoTareTick(!tag_present && !aw_adopted && !idSpoolActive() && !calibrating && !isConfirmPopupOpen() &&
                       !isTareEntryOpen() && !isSpoolWeightScopeOpen() && g_spool_offset_g == 0.0f,
                       scale_filter_full ? (hi - lo) : 0.0f);
+
+    // The repeatability self-test, driven from the same sample so it judges
+    // the same window the diagnosis does. A no-op while it is not on screen.
+    accuracyCheckTick(scale_weight_g, scale_filter_full ? (hi - lo) : 0.0f);
 
     // Keep the reference fresh only while the tag is genuinely being read.
     // The guard used to ask nfc_absent_count, which is written to 0 at every

@@ -17,6 +17,11 @@ extern bool show_empty_thresh_pending;
 extern bool show_factor_pending;
 // The load cell picker, opened from its row in Spools & scale (ui/load_cell_ui.h).
 extern bool show_load_cell_pending;
+// The repeatability self-test, opened from the scale menu's "Check accuracy"
+// row. Built on the loop; its Back and its close also run on the loop, because
+// both delete the screen the button sits on.
+extern bool show_accuracy_check_pending;
+extern bool accuracy_check_back_pending;
 // The calibration reset was confirmed. Deferred like every other write reached
 // from an LVGL callback, and because it rebuilds the screen the button sits on.
 extern bool cal_reset_pending;

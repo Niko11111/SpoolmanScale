@@ -11,6 +11,7 @@
 #include "lang.h"
 #include "hardware/scale.h"
 #include "services/load_cell.h"
+#include "services/drift_watch.h"
 #include "services/user_options.h"
 #include "services/zero_check.h"
 
@@ -167,6 +168,11 @@ void diagnosticsTick() {
   } else if (scale_ready && scale_filter_full &&
              held(noisy_since, DIAG_NOISE_SUSTAIN_MS)) {
     next = DIAG_SCALE_NOISY;
+  } else if (scale_ready && driftWatchHint()) {
+    // The slow, silent fault: auto-tare corrects a zero that keeps moving.
+    // Last of the scale findings, so a broken wire outranks a wandering cell.
+    // Only while auto-tare is on (driftWatchHint reads g_auto_tare).
+    next = DIAG_SCALE_DRIFT;
   }
 
   // One line per change, never per tick. A device sitting on a stable
@@ -221,6 +227,7 @@ int diagBannerString(DiagCode c) {
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_BANNER;
     case DIAG_LOAD_NOTICE:        return STR_DIAG_LOAD_NOTICE_BANNER;
     case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_BANNER;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_BANNER;
     default:                      return STR_DIAG_UNCAL_BANNER;
   }
 }
@@ -237,6 +244,7 @@ int diagTitleString(DiagCode c) {
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TITLE;
     case DIAG_LOAD_NOTICE:        return STR_DIAG_LOAD_NOTICE_TITLE;
     case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_TITLE;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_TITLE;
     default:                      return STR_DIAG_UNCAL_TITLE;
   }
 }
@@ -256,6 +264,7 @@ int diagTextString(DiagCode c) {
                                          ? STR_DIAG_LOAD_NOTICE_SMALL_TEXT
                                          : STR_DIAG_LOAD_NOTICE_TEXT;
     case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_TEXT;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_TEXT;
     default:                      return STR_DIAG_UNCAL_TEXT;
   }
 }
@@ -302,6 +311,7 @@ const char *diagName(DiagCode c) {
     case DIAG_SCALE_ZERO_OFF:     return "zero point off";
     case DIAG_LOAD_NOTICE:        return "load cell at rated load";
     case DIAG_LOAD_OVER:          return "load cell over safe overload";
+    case DIAG_SCALE_DRIFT:        return "zero drifts";
   }
   return "?";
 }

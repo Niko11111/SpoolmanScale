@@ -214,6 +214,12 @@ jobs:
       - name: Test empty spool rules
         run: python3 test/test_empty_spool_rules.py
 
+      - name: Test accuracy self-test rules
+        run: python3 test/test_accuracy_rules.py
+
+      - name: Test drift watch rules
+        run: python3 test/test_drift_rules.py
+
   build:
     name: Build ${{ matrix.env }}
     runs-on: ubuntu-latest
