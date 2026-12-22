@@ -10,6 +10,7 @@
 #include "lang.h"
 #include "ota_browser.h"
 #include "scale_menu.h"
+#include "services/settings_registry.h"
 #include "hardware/climate_sensor.h"
 #include "services/drying_climate_rules.h"
 #include "services/drying_config.h"
@@ -141,9 +142,9 @@ void showDryingReminderScreen() {
   buildSubHeader(scr_drying_reminder, T(STR_DRYING_REMINDER_TITLE),
     [](lv_event_t *e){ logSD("BTN: Back -> Scale");
       if (scr_drying_reminder) { lv_obj_del(scr_drying_reminder); scr_drying_reminder = nullptr; }
-      if (scr_scale_sub) { lv_obj_del(scr_scale_sub); scr_scale_sub = nullptr; }
-      buildScaleSubScreen();
-      lv_obj_clear_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN);
+      // The top list holds the drying row, also when the browser opened this
+      // page over a list one level down.
+      scaleMenuShowPage(SEC_SCALE);
     });
 
   // What the page means and how the climate counts, where there are

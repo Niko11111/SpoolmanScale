@@ -20,6 +20,7 @@
 #include "services/backend_job.h"
 #include "services/breadcrumb.h"
 #include "services/list_limits.h"
+#include "services/load_cell.h"
 #include "services/server_reach.h"
 #include "services/spool_start.h"
 #include "services/spool_cache.h"
@@ -158,6 +159,9 @@ bool finishCopyFlow(int new_spool_id, const char* tray_uuid_override) {
 void doCopySpoolCreate(int template_spool_id, int template_filament_id,
                        float template_initial, float template_spool_w, float price) {
   if (!wifi_ok) return;
+  // The copy starts with what lies on the pad, like a new spool from a tag:
+  // out of the load cell's range nothing is created (services/load_cell.h).
+  if (!loadCellMayWrite(scaleSnapshotG(), "copied spool")) return;
   // The template's empty spool is one someone stored, at whichever level
   // spoolTare() found it: the reading is weighed against it, and a full copy
   // files what it weighs as its full weight (spool_start.h).
@@ -309,7 +313,8 @@ static bool copyListBuild(JsonDocument& doc, bool archived, const char* material
     // Not a tag here, and deliberately emptied rather than left alone:
     // link_spools[] lives in PSRAM and is not zeroed, and the shared list
     // builders skip every row that is already bound, see linkSpoolBound().
-    for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++) s.tag_values[f][0] = '\0';
+    for (uint8_t f = 0; f < TAG_FIELD_COUNT; f++) s.tag_values[f][0] = '\0';
+    s.listed_bound = false;   // the copy list keeps its order by name
     strncpy(s.name,     spool["filament"]["name"]           | "", sizeof(s.name)-1);
     s.name[sizeof(s.name)-1] = '\0';
     strncpy(s.vendor,   spool["filament"]["vendor"]["name"] | "", sizeof(s.vendor)-1);

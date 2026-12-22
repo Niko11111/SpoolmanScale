@@ -272,6 +272,8 @@ static const char APP_CSS[] PROGMEM =
       ".field label{font-size:13px;color:var(--ink-2)}"
       ".hint{font-size:12px;color:var(--ink-soft);line-height:1.55}"
       ".inrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}"
+      // The display above outranks the browser's own [hidden] rule.
+      ".inrow[hidden]{display:none}"
       "input[type=text],input[type=password],input[type=number],input[type=file],select{"
       "flex:1;min-width:0;background:var(--ground);border:1px solid var(--line);"
       "border-radius:9px;color:var(--ink);font:inherit;font-size:14px;padding:9px 12px}"

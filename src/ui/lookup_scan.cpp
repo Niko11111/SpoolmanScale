@@ -235,6 +235,7 @@ static void buildArchiveFilter(JsonDocument& filter2) {
   f2["archived"] = true;
   for (uint8_t i = 0; i < TAG_FIELD_EXTRA_COUNT; i++)
     f2["extra"][tagFieldSpec(i).key] = true;
+  f2["tags"][0]["uid"] = true;
 }
 
 void lookupScanBegin(const LookupCtx& c, const JsonDocument& filter) {

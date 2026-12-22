@@ -99,6 +99,13 @@ static int compareLinkSpools(const void* a, const void* b) {
   const UnlinkedSpool* x = (const UnlinkedSpool*)a;
   const UnlinkedSpool* y = (const UnlinkedSpool*)b;
 
+  // Free spools before the ones that already have a tag, even before an
+  // article match: those are offered for a second tag only, and a new spool
+  // must not drown among them (issue #125). The copy list marks none, its
+  // order stays as it was. The vendor and material pickers inherit this, so
+  // a maker with free spools comes before one whose spools are all bound.
+  if (x->listed_bound != y->listed_bound) return x->listed_bound ? 1 : -1;
+
   // An exact product match first, whatever its vendor or name: it is the
   // spool the tag is most likely to belong to.
   if (x->article_hit != y->article_hit) return x->article_hit ? -1 : 1;
@@ -122,6 +129,16 @@ static int compareLinkSpools(const void* a, const void* b) {
 // never in a button callback - backendHasCardUidsField() can reach the network
 // on the first call, and it is the same answer patchSpoolTag() decides on.
 static bool link_cu_ok = false;
+// Whether the list keeps spools that already have a tag: wherever a second one
+// can be added, so the tag on the other flange can be linked from the list.
+// The list field above, or Spoolman's own relation on a server that has it
+// (tagFieldHoldsSeveral()) - there a link adds a tag and replaces none.
+static bool link_keep_bound = false;
+
+static void linkSettleKeepBound() {
+  link_keep_bound = link_cu_ok || (tagFieldIsNative() && tagFieldHoldsSeveral());
+}
+
 
 UnlinkedSpool* link_spools = nullptr;  // PSRAM-allocated at fetch time, freed after link flow
 int            link_spool_count = 0;
@@ -301,6 +318,12 @@ unsigned long link_tag_first_seen_ms = 0;       // time of first detection
 // Not static: the tag lookup hands it to the list cache together with the
 // inventory it has just scanned, so that there stays one version of this rule.
 bool spoolHasAnyTag(JsonObjectConst spool) {
+  // Spoolman's own tag relation (0.27) binds a spool as much as any extra
+  // field does. Without this every spool bound only there counted as free
+  // (issue #125, Jensilein). Every list that feeds this asks for tags[].uid.
+  JsonArrayConst native = spool["tags"];
+  if (!native.isNull() && native.size() > 0) return true;
+
   JsonObjectConst extra = spool["extra"];
   if (extra.isNull()) return false;
 
@@ -343,11 +366,17 @@ static void linkFillTagValues(UnlinkedSpool& s, JsonObjectConst spool) {
              key, s.id, (int)v.length());
     }
   }
+  // Spoolman's own tags into the slot the row keeps for them. Only read here:
+  // no write takes its values from this slot, linkTargetValues() hands on the
+  // extra fields alone.
+  nativeTagsJoin(spool, s.tag_values[TAG_FIELD_NATIVE], CARD_UIDS_MAX, s.id);
+  s.listed_bound = spoolHasAnyTag(spool);
 }
 
-// True when any tag field of this spool holds something, whichever one it is.
+// True when any tag field of this spool holds something, whichever one it is,
+// Spoolman's own tags included.
 static bool linkSpoolBound(const UnlinkedSpool& s) {
-  for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++)
+  for (uint8_t f = 0; f < TAG_FIELD_COUNT; f++)
     if (s.tag_values[f][0]) return true;
   return false;
 }
@@ -367,7 +396,7 @@ static bool linkSpoolBound(const UnlinkedSpool& s) {
 // archived list dropped exactly the roll that is bought again.
 static bool linkSpoolSkip(const UnlinkedSpool& s) {
   if (copy_flow_via_list) return false;
-  if (link_cu_ok) return false;
+  if (link_keep_bound) return false;
   return linkSpoolBound(s);
 }
 
@@ -466,7 +495,7 @@ static LinkFilterVerdict linkFilterVerdict(JsonObjectConst spool, bool is_bambu,
   // Nor in the copy flow at all: a spool that already has its tag is the usual
   // template - the one on the shelf that is being bought again - and the
   // Bambu copy list never hid it either.
-  if (!archived_only && !copy_flow_via_list && !link_cu_ok && spoolHasAnyTag(spool))
+  if (!archived_only && !copy_flow_via_list && !link_keep_bound && spoolHasAnyTag(spool))
     return LINK_SKIP_TAG;
 
   if (!is_bambu) return LINK_KEEP;
@@ -575,8 +604,9 @@ LinkFetch fetchAllSpoolsForLink(bool is_bambu, const char* material_filter, bool
   { const bool is_list = tagFieldIsList();
     const bool present = is_list && backendHasExtraField(tagFieldKey());
     link_cu_ok = is_list && g_card_uids_write && present;
-    logSDf("link fetch: append=%d (field=%s list=%d write=%d present=%d)",
-           link_cu_ok ? 1 : 0, tagFieldKeyName(), is_list ? 1 : 0,
+    linkSettleKeepBound();
+    logSDf("link fetch: append=%d keep_bound=%d (field=%s list=%d write=%d present=%d)",
+           link_cu_ok ? 1 : 0, link_keep_bound ? 1 : 0, tagFieldKeyName(), is_list ? 1 : 0,
            g_card_uids_write ? 1 : 0, present ? 1 : 0); }
 
   logSDf("link fetch: is_bambu=%d material_filter='%s' archived_only=%d",
@@ -601,6 +631,8 @@ LinkFetch fetchAllSpoolsForLink(bool is_bambu, const char* material_filter, bool
   // flow has to see that whichever one the user has selected right now.
   for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++)
     fL["extra"][tagFieldSpec(f).key] = true;
+  // And Spoolman's own relation, which binds a spool as well (#125).
+  fL["tags"][0]["uid"] = true;
   fL["filament"]["id"] = true;
   fL["filament"]["name"] = true;
   fL["filament"]["material"] = true;
@@ -790,7 +822,9 @@ static bool linkFetchBuild(JsonDocument& doc, bool from_cache, bool is_bambu,
     s.from_cache = from_cache;
     s.article_hit = linkArticleHit(spool);
     if (from_cache) {
-      for (uint8_t f = 0; f < TAG_FIELD_EXTRA_COUNT; f++) s.tag_values[f][0] = '\0';
+      for (uint8_t f = 0; f < TAG_FIELD_COUNT; f++) s.tag_values[f][0] = '\0';
+      // The placeholder says bound or not, and that is all the order needs.
+      s.listed_bound = spoolHasAnyTag(spool);
     } else {
       linkFillTagValues(s, spool);
     }
@@ -1158,7 +1192,7 @@ static LinkRowRefresh linkRefreshRow(int idx) {
     return LINK_ROW_CHANGED;
   }
   const bool bound = spoolHasAnyTag(spool);
-  if (bound && !link_cu_ok && !copy_flow_via_list) {
+  if (bound && !link_keep_bound && !copy_flow_via_list) {
     // It would never have been in this list. Only this one row of the cache
     // was wrong, so only that is put right: the list that follows comes out of
     // the cache again, without the spool.
@@ -1242,6 +1276,16 @@ static bool      s_move_is_bambu   = false;
 static bool      s_move_additional = false;  // it was the second tag
 static char      s_move_uid[40]    = "";
 
+// The spool a moved tag left behind, offered for archiving once the move is
+// through. The check reads the backend's stored remaining weight, never the
+// pad, so a refill already on the pad says nothing about the old spool.
+static lv_obj_t *scr_archive_left        = nullptr;
+static bool      archive_left_pending    = false;
+static bool      archive_left_close      = false;
+static bool      archive_left_yes        = false;
+static int       archive_left_id         = 0;
+static bool      archive_left_empty      = false;   // "is empty" vs "also archive?"
+
 // What the popup shows of each spool: id, vendor, material, name, and the
 // colour as a swatch. Fetched when the question is about to be asked, so the
 // user decides between two spools they can recognise, not between two ids.
@@ -1305,6 +1349,7 @@ static unsigned long s_remote_link_ms = 0;
 #define REMOTE_LINK_EXPECT_MS  20000UL
 
 bool isSpoolFlowTagMoveOpen() { return scr_tag_move != nullptr; }
+bool isSpoolFlowArchiveLeftOpen() { return scr_archive_left != nullptr; }
 
 void spoolFlowExpectRemoteLink() {
   s_remote_link_ms = millis() ? millis() : 1;
@@ -1534,11 +1579,9 @@ bool doLinkPatchUid(int spool_id, bool is_bambu, const char* link_uuid) {
   // Asked before the reload below, because the answer to it is already in.
   if (patchSpoolTagTakeNativeMissing()) nativemissing_pending = true;
 
-  // The next list comes out of the cache, and this spool is no longer free.
-  // Not for Spoolman's own tag relation: spoolHasAnyTag() does not see it, so
-  // a downloaded list keeps offering such a spool, and the cache has to say
-  // what a download would say - no more and no less.
-  if (!tagFieldSelected().is_native) spoolCacheSetBound(spool_id, true);
+  // The next list comes out of the cache, and this spool is no longer free:
+  // spoolHasAnyTag() sees Spoolman's own tags too, so a download says the same.
+  spoolCacheSetBound(spool_id, true);
 
   // And the uid index learns the tag it has just watched being bound. The
   // searches find it from now on, but the index must not be what calls it
@@ -1738,6 +1781,118 @@ static void runTagMove() {
     link_tag_uid[sizeof(link_tag_uid) - 1] = '\0';
     doLinkPatch(s_move_spool_id, s_move_is_bambu);
   }
+}
+
+// ------------------------------------------------------------------
+//  Archiving the spool a moved tag left behind (issue #121)
+// ------------------------------------------------------------------
+
+// What to offer for the spool a tag just moved off: 1 reads empty, 2 still
+// holds filament (the "also archive" choice), 0 nothing. Read from the backend
+// so a refill already on the pad says nothing about the spool left behind.
+static int leftSpoolArchiveKind(int spool_id) {
+  if (!wifi_ok || spool_id <= 0) return 0;
+  // BSS, not the loop-task stack: the struct is 264 bytes and the loop task
+  // has 16 kB, see spool_detail.h.
+  static AmsSpoolDetail d;
+  if (backendGetSpoolDetail(spool_id, d) != 200 || !d.found) return 0;
+  return spoolArchiveOfferKind(d, g_empty_threshold_g);
+}
+
+// After a move succeeded, ask about the spool the tag came off. The popup
+// itself is built on the next pass, like the move question before it.
+static void offerArchiveLeftSpool() {
+  const int kind = leftSpoolArchiveKind(s_move_from_id);
+  if (kind == 0) return;
+  archive_left_id      = s_move_from_id;
+  archive_left_empty   = (kind == 1);
+  archive_left_pending = true;
+}
+
+static void showArchiveLeftPopup() {
+  // The archive question's look (confirm_popup.cpp): the house box and scrim.
+  const int box_w = 400, box_h = archive_left_empty ? 210 : 240;
+  const int btn_w = 170, btn_h = 56;
+  lv_obj_t *box = uiPopupBox(&scr_archive_left, box_w, box_h);
+
+  lv_obj_t *icon = lv_label_create(box);
+  lv_label_set_text(icon, LV_SYMBOL_TRASH);
+  lv_obj_set_style_text_color(icon, lv_color_hex(UI_COL_ARCHIVE_TEXT), 0);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_ext_24, 0);
+  lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 14);
+
+  lv_obj_t *lbl_q = lv_label_create(box);
+  { char qb[96];
+    snprintf(qb, sizeof(qb),
+             T(archive_left_empty ? STR_ARCHIVE_LEFT_ASK : STR_ARCHIVE_LEFT_ALSO),
+             archive_left_id);
+    lv_label_set_text(lbl_q, qb); }
+  lv_obj_set_style_text_color(lbl_q, lv_color_hex(UI_COL_INK), 0);
+  lv_obj_set_style_text_font(lbl_q, &lv_font_montserrat_ext_18, 0);
+  lv_obj_set_style_text_align(lbl_q, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(lbl_q, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(lbl_q, box_w - 40);
+  lv_obj_align(lbl_q, LV_ALIGN_TOP_MID, 0, 54);
+
+  if (!archive_left_empty) {
+    lv_obj_t *lbl_h = lv_label_create(box);
+    lv_label_set_text(lbl_h, T(STR_ARCHIVE_LEFT_HINT));
+    lv_obj_set_style_text_color(lbl_h, lv_color_hex(UI_COL_INK_SOFT), 0);
+    lv_obj_set_style_text_font(lbl_h, &lv_font_montserrat_ext_14, 0);
+    lv_obj_set_style_text_align(lbl_h, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(lbl_h, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(lbl_h, box_w - 40);
+    lv_obj_align(lbl_h, LV_ALIGN_TOP_MID, 0, 118);
+  }
+
+  const int btn_y = box_h - btn_h - 18;
+  lv_obj_t *btn_yes = lv_btn_create(box);
+  lv_obj_set_size(btn_yes, btn_w, btn_h);
+  lv_obj_set_pos(btn_yes, 12, btn_y);
+  lv_obj_set_style_radius(btn_yes, UI_RADIUS_BTN, 0);
+  lv_obj_add_event_cb(btn_yes, [](lv_event_t *e) {
+    archive_left_yes   = true;
+    archive_left_close = true;
+  }, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *lbl_yes = lv_label_create(btn_yes);
+  // The trash in front, as on every Archive button.
+  { char bb[48]; snprintf(bb, sizeof(bb), "%s  %s", LV_SYMBOL_TRASH, T(STR_WP_ARCHIVE));
+    lv_label_set_text(lbl_yes, bb); }
+  lv_obj_set_style_text_font(lbl_yes, &lv_font_montserrat_ext_18, 0);
+  lv_obj_center(lbl_yes);
+  uiBtnRole(btn_yes, BTN_CONFIRM);
+
+  lv_obj_t *btn_no = lv_btn_create(box);
+  lv_obj_set_size(btn_no, btn_w, btn_h);
+  lv_obj_set_pos(btn_no, box_w - btn_w - 12, btn_y);
+  lv_obj_set_style_radius(btn_no, UI_RADIUS_BTN, 0);
+  lv_obj_set_style_shadow_width(btn_no, 0, 0);
+  lv_obj_add_event_cb(btn_no, [](lv_event_t *e) {
+    archive_left_close = true;
+  }, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *lbl_no = lv_label_create(btn_no);
+  { char cb[32]; copyT(cb, sizeof(cb), STR_CANCEL); lv_label_set_text(lbl_no, cb); }
+  lv_obj_set_style_text_font(lbl_no, &lv_font_montserrat_ext_18, 0);
+  lv_obj_center(lbl_no);
+  styleLeaveButton(btn_no);
+
+  logSDf("SHOW: ArchiveLeftPopup spool %d (%s)", archive_left_id,
+         archive_left_empty ? "empty" : "still has filament");
+}
+
+// Archives the spool the tag moved off, straight through the backend. The spool
+// is not on the pad, so patchArchiveSpool() - which works on sm_* - is not it.
+static void runArchiveLeft() {
+  const int id = archive_left_id;
+  archive_left_id = 0;
+  const int code = serverReachNote(backendPatchArchiveSpool(cfg_spoolman_base, id), true);
+  logSDf("ARCHIVE LEFT: spool %d HTTP %d", id, code);
+  const bool ok = backendWriteOk(code);
+  if (ok) spoolCacheForget("spool archived, its tag moved on");
+  char idbuf[12];
+  snprintf(idbuf, sizeof(idbuf), "%d", id);
+  showInfoPopupArg(STR_WP_ARCHIVE, ok ? STR_ARCHIVE_LEFT_DONE : STR_ARCHIVE_LEFT_FAILED,
+                   idbuf, ok ? INFO_DONE : INFO_WARN);
 }
 
 // ============================================================
@@ -2068,6 +2223,7 @@ void linkIdLookupAndPatch(int entered_id, bool is_bambu) {
   // The ID path skips the list fetch, so it has to settle this for itself.
   link_cu_ok = tagFieldIsList() && g_card_uids_write &&
                backendHasExtraField(tagFieldKey());
+  linkSettleKeepBound();
 
   JsonDocument doc;
   DeserializationError err = DeserializationError::Ok;
@@ -2208,7 +2364,17 @@ void linkIdLookupAndPatch(int entered_id, bool is_bambu) {
   } else if (existing_cu.length() > 0) {
     a_tag = existing_cu;
   } else {
-    ask_a = false;
+    // Spoolman's own tags bind the spool as well (#125). Adding to them is
+    // what a link does where they take a second tag; elsewhere the question
+    // is the one any other bound spool gets.
+    char native[CARD_UIDS_MAX];
+    nativeTagsJoin(doc.as<JsonObjectConst>(), native, sizeof(native), entered_id);
+    if (native[0]) {
+      a_tag = native;
+      a_add = link_keep_bound;
+    } else {
+      ask_a = false;
+    }
   }
 
   // The Bambu tag against the spool typed in, by the verdict every other link
@@ -2632,6 +2798,14 @@ static void showLinkConfirmPopup(int idx) {
       // is already bound and that nothing will be replaced.
       showWarnPopupA(link_spools[cidx].id, linkTargetBase(link_spools[cidx].id),
                      link_flow_is_bambu, "", true);
+    } else if (link_keep_bound && linkSpoolBound(link_spools[cidx])) {
+      // The same question where Spoolman's own relation takes the second tag,
+      // which used to add it without one (#125). The row was read fresh
+      // behind the tap (linkRefreshRow()), so its tags are the server's.
+      const UnlinkedSpool& row = link_spools[cidx];
+      const char* have = row.tag_values[TAG_FIELD_NATIVE][0]
+                       ? row.tag_values[TAG_FIELD_NATIVE] : linkTargetBase(row.id);
+      showWarnPopupA(row.id, have ? have : "", link_flow_is_bambu, "", true);
     } else {
       // The id is copied now; the list it came from may be freed before
       // the handler runs.
@@ -2687,10 +2861,14 @@ static bool linkWeightHit(const UnlinkedSpool& s, float gross) {
 
 // Order of the rows in the final list: article number and weight, article
 // number only, weight only, the rest. Within one rank the fetch's order stands.
-static int linkRowRank(bool article_hit, bool weight_hit) {
-  return (article_hit ? 2 : 0) + (weight_hit ? 1 : 0);
+// A spool that already has a tag comes after all of those (#125), unless it
+// is the one on the pad by its weight: that is the spool a second tag is
+// being added to.
+static int linkRowRank(const UnlinkedSpool& s, bool weight_hit) {
+  const int by_hits = (s.article_hit ? 2 : 0) + (weight_hit ? 1 : 0);
+  return (!s.listed_bound || weight_hit) ? 4 + by_hits : by_hits;
 }
-#define LINK_ROW_RANKS 4
+#define LINK_ROW_RANKS 8
 
 void showFilteredSpoolList(const char* vendor_name, const char* material_prefix, const char* material_full) {
   crumbSet("spool list build");
@@ -2856,7 +3034,7 @@ void showFilteredSpoolList(const char* vendor_name, const char* material_prefix,
     // The same question the count above asked, asked once.
     if (!linkRowMatches(s, vendor_name, material_prefix, material_full)) continue;
     const bool weight_hit = linkWeightHit(s, gross);
-    if (linkRowRank(s.article_hit, weight_hit) != rank) continue;
+    if (linkRowRank(s, weight_hit) != rank) continue;
 
     // Past the internal reserve the row is built in PSRAM, see
     // lvListRowFits(); it stops only when PSRAM runs short.
@@ -2981,8 +3159,11 @@ int linkSuggestCandidates(LinkCandidate* out, int max) {
     const int rank = LINK_ROW_RANKS - 1 - k / link_spool_count;
     const UnlinkedSpool& s = link_spools[k % link_spool_count];
     if (!linkRowMatches(s, "", "", "")) continue;
+    // The card says "without a tag". The list keeps bound spools where a
+    // second tag can be added; that stays the list's offer, not the card's.
+    if (s.listed_bound) continue;
     const bool weight_hit = linkWeightHit(s, gross);
-    if (linkRowRank(s.article_hit, weight_hit) != rank) continue;
+    if (linkRowRank(s, weight_hit) != rank) continue;
     if (tagSpoolCompare(g_tag.material, g_tag.color_hex, s.material, s.name, s.vendor,
                         s.color_hex, s.article_hit).any()) continue;
     if (total < max) candidateFromRow(out[total], s, weight_hit);
@@ -3020,8 +3201,9 @@ int linkSuggestOwnSpool(const TagOwnSpool& tag, LinkCandidate* out) {
     const UnlinkedSpool& s = link_spools[i];
     if (s.id != tag.spool_id) continue;
     // Unbound, also where the field takes a list: the card says "this spool
-    // without a tag", and a spool that has one is not that.
-    if (!linkRowMatches(s, "", "", "") || linkSpoolBound(s)) break;
+    // without a tag", and a spool that has one is not that. listed_bound and
+    // not the tag values: a row out of the cache carries none.
+    if (!linkRowMatches(s, "", "", "") || s.listed_bound) break;
     if (ownTagDiffers(tag, s)) { why = "another filament than the tag's"; break; }
     candidateFromRow(*out, s, linkWeightHit(s, linkListGross()));
     found = 1;
@@ -3623,7 +3805,7 @@ void hideSpoolFlowOverlays() {
   lv_obj_t *const link_scr[] = {
     scr_link_entry, scr_link_warn_a, scr_link_warn_b,
     scr_link_vendor, scr_link_mat, scr_link_mat_sub, scr_link_spools,
-    scr_link_list, scr_link_confirm, scr_tag_move,
+    scr_link_list, scr_link_confirm, scr_tag_move, scr_archive_left,
     scr_copy_entry, scr_copy_list, scr_copy_confirm, tagCreatePopupScreen(), dbPickScreen(),
     unknownSpoolPopupScreen()
   };
@@ -3645,6 +3827,7 @@ void deleteSpoolFlowOverlays() {
   dbPickClose();
   releaseScreen(&scr_link_confirm);
   releaseScreen(&scr_tag_move);
+  releaseScreen(&scr_archive_left);
   releaseScreen(&scr_copy_entry);
   releaseScreen(&scr_copy_list);
   releaseScreen(&scr_copy_confirm);
@@ -3809,7 +3992,30 @@ void handleSpoolFlowDeferredActions() {
     releaseScreen(&scr_tag_move);
     if (tagmove_yes_pending) {
       tagmove_yes_pending = false;
+      s_last_link_ok = false;
       runTagMove();
+      // The move went through: offer to archive the spool it left behind. The
+      // check reads the backend, so it runs here on the loop, not in a callback.
+      if (s_last_link_ok) offerArchiveLeftSpool();
+    }
+  }
+
+  // ---- the spool a moved tag left behind --------------------------------
+  // Held back while the move's own follow-ups (the tag write, the second tag)
+  // are still armed or their question is up, so the two never stack. In the
+  // common case (both switches off) nothing is armed and the question shows
+  // straight after the move, as the issue asks.
+  if (archive_left_pending && tagwrite_after_link_id == 0 &&
+      secondtag_after_link_id == 0 && !uiModalWaiting()) {
+    archive_left_pending = false;
+    showArchiveLeftPopup();
+  }
+  if (archive_left_close) {
+    archive_left_close = false;
+    releaseScreen(&scr_archive_left);
+    if (archive_left_yes) {
+      archive_left_yes = false;
+      runArchiveLeft();
     }
   }
 

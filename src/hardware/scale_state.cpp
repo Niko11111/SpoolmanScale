@@ -14,6 +14,7 @@
 #include "hardware/scale_record.h"
 #include "hardware/sd_logger.h"
 #include "services/diagnostics.h"
+#include "services/drift_watch.h"
 #include "services/zero_check.h"
 #include <math.h>
 
@@ -145,6 +146,9 @@ void scaleAutoTareTick(bool allowed, float spread_g) {
                 tare_count, w, tare_sum_g, up_min);
   logSDf("Auto-tare #%u: zero moved by %+.2f g (%+.2f g in %lu min since boot)",
          tare_count, w, tare_sum_g, up_min);
+  // The drift watch keeps each correction so the "week over week" view and the
+  // web chart have something to read; it judges the records on its own.
+  driftWatchRecord(w);
 }
 
 

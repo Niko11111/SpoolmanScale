@@ -121,11 +121,11 @@ void showDiagPopup(DiagCode c) {
   // event nested inside lv_timer_handler(), and the buffer only has to live
   // until lv_label_set_text() has copied it into the label's own storage.
   static char ibuf[DIAG_TEXT_BUF];
-  // Only the noisy text carries a placeholder, and it wants the threshold it
-  // actually tripped rather than a number repeated in prose. snprintf ignores
-  // the extra argument for every other text, which is why they can all go
-  // through the same call.
-  snprintf(ibuf, sizeof(ibuf), T(diagTextString(c)), (int)DIAG_NOISE_G);
+  // The noisy text and the two load texts carry one number (diagTextArg()):
+  // the threshold it actually tripped, the cell's limit, rather than a number
+  // repeated in prose. snprintf ignores the argument for every other text,
+  // which is why they can all go through the same call.
+  snprintf(ibuf, sizeof(ibuf), T(diagTextString(c)), diagTextArg(c));
   lv_label_set_text(info, ibuf);
   lv_obj_set_style_text_color(info, lv_color_hex(UI_COL_INK_2), 0);
   lv_obj_set_style_text_font(info, &lv_font_montserrat_ext_14, 0);

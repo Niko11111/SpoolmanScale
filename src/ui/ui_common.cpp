@@ -1,4 +1,5 @@
 #include "ui_common.h"
+#include "ui/tap_guard.h"
 #include "navigation.h"
 
 #include <cstdio>
@@ -12,6 +13,7 @@
 #include "ams_detail_popup.h"
 #include "climate_screen.h"
 #include "confirm_popup.h"
+#include "empty_spool_popup.h"
 #include "info_popup.h"
 #include "second_tag_popup.h"
 #include "spool_flow.h"
@@ -45,8 +47,10 @@ bool uiModalWaiting() {
       || isSpoolFlowLinkEntryOpen()
       || isSecondTagPopupOpen()
       || isSpoolFlowTagMoveOpen()
+      || isSpoolFlowArchiveLeftOpen()
       || isAmsAssignPopupOpen()
-      || isAmsDetailPopupOpen();
+      || isAmsDetailPopupOpen()
+      || isEmptySpoolPopupOpen();
 }
 
 // The hue a swatch is drawn in: its own, or glass for a filament that names
@@ -211,6 +215,9 @@ lv_obj_t* makeListBtn(lv_obj_t* list, const char* ico_sym, const char* title,
   lv_obj_add_style(btn, &s_lb_frame, 0);
   if (toggle_active) lv_obj_add_style(btn, &s_lb_frame_active, 0);
   lv_obj_add_style(btn, &s_lb_pressed, LV_STATE_PRESSED);
+  // First of its callbacks, so a press that only stopped the list never
+  // reaches the caller's.
+  uiTapGuard(btn);
 
   lv_obj_t *ico = lv_label_create(btn);
   lv_label_set_text(ico, ico_sym);
@@ -570,7 +577,13 @@ static void openFromRow(SettingScreen opens) {
     case OPEN_TAG_READ:        show_tagread_pending         = true; break;
     case OPEN_LAST_USED:       show_lastused_pending        = true; break;
     case OPEN_BAG:             show_bag_pending             = true; break;
+    case OPEN_EMPTY_THRESHOLD: show_empty_thresh_pending    = true; break;
     case OPEN_CALIBRATE:       show_factor_pending          = true; break;
+    case OPEN_LOAD_CELL:       show_load_cell_pending       = true; break;
+    case OPEN_ACCURACY:        show_accuracy_check_pending  = true; break;
+    case OPEN_SCALE_PAGE_TAGS:
+    case OPEN_SCALE_PAGE_EMPTY:
+    case OPEN_SCALE_PAGE_SETUP: scale_page_pending = settingPageSection(opens); break;
     // Asks first; the reset itself runs on the loop (cal_reset_pending).
     case OPEN_CAL_RESET: {
       char ask[64]; copyT(ask, sizeof(ask), STR_CAL_RESET_CONFIRM);
@@ -598,7 +611,7 @@ static void settingRowClicked(lv_event_t *e) {
   settingSet(*s, now ? 0 : 1);
   logSDf("BTN: Options -> %s %s", s->id, now ? "OFF" : "ON");
   // The list the row sits in is rebuilt to show the new state.
-  if (s->section == SEC_SCALE) scale_sub_rebuild_pending = true;
+  if (settingSectionIsScale(s->section)) scale_sub_rebuild_pending = true;
   else                         requestOptionsRebuild();
 }
 
@@ -809,6 +822,26 @@ void styleLeaveButton(lv_obj_t* btn, const char* icon) {
   snprintf(text, sizeof(text), "%s  %s", icon, lv_label_get_text(lbl));
   lv_label_set_text(lbl, text);
   lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_INK_2), 0);
+}
+
+// The room between the symbol and the caption: about the two spaces the
+// built-in symbols get in front of a caption at 18 px.
+static const lv_coord_t ICON_CAPTION_GAP_PX = 8;
+
+void uiIconCaption(lv_obj_t* btn, const char* icon, const lv_font_t* icon_font,
+                   const char* text, const lv_font_t* font) {
+  if (!btn || !icon || !text) return;
+  lv_obj_t* lbl_icon = lv_label_create(btn);
+  lv_label_set_text(lbl_icon, icon);
+  lv_obj_set_style_text_font(lbl_icon, icon_font, 0);
+  lv_obj_t* lbl_text = lv_label_create(btn);
+  lv_label_set_text(lbl_text, text);
+  lv_obj_set_style_text_font(lbl_text, font, 0);
+  const lv_coord_t icon_w = uiTextWidth(icon, icon_font);
+  const lv_coord_t text_w = uiTextWidth(text, font);
+  const lv_coord_t total  = icon_w + ICON_CAPTION_GAP_PX + text_w;
+  lv_obj_align(lbl_icon, LV_ALIGN_CENTER, (icon_w - total) / 2, 0);
+  lv_obj_align(lbl_text, LV_ALIGN_CENTER, (total - text_w) / 2, 0);
 }
 
 lv_coord_t uiTextWidth(const char* s, const lv_font_t* font) {

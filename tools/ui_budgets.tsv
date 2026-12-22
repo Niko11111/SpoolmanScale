@@ -593,3 +593,56 @@ STR_PRN_DONE_NO_QR	20	360	NEVER	src/ui/print_card.cpp result title
 # writes 14h35, an h wider than the colon.
 STR_AMSV_CLOCK	16	456	NEVER	src/ui/ams_job_row.cpp status line, AMSV_STATUS_W
 STR_REBOOT_MSG_THEME	14	380	NEVER	src/ui/reboot_popup.cpp:49 400 px box, centred, -20 air
+STR_TZ_REGION_NAMERICA	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_SAMERICA	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_EUROPE	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_AFRICA	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_ASIA	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+STR_TZ_REGION_PACIFIC	16	320	NEVER	src/ui/timezone_screen.cpp region row, makeListBtn title width
+# --- load cell's rated capacity (issue #116) -----------------------------------
+# The settings row and the picker it opens (ui/load_cell_ui.cpp, option_picker.cpp),
+# the two banners and the diagnosis popup, and the popup after a refused weight.
+STR_LOAD_CELL	16	290	NEVER	src/ui/ui_common.cpp addSettingRow title with help circle
+STR_LOAD_CELL_SUB_NONE	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
+STR_LOAD_CELL_NOT_SET	16	320	NEVER	src/ui/option_picker.cpp makeListBtn title
+STR_LOAD_CELL_RECOMMENDED	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub
+STR_LOAD_CELL_FOOTER	12	440	WRAP:2	src/ui/option_picker.cpp:47 footer, PICKER_FOOTER_W, two lines
+STR_LOAD_CELL_INFO	16	360	WRAP:30	src/ui/info_popup.cpp:143 scrolling text, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_DIAG_LOAD_NOTICE_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
+STR_DIAG_LOAD_OVER_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
+STR_DIAG_LOAD_NOTICE_TITLE	18	424	NEVER	src/ui/diag_popup.cpp:104 title, 424 px
+STR_DIAG_LOAD_OVER_TITLE	18	424	NEVER	src/ui/diag_popup.cpp:104 title, 424 px
+STR_DIAG_LOAD_NOTICE_TEXT	14	410	WRAP:30	src/ui/diag_popup.cpp:134 scrolling text, 410 px
+STR_DIAG_LOAD_OVER_TEXT	14	410	WRAP:30	src/ui/diag_popup.cpp:134 scrolling text, 410 px
+STR_LOAD_REFUSED_TITLE	20	360	WRAP:2	src/ui/info_popup.cpp:120 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_LOAD_REFUSED_TEXT	16	360	WRAP:30	src/ui/info_popup.cpp:143 scrolling text, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_LOAD_CELL_SUB_NO_ZERO	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
+STR_SETUP_CELL_TEXT	16	456	WRAP:4	src/ui/load_cell_ui.cpp buildSetupStep, SETUP_CELL_TEXT_W, until the row at 170
+STR_LOAD_CELL_SUB_PEAK	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
+STR_LOAD_CELL_SUB_NONE_PEAK	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
+STR_LOAD_CELL_SMALL	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub
+STR_DIAG_LOAD_NOTICE_SMALL_TEXT	14	410	WRAP:30	src/ui/diag_popup.cpp:134 scrolling text, 410 px
+STR_OTA_BROWSER	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_BTN_TEXT_W 202 less the icon and two spaces
+STR_GH_OTA_CHECK_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_BTN_TEXT_W 202 less the icon and two spaces
+STR_GH_OTA_UPDATE_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_BTN_TEXT_W 202 less the icon and two spaces
+STR_GH_OTA_DOWNGRADE_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_BTN_TEXT_W 202 less the icon and two spaces
+
+# --- empty spool detection (issue #120, empty_spool_popup.cpp) -----------------
+# The offer popup: a 400 px box. The settings switch row is a makeListBtn row
+# with a help circle, so its title has 290 px at f16; the remaining-grams line
+# under the question is a centred caption (f12) with no width, held to the
+# box less the 40 px text pad; the three answers are 376 px buttons at f18.
+STR_EMPTY_SPOOL_DETECT	16	290	NEVER	src/ui/ui_common.cpp makeListBtn row title with help circle (empty_detect row)
+STR_EMPTY_SPOOL_SUB	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad
+STR_EMPTY_SPOOL_ARCHIVE_ONLY	18	334	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air, less the trash and two spaces
+STR_EMPTY_SPOOL_YES	18	342	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air, less the 18 px broken chain and its 8 px gap
+STR_EMPTY_SPOOL_NO	18	340	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air, less the leave icon
+STR_EMPTY_SPOOL_TITLE	18	360	NEVER	src/ui/empty_spool_popup.cpp question, one line, box 400 px less the 40 px pad
+STR_EMPTY_SPOOL_TITLE_LOOKS	18	360	NEVER	src/ui/empty_spool_popup.cpp question, one line, box 400 px less the 40 px pad
+STR_EMPTY_SPOOL_SUB_ERASE	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad
+STR_UNLINK_BTN	14	74	NEVER	src/ui/more_info_screen.cpp 104 px unlink button, -8 air, less the 14 px broken chain and its 8 px gap
+STR_BTN_FREE_TAG	18	136	NEVER	src/ui/confirm_popup.cpp 170 px release button, -8 air, less the 18 px broken chain and its 8 px gap
+STR_SCALE_SETUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
+STR_EMPTY_GROUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
+STR_TAGS_GROUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
+STR_EMPTY_SPOOL_DETECT_SUB	12	290	NEVER	src/ui/ui_common.cpp settings row subtitle, text_w 290 beside the help button

@@ -4,8 +4,9 @@
 // shows it. A switch writes through /api/settings like the backend options; a
 // row with a screen of its own on the device gets what the browser can offer
 // instead - the tag settings folded out, the bag as a number, the last used
-// mode as a choice - or says that it is set at the scale. A row the device
-// alone shows (SIDES_DEVICE: drying, which has a tab of its own) is left out.
+// mode and the load cell as a choice - or says that it is set at the scale. A
+// row the device alone shows (SIDES_DEVICE: drying, which has a tab of its
+// own) is left out.
 #include "web/pages/page_config_scale.h"
 #include "web/pages/page_scale_rs485.h"
 #include "web/pages/page_scale_record.h"
@@ -20,7 +21,9 @@
 #include "app/deferred_actions.h"
 #include "hardware/scale_state.h"
 #include "hardware/sd_logger.h"
+#include "services/app_settings.h"
 #include "services/backend.h"
+#include "services/load_cell.h"
 #include "services/prefs_store.h"
 #include "services/settings_registry.h"
 #include "services/tag_read_mode.h"
@@ -203,6 +206,45 @@ static void bagRow(String& h, const SettingDesc& s, const char* sub) {
   rowEnd(h, "div");
 }
 
+// The load cell's rated capacity (issue #116): the device's picker as a
+// choice, written through /api/settings like the switches. Beside the
+// calibration, as on the device. The help circle carries what the limits do.
+static void loadCellRow(String& h, const SettingDesc& s, const char* sub) {
+  rowStart(h, "div", "w", s, sub);
+  helpButton(h, s);
+  h += F("<select id='cellcap'>");
+  for (uint8_t v = 0; v < LOAD_CELL_OPTION_COUNT; v++) {
+    char name[LOAD_CELL_NAME_BYTES];
+    loadCellOptionName(v, name, sizeof(name));
+    h += F("<option value='");
+    h += String((unsigned)v);
+    h += v == g_load_cell ? F("' selected>") : F("'>");
+    h += htmlEsc(name);
+    // The device's picker says it under the name, here it follows it.
+    if (loadCellKgOf(v) == LOAD_CELL_SMALL_KG) {
+      h += F(" - ");
+      h += htmlEsc(T(STR_LOAD_CELL_SMALL));
+    }
+    h += F("</option>");
+  }
+  h += F("</select>");
+  rowEnd(h, "div");
+  helpText(h, s);
+}
+
+// The grams at or below which a spool counts as empty (issue #121).
+static void threshRow(String& h, const SettingDesc& s, const char* sub) {
+  rowStart(h, "div", "w", s, sub);
+  h += F("<input id='et' type='number' min='0' max='");
+  h += String((int)EMPTY_THRESHOLD_MAX_G);
+  h += F("' step='1' style='width:84px' value='");
+  h += String((int)lroundf(g_empty_threshold_g));
+  h += F("'><span class='hint'>g</span><button class='quiet' id='et-b' type='button' data-ic='ok'>");
+  h += T(STR_W_SAVE);
+  h += F("</button>");
+  rowEnd(h, "div");
+}
+
 // Calibrating needs a weight on the pad; its reset asks at the scale.
 static void deviceRow(String& h, const SettingDesc& s, const char* sub) {
   rowStart(h, "div", nullptr, s, sub);
@@ -218,6 +260,7 @@ static void deviceRow(String& h, const SettingDesc& s, const char* sub) {
 static const char* rowSub(const SettingDesc& s, char* buf, size_t n) {
   if (s.opens == OPEN_SCALE_FITTED) return T(STR_W_SCALE_FITTED_HINT);
   if (s.opens == OPEN_BAG)          return T(STR_BAG_DESC);
+  if (s.opens == OPEN_LOAD_CELL)    return T(STR_W_LOAD_CELL_HINT);
   settingSubtitle(s, buf, n);
   return buf;
 }
@@ -231,6 +274,8 @@ static void scaleRow(String& h, const SettingDesc& s) {
     case OPEN_TAG_READ:     foldRow(h, s, sub); return;
     case OPEN_LAST_USED:    lastUsedRow(h, s, sub); return;
     case OPEN_BAG:          bagRow(h, s, sub); return;
+    case OPEN_LOAD_CELL:    loadCellRow(h, s, sub); return;
+    case OPEN_EMPTY_THRESHOLD: threshRow(h, s, sub); return;
     default: break;
   }
   if (s.kind == SET_BOOL) boolRow(h, s, sub);
@@ -240,15 +285,35 @@ static void scaleRow(String& h, const SettingDesc& s) {
 // Whether a row of the table belongs in this card at all. One that does not
 // apply right now is still built, hidden (rowMark), so it can come back.
 static bool inCard(const SettingDesc& s) {
-  return s.section == SEC_SCALE && s.sides != SIDES_DEVICE;
+  return settingSectionIsScale(s.section) && s.sides != SIDES_DEVICE;
 }
 
+// The rows of one section, in table order.
+static void sectionRows(String& h, uint8_t section) {
+  for (size_t i = 0; i < SETTINGS_COUNT; i++) {
+    if (SETTINGS[i].section == section && inCard(SETTINGS[i])) scaleRow(h, SETTINGS[i]);
+  }
+}
+
+// The top of Spools & scale, then a card for each list the device keeps one
+// level down, titled like the row that opens it there and in the same order,
+// so both sides read alike (Nikolai, 22.12.2026). Every card has its own
+// answer line, so a save answers beside the control that made it.
 void configScaleCard(String& h) {
   h += F("<div class='card wide'>");
-  for (size_t i = 0; i < SETTINGS_COUNT; i++) {
-    if (inCard(SETTINGS[i])) scaleRow(h, SETTINGS[i]);
-  }
+  sectionRows(h, SEC_SCALE);
   h += F("<span class='msg' id='sc-s'></span></div>");
+  for (size_t i = 0; i < SETTINGS_COUNT; i++) {
+    const uint8_t below = settingPageSection(SETTINGS[i].opens);
+    if (below == SEC_BACKEND) continue;
+    h += F("<div class='card wide'><h2>");
+    h += htmlEsc(T((StringID)SETTINGS[i].str_name));
+    h += F("</h2>");
+    sectionRows(h, below);
+    h += F("<span class='msg' id='sc-s");
+    h += String((unsigned)below);
+    h += F("'></span></div>");
+  }
 }
 
 // $, post, getJson and flash come from /app.js, WS from webShellJsStrings(),
@@ -264,20 +329,31 @@ void configScaleScript(String& h) {
          "const os=document.querySelector('[data-row='+r.id+'] .os');"
          "if(os){os.textContent=r.sub;os.hidden=!r.sub;}});});};"
          "(function(){"
+         // The answer line of the card the control sits in.
+         "const sm=e=>{const m=e.closest('.card');const s=m&&m.querySelector('.msg');return s?s.id:'sc-s';};"
          "document.querySelectorAll('[data-set]').forEach(c=>{c.addEventListener('change',()=>{"
          "const want=c.checked;"
          "post('/api/settings',c.dataset.set+'='+(want?1:0)).then(r=>{if(!r.ok)c.checked=!want;else scRows();"
-         "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});});"
+         "flash(sm(c),r.ok?WS.ok:WS.err,!r.ok,4000);});});});"
          "document.querySelectorAll('.oq[data-oi]').forEach(b=>{b.addEventListener('click',()=>{"
          "const p=$(b.dataset.oi);if(p)p.classList.toggle('open');});});"
          "const lu=$('lu');if(lu){let was=lu.value;lu.addEventListener('change',()=>{"
          "const want=lu.value;post('/api/lumode',want).then(r=>{if(r.ok){was=want;scRows();}else lu.value=was;"
-         "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
+         "flash(sm(lu),r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
+         // The load cell goes through the settings table like the switches.
+         "const lc=$('cellcap');if(lc){let was=lc.value;lc.addEventListener('change',()=>{"
+         "const want=lc.value;post('/api/settings','cell_cap='+want).then(r=>{if(r.ok){was=want;scRows();}else lc.value=was;"
+         "flash(sm(lc),r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          // The scale answers with the grams it kept, which is what the field
          // shows afterwards; a refusal says why.
          "const bb=$('bg-b');if(bb)bb.addEventListener('click',()=>{"
          "post('/api/bag',$('bg').value).then(r=>{if(r.ok&&r.json)$('bg').value=r.json.g;if(r.ok)scRows();"
-         "flash('sc-s',r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
+         "flash(sm(bb),r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
+         // The empty threshold is the same shape as the bag: whole grams, and
+         // the scale answers with the grams it kept.
+         "const et=$('et-b');if(et)et.addEventListener('click',()=>{"
+         "post('/api/empty_thresh',$('et').value).then(r=>{if(r.ok&&r.json)$('et').value=r.json.g;if(r.ok)scRows();"
+         "flash(sm(et),r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
          "})();</script>");
 }
 
@@ -304,6 +380,24 @@ static void postBag(WebServer& srv) {
   if (had_bag != bagInUse()) live_zone_rebuild_pending = true;
   web_settings_refresh_pending = true;
   logSDf("Web: bag weight -> %.0f g", w);
+  srv.send(200, "application/json", String("{\"g\":") + String((int)w) + "}");
+}
+
+// The empty threshold, whole grams below EMPTY_THRESHOLD_MAX_G, as on the
+// device's pad (ui/empty_thresh_screen.cpp). Same whole-body check as the bag:
+// toFloat() would read "abc" as 0 and "nan" as NaN, which passes the bounds.
+static void postEmptyThresh(WebServer& srv) {
+  const String arg = srv.arg("plain");
+  char* end = nullptr;
+  const float w = roundf(strtof(arg.c_str(), &end));
+  const bool whole = arg.length() > 0 && end && *end == '\0';
+  if (!whole || !isfinite(w) || w < 0.0f || w > EMPTY_THRESHOLD_MAX_G) {
+    srv.send(400, "text/plain", T(STR_BAG_INVALID));
+    return;
+  }
+  saveEmptyThreshold(w);
+  web_settings_refresh_pending = true;
+  logSDf("Web: empty threshold -> %.0f g", w);
   srv.send(200, "application/json", String("{\"g\":") + String((int)w) + "}");
 }
 
@@ -351,6 +445,10 @@ void configScaleRoutes(WebServer& srv) {
   srv.on("/api/bag", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
     postBag(srv);
+  });
+  srv.on("/api/empty_thresh", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
+    postEmptyThresh(srv);
   });
   srv.on("/api/lumode", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;

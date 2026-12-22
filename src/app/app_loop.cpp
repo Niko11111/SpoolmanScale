@@ -44,6 +44,9 @@
 #include "ui/info_popup.h"
 #include "ui/nfc_reset_popup.h"
 #include "services/auto_weight_state.h"
+#include "services/display_orientation.h"
+#include "services/load_cell.h"
+#include "services/empty_spool.h"
 #include "services/location_state.h"
 #include "web/web_server.h"
 #include "services/remote_link.h"
@@ -99,12 +102,15 @@
 #include "ui/diag_banner.h"
 #include "ui/ams_assign_popup.h"
 #include "ui/second_tag_popup.h"
+#include "ui/accuracy_check.h"
 #include "ui/ams_assign_screen.h"
 #include "ui/filaman_fields_screen.h"
 #include "ui/backend_screen.h"
 #include "ui/online_screen.h"
 #include "ui/filaman_options_screen.h"
 #include "ui/bag_screen.h"
+#include "ui/empty_thresh_screen.h"
+#include "ui/empty_spool_popup.h"
 #include "ui/bambuddy_options_screen.h"
 #include "ui/spoolman_options_screen.h"
 #include "ui/tag_companion_screen.h"
@@ -136,10 +142,10 @@
 #include "ui/main_screen_helpers.h"
 #include "ui/more_info_screen.h"
 #include "ui/navigation.h"
-#include "ui/ota_menu.h"
 #include "ui/pc_print_popup.h"
 #include "ui/printer_screen.h"
 #include "ui/scale_menu.h"
+#include "services/settings_registry.h"
 #include "ui/tag_settings_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/setup_welcome_screen.h"
@@ -154,6 +160,7 @@
 #include "ui/weight_format.h"
 #include "lang.h"
 #include "ui/theme.h"
+#include "ui/load_cell_ui.h"
 #include "ui/unknown_spool_popup.h"
 #include "ui/spool_id_pad.h"
 #include "ui/status_scroll.h"
@@ -303,6 +310,10 @@ static void autoWeightSettled(float gross) {
     if (backendWriteOk(code)) soundPlay(SND_WEIGHT_OK);
     else if (code != PATCH_WEIGHT_ASKING) soundPlay(SND_WEIGHT_FAIL);
   }
+  // The empty-spool offer, after the weight is written (or found unchanged):
+  // the backend holds the last real reading whether the user archives or not.
+  // A refused write is not offered: the archive would fail the same way.
+  if (unchanged || backendWriteOk(code)) emptySpoolConsider(gross);
   // Remembered either way, so a yes on removal can still open the window;
   // a value that has not gone out (unchanged, or refused) is sent by that yes.
   if (amsAskActive()) amsNoteMeasurement(sm_id, netto, gross, !unchanged && backendWriteOk(code));
@@ -468,6 +479,13 @@ static unsigned long last_scale_ms = 0;
 static int  loc_popup_pending_id = -1;              // debounced popup: sm_id scheduled, fires after LOC_DEBOUNCE_MS
 static int  ams_popup_pending_id = -1;              // same, for the AMS question; answered first when both are due
 static int  pick_popup_pending_id = -1;             // same, for the AMS bay picker; only one of the three is ever set per backend
+
+void appLoopDropRemovalQuestions(int spool_id) {
+  if (spool_id <= 0) return;
+  if (loc_popup_pending_id  == spool_id) loc_popup_pending_id  = -1;
+  if (ams_popup_pending_id  == spool_id) ams_popup_pending_id  = -1;
+  if (pick_popup_pending_id == spool_id) pick_popup_pending_id = -1;
+}
 
 // A spool shown by its id has no tag to leave the reader, so its own lift
 // raises the questions a lifted tag gets, by the same switches, and the block
@@ -799,15 +817,23 @@ void appLoop() {
   // never returns cannot leave the screen waiting on it.
   // The web worker holds a TLS connection of its own at times; two handshakes
   // at once want more internal heap than there is.
-  if (gh_check_pending) {
+  // Only for the page that asked: hidden behind the browser upload, a check
+  // of up to sixteen seconds would stall the web server serving that upload.
+  if (gh_check_pending && !otaGithubScreenVisible()) {
+    gh_check_pending = false;
+    otaGithubCheckGaveUp();
+    logSD("OTA check: dropped, the update page was left");
+  } else if (gh_check_pending) {
     if (!updateCheckBusy() && webJobState() != WJS_RUNNING) {
       gh_check_pending = false;
       doGithubOtaCheck();
     } else if (millis() - gh_check_wait_since > GH_CHECK_WAIT_MS) {
       gh_check_pending = false;
+      otaGithubCheckGaveUp();
       logSD("OTA check: gave up waiting for the background check");
     }
   }
+  otaGithubTick();
 
   // Extra fields check/create - deferred from LVGL event callback to loop
   perfSection("deferred");
@@ -858,13 +884,26 @@ void appLoop() {
   handleSpoolFlowDeferredActions();
   // After the flow's own actions, so a way the card opens is taken this pass.
   unknownSpoolTick();
+  loadCellUiTick();               // the load cell's range: picker, refusal, weight colour
   if (show_bag_pending) {
     show_bag_pending = false;
     showBagPad();
   }
+  if (show_empty_thresh_pending) {
+    show_empty_thresh_pending = false;
+    showEmptyThreshPad();
+  }
   if (show_factor_pending) {
     show_factor_pending = false;
     showFactorScreen();
+  }
+  if (show_accuracy_check_pending) {
+    show_accuracy_check_pending = false;
+    showAccuracyCheck();
+  }
+  if (accuracy_check_back_pending) {
+    accuracy_check_back_pending = false;
+    accuracyCheckClose();
   }
   // "Check again" in the diagnosis popup. The bus probe belongs to the loop
   // task, so the popup only asked - this is where it happens. The full sweep
@@ -900,11 +939,21 @@ void appLoop() {
     // Zero first, while the old factor can still say in grams what it took.
     saveTareOffset(0, "calibration reset");
     saveCalFactor(CAL_FACTOR_DEFAULT);
+    loadCellForgetPeak();
+    loadCellForgetCalZero();
     resetScaleFilter();
     scale_weight_g = 0.0f;
     logSD("Calibration reset to defaults");
     // Asked for on the scale menu, which shows the factor in its row.
     scale_sub_rebuild_pending = true;
+  }
+  // A group row or the header Back of Spools & scale asked for another list.
+  // Only while the menu is still on screen: a screen that took over in the
+  // same pass keeps its place.
+  if (scale_page_pending != SEC_BACKEND) {
+    const uint8_t page = scale_page_pending;
+    scale_page_pending = SEC_BACKEND;
+    if (scr_scale_sub && !lv_obj_has_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN)) scaleMenuShowPage(page);
   }
   // A scale menu row changed a setting and wants the screen to say so. The
   // rebuild deletes the row that asked for it, so it cannot happen in that
@@ -918,6 +967,12 @@ void appLoop() {
       buildScaleSubScreen();
       lv_obj_clear_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN);
     }
+  }
+  // Here and not in the web handler: the panel turns between two refreshes,
+  // never during a flush.
+  if (display_flip_pending) {
+    display_flip_pending = false;
+    displayOrientationSet(pending_display_flip);
   }
   // After the scale menu's own rebuild: a tap and a browser change in the same
   // pass then rebuild it twice, but never show it when it was closed.
@@ -957,6 +1012,13 @@ void appLoop() {
     show_bb_cap_pending = false;
     showBamBuddyCapPopup(bb_cap_measured_g, bb_cap_label_g);
   }
+  // The empty-spool offer, from the write path that noticed it. Built here,
+  // and its answer - the archive and the tag release - runs on the loop too.
+  if (empty_spool_show_pending) {
+    empty_spool_show_pending = false;
+    emptySpoolShow(emptySpoolOfferSpoolId(), emptySpoolOfferGrossG());
+  }
+  emptySpoolHandleActions();
   // Before the drying reminder: Back to it is built in the same pass.
   if (show_climate_pending) {
     const ClimateScreenFrom from = (ClimateScreenFrom)show_climate_pending;
@@ -1240,12 +1302,15 @@ void appLoop() {
     }
   }
 
+  // The update page: from System it looks for an update on opening, back
+  // from the browser upload it does not.
   if (show_ota_pending) {
     show_ota_pending = false;
-    if (scr_ota) { lv_obj_del(scr_ota); scr_ota = nullptr; }
-    buildOtaScreen();
-    hideAllOverlays();
-    lv_obj_clear_flag(scr_ota, LV_OBJ_FLAG_HIDDEN);
+    showOtaGithubScreen(true);
+  }
+  if (show_ota_return_pending) {
+    show_ota_return_pending = false;
+    showOtaGithubScreen(false);
   }
   if (show_info_pending) {
     show_info_pending = false;
@@ -1312,9 +1377,11 @@ void appLoop() {
   // branch of that popup raises the location question again.
   // Held, not dropped, while the empty spool weight is being entered: the
   // questions wait for that dialog like for any other modal.
+  // And while the empty-spool offer stands: its answer decides whether a
+  // location is still worth asking for.
   if ((loc_popup_pending_id > 0 || ams_popup_pending_id > 0 ||
        pick_popup_pending_id > 0) && !tag_present &&
-      !isTareEntryOpen() && !isSpoolWeightScopeOpen()) {
+      !isTareEntryOpen() && !isSpoolWeightScopeOpen() && !isEmptySpoolPopupOpen()) {
     const unsigned long since = millis() - last_tag_seen_ms;
     const bool weight_says_gone = weightSaysSpoolGone();
     const bool weight_says_stay = weightSaysSpoolStayed();
@@ -1617,9 +1684,16 @@ void appLoop() {
     const bool calibrating = scr_factor && !lv_obj_has_flag(scr_factor, LV_OBJ_FLAG_HIDDEN);
     // Nor while an empty spool is taken off by hand: the pad then reads near
     // zero with that very spool on it, and a re-zero would drop the spool.
-    scaleAutoTareTick(!tag_present && !aw_adopted && !idSpoolActive() && !calibrating && !isConfirmPopupOpen() &&
+    // Nor during the accuracy test: a re-zero between two placements would
+    // shift the later readings, and its correction would be booked as drift.
+    scaleAutoTareTick(!tag_present && !aw_adopted && !idSpoolActive() && !calibrating &&
+                      !accuracyCheckVisible() && !isConfirmPopupOpen() &&
                       !isTareEntryOpen() && !isSpoolWeightScopeOpen() && g_spool_offset_g == 0.0f,
                       scale_filter_full ? (hi - lo) : 0.0f);
+
+    // The repeatability self-test, driven from the same sample so it judges
+    // the same window the diagnosis does. A no-op while it is not on screen.
+    accuracyCheckTick(scale_weight_g, scale_filter_full ? (hi - lo) : 0.0f);
 
     // Keep the reference fresh only while the tag is genuinely being read.
     // The guard used to ask nfc_absent_count, which is written to 0 at every
@@ -1705,8 +1779,11 @@ void appLoop() {
     // definition, so weighing it silently would file a full spool as empty
     // stock. Bringing it back is a decision, and it has its own button.
     // Nor while an empty spool weight is being entered: the weighing would
-    // be computed against the tare that is about to be replaced.
+    // be computed against the tare that is about to be replaced. Nor while
+    // the empty-spool offer stands: a tag dropping out for a moment would
+    // settle again and build the question anew under the finger.
     if (!auto_weight_done && !isConfirmPopupOpen() && !isTareEntryOpen() && !isSpoolWeightScopeOpen() &&
+        !isEmptySpoolPopupOpen() &&
         sm_found && !sm_archived && sm_id > 0 && scale_ready &&
         (tag_present || aw_adopted)) {
       const float cur = scale_weight_g;

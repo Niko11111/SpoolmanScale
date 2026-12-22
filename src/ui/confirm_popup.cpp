@@ -14,6 +14,8 @@
 #include "services/ams_assign.h"
 #include "services/ams_pick.h"
 #include "services/auto_weight_state.h"
+#include "services/empty_spool.h"
+#include "services/load_cell.h"
 #include "services/prefs_store.h"
 #include "services/spoolman_actions.h"
 #include "services/tag_create_ntag.h"
@@ -85,6 +87,10 @@ enum ConfirmJob : uint8_t {
 static ConfirmJob s_job       = CJ_NONE;
 static float      s_job_value = 0.0f;
 static float      s_job_gross = 0.0f;   // the pad reading the AMS note wants
+// The pad reading a value was taken from, for the load cell's gate
+// (services/load_cell.h); negative for a value that was typed or picked from
+// a list, which no reading stands behind.
+static float      s_job_reading = -1.0f;
 // The spool an empty spool weight was meant for. Every tare write goes to
 // whatever spool is loaded when it runs, and a spool swapped while the scope
 // question stood would take a tare that belongs to the one before it.
@@ -121,6 +127,14 @@ void handleConfirmPopupDeferredActions() {
     tareDropFollowUp();   // its initial weight would follow the same tare
     return;
   }
+  // The same for a weight saved by hand: a spool swapped in the pass between
+  // the tap and this one would take the weight, and the empty-spool offer,
+  // of the one before it.
+  if (job == CJ_WEIGHT && sm_id != s_job_spool_id) {
+    logSDf("Weight: %.0f g was for spool %d, spool %d is loaded now - not sent",
+           s_job_value, s_job_spool_id, sm_id);
+    return;
+  }
   switch (job) {
     case CJ_WEIGHT: {
       const int code = patchSpoolmanWeight(s_job_value);
@@ -132,10 +146,15 @@ void handleConfirmPopupDeferredActions() {
       // amsAskActive() requires FilaMan.
       if (amsAskActive()) amsNoteMeasurement(sm_id, s_job_value, s_job_gross, true);
       if (amsPickActive()) amsPickNote(sm_id, sm_filament_name);
+      // A weight saved by hand that leaves the spool empty asks the same as
+      // the automatic weighing does (issue #120): only once it is stored.
+      if (backendWriteOk(code)) emptySpoolConsider(s_job_gross);
       break;
     }
     case CJ_INITIAL:
-      patchInitialWeight(s_job_value);
+      // Checked against the reading it came from: the weight popup keeps the
+      // reading it opened with, so the spool may be off the pad by now.
+      if (loadCellMayWrite(s_job_reading, "initial weight")) patchInitialWeight(s_job_value);
       break;
     case CJ_TARE_SPOOL:
     case CJ_TARE_FILAMENT:
@@ -150,6 +169,10 @@ void handleConfirmPopupDeferredActions() {
       // patchInitialWeight writes label and consumption together, which
       // already leaves the spool at full - the weight write after it is what
       // stamps last_weighed_at and last_scale_weight.
+      if (!loadCellMayWrite(s_job_reading, "raised label weight")) {
+        beepForWeightSave(PATCH_WEIGHT_OVERLOAD);
+        break;
+      }
       patchInitialWeight(s_job_value);
       beepForWeightSave(patchSpoolmanWeight(s_job_value, true));
       break;
@@ -203,6 +226,7 @@ static void freeTagConfirmed() {
 // pad, but a brand new spool can derive it instead -- see the New spool button.
 static float s_tare_prompt_g = 0.0f;
 static float s_cap_measured  = 0.0f;
+static float s_tare_reading  = -1.0f;   // the reading behind s_tare_prompt_g
 static bool  s_tare_then_new = false;
 
 // After a tare is stored from the New spool flow the initial weight follows
@@ -239,6 +263,15 @@ static void reweighAfterTare(float tare_before) {
 }
 
 static void storeTareJob(ConfirmJob job) {
+  // An empty spool weighed on the pad, or derived from the reading of a full
+  // one, is a reading: out of the load cell's range it is as wrong as a
+  // weight would be, and a derived one takes the initial weight after it
+  // along. A typed or listed tare has no reading and goes through
+  // (services/load_cell.h).
+  if (s_job_reading >= 0.0f && !loadCellMayWrite(s_job_reading, "empty spool weight")) {
+    tareDropFollowUp();
+    return;
+  }
   const float before = sm_spool_weight;
   if (job == CJ_TARE_SPOOL)         patchSpoolWeight(s_job_value);
   else if (job == CJ_TARE_FILAMENT) patchFilamentSpoolWeight(s_job_value);
@@ -299,6 +332,7 @@ static bool newSpoolDerivesTare(float* out_tare) {
 
 static void scopePicked(ConfirmJob job) {
   s_job = job; s_job_value = s_tare_prompt_g; s_job_spool_id = s_tare_spool_id;
+  s_job_reading = s_tare_reading;
   releaseScreen(&s_scope_popup);
 }
 
@@ -368,8 +402,11 @@ static void scopeBagWarning(lv_obj_t *box) {
 
 // measured: the value is a reading off the pad, so a bag on it would be in
 // there too. A typed value knows nothing of the bag.
-static void showSpoolWeightPopup(float grams, bool then_new_spool, bool measured = true) {
+// reading: the pad reading behind grams, negative when there is none.
+static void showSpoolWeightPopup(float grams, bool then_new_spool, bool measured,
+                                 float reading) {
   s_tare_prompt_g = grams;
+  s_tare_reading  = reading;
   s_tare_then_new = then_new_spool;
   // The typed value only gets here for the spool its entry was opened for,
   // see tare_entry.cpp.
@@ -421,12 +458,12 @@ static void showSpoolWeightPopup(float grams, bool then_new_spool, bool measured
 }
 
 void showSpoolWeightScope(float grams, bool measured) {
-  showSpoolWeightPopup(grams, false, measured);
+  showSpoolWeightPopup(grams, false, measured, measured ? grams : -1.0f);
 }
 
 void confirmQueueWeight(float netto_g, float gross_g) {
   // The numbers are taken now, the request runs on the next loop pass.
-  s_job = CJ_WEIGHT; s_job_value = netto_g; s_job_gross = gross_g;
+  s_job = CJ_WEIGHT; s_job_value = netto_g; s_job_gross = gross_g; s_job_spool_id = sm_id;
 }
 
 // Where nothing is known about the empty spool, taking it as full derives
@@ -434,10 +471,12 @@ void confirmQueueWeight(float netto_g, float gross_g) {
 void confirmNewSpool(float netto_g) {
   float derived = 0.0f;
   if (newSpoolDerivesTare(&derived)) {
-    showSpoolWeightPopup(derived, true);   // stores the tare, then the initial
+    // Derived from the live reading, which is therefore the one it rests on.
+    showSpoolWeightPopup(derived, true, true, scale_weight_g);   // the tare, then the initial
     return;
   }
-  s_job = CJ_INITIAL; s_job_value = netto_g;
+  // netto plus the empty spool is the reading, as in patchSpoolmanWeight().
+  s_job = CJ_INITIAL; s_job_value = netto_g; s_job_reading = netto_g + sm_spool_weight;
 }
 
 // Name the weight the button will really write. Where the tare is derived
@@ -538,10 +577,16 @@ void showConfirmPopup(const char* msg, int action) {
     // the screen this button was opened from.
     if (act == 6) cal_reset_pending = true;
   }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *lbl_ja = lv_label_create(btn_ja);
-  lv_label_set_text(lbl_ja, T(action == 7 ? STR_BTN_FREE_TAG : STR_BTN_CONFIRMED));
-  lv_obj_set_style_text_font(lbl_ja, &lv_font_montserrat_ext_18, 0);
-  lv_obj_center(lbl_ja);
+  if (action == 7) {
+    // Releasing the tag: the broken chain, as on every button that unlinks one.
+    uiIconCaption(btn_ja, UI_SYMBOL_UNLINK, UI_FONT_ICON_OWN_TITLE, T(STR_BTN_FREE_TAG),
+                  UI_FONT_TITLE);
+  } else {
+    lv_obj_t *lbl_ja = lv_label_create(btn_ja);
+    lv_label_set_text(lbl_ja, T(STR_BTN_CONFIRMED));
+    lv_obj_set_style_text_font(lbl_ja, &lv_font_montserrat_ext_18, 0);
+    lv_obj_center(lbl_ja);
+  }
   uiBtnRole(btn_ja, BTN_CONFIRM);
 
   lv_obj_t *btn_nein = lv_btn_create(box);
@@ -616,6 +661,7 @@ void showBamBuddyCapPopup(float measured_g, float label_g) {
     lv_obj_center(l); }
   lv_obj_add_event_cb(b_raise, [](lv_event_t *e) {
     s_job = CJ_CAP_RAISE; s_job_value = s_cap_measured;
+    s_job_reading = s_cap_measured + sm_spool_weight;
     releaseScreen(&s_cap_popup);
   }, LV_EVENT_CLICKED, NULL);
 

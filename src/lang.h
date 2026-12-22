@@ -135,9 +135,7 @@ enum StringID {
   // OTA
   STR_OTA_TITLE,
   STR_OTA_BROWSER,
-  STR_OTA_BROWSER_SUB,
   STR_OTA_GITHUB,
-  STR_OTA_GITHUB_SUB,
   STR_OTA_BROWSER_TITLE,
   STR_OTA_NO_WIFI,
   STR_OTA_OPEN_BROWSER,
@@ -145,7 +143,6 @@ enum StringID {
   STR_OTA_UPLOADING,
   STR_OTA_SUCCESS,
   STR_OTA_FAIL,
-  STR_OTA_CURRENT,
 
   // QR Popups
   STR_QR_KOFI_DESC,
@@ -254,7 +251,6 @@ enum StringID {
   STR_BTN_MORE_INFO,
 
   // GitHub OTA check screen
-  STR_GH_OTA_TITLE,
   STR_GH_OTA_CHECK_BTN,
   STR_GH_OTA_CHECKING,
   STR_GH_OTA_NO_WIFI,
@@ -2301,6 +2297,97 @@ enum StringID {
   STR_CAL_SETTLING,           // calibration status line while zero or factor waits for a steady pad
   STR_CAL_UNSETTLED,          // calibration status line: taken after 3 s although the pad still moved
 
+  STR_TZ_REGION_NAMERICA,     // time zone picker: region row, North and Central America with the Caribbean
+  STR_TZ_REGION_SAMERICA,     // time zone picker: region row, South America
+  STR_TZ_REGION_EUROPE,       // time zone picker: region row, Europe
+  STR_TZ_REGION_AFRICA,       // time zone picker: region row, Africa
+  STR_TZ_REGION_ASIA,         // time zone picker: region row, Asia with the Middle East
+  STR_TZ_REGION_PACIFIC,      // time zone picker: region row, Australia and the Pacific islands
+  STR_W_TZ_BROWSER,           // web settings: before the browser's own zone name and the row it matches
+  STR_W_TZ_TAKE,              // web settings: button that takes the browser's zone over
+
+  STR_W_FLIP,                // Web settings, Display: the same switch
+  STR_W_FLIP_HINT,           // Web settings, Display: what the switch is for
+  STR_LOAD_CELL,               // Settings row and picker title: the load cell's rated capacity (issue #116)
+  STR_LOAD_CELL_NOT_SET,       // Load cell option: no size set, nothing is checked
+  STR_LOAD_CELL_KG,            // Load cell option: %u = rated load in kg
+  STR_LOAD_CELL_RECOMMENDED,   // Load cell picker: line under the 2 kg option
+  STR_LOAD_CELL_FOOTER,        // Load cell picker: note at the foot, plain text
+  STR_LOAD_CELL_SUB,           // Load cell row subtitle: %s = the size, e.g. 2 kg
+  STR_LOAD_CELL_SUB_NONE,      // Load cell row subtitle while no size is set
+  STR_LOAD_CELL_INFO,          // Load cell help popup and browser help, plain text
+  STR_W_LOAD_CELL_HINT,        // Web settings: line under the load cell row, plain text
+  STR_DIAG_LOAD_NOTICE_BANNER, // Main screen banner: load at or over the load cell's rated load
+  STR_DIAG_LOAD_NOTICE_TITLE,  // Diagnosis popup title, load at the rated load
+  STR_DIAG_LOAD_NOTICE_TEXT,   // Diagnosis popup text, formatted: %d = the cell's limit in percent; a literal percent is %%
+  STR_DIAG_LOAD_OVER_BANNER,   // Main screen banner: load over the cell's limit (120 %, 135 % on 1 kg)
+  STR_DIAG_LOAD_OVER_TITLE,    // Diagnosis popup title, load over the safe overload
+  STR_DIAG_LOAD_OVER_TEXT,     // Diagnosis popup text, formatted: %d = the cell's limit in percent; a literal percent is %%
+  STR_LOAD_REFUSED_TITLE,      // Popup title after a weight was refused for the load cell's range
+  STR_LOAD_REFUSED_TEXT,       // Popup text, formatted: %s = the size and its limit, e.g. "2 kg, 120 %"; a literal percent is %%
+  STR_LOAD_CELL_SUB_NO_ZERO,  // Load cell row subtitle before a calibration under this firmware: %s = the size
+  STR_SETUP_CELL_TEXT,        // First setup, load cell step: what the size is for, plain text
+  STR_LOAD_CELL_SUB_PEAK,    // Load cell row: %s rated load, %.0f the highest load in grams
+  STR_LOAD_CELL_SUB_NONE_PEAK, // Load cell row, no size set: %.0f the highest load in grams
+  STR_W_R_CELL_PEAK,         // Web status, hardware: the highest load the cell has carried
+  STR_LOAD_CELL_SMALL,       // Load cell picker: line under the 1 kg option, and after it in the browser
+  STR_DIAG_LOAD_NOTICE_SMALL_TEXT, // Diagnosis popup text on a 1 kg cell, formatted: %d the limit, a literal percent is %%
+  // "?" on Location on removal (Slim UI PR #132, rockybeachradio)
+  STR_AUTO_LOC_POPUP_INFO,
+  // Empty-spool threshold (setting shared with the pad detection, issue #120/#121)
+  STR_EMPTY_THRESH_ROW,       // settings row title, and the keypad it opens
+  STR_EMPTY_THRESH_INFO,      // its help text
+  // Archiving the spool a moved tag left behind (issue #121)
+  STR_ARCHIVE_LEFT_ASK,       // %d = the old spool: it reads empty, archive it?
+  STR_ARCHIVE_LEFT_ALSO,      // %d = the old spool: it still holds filament, archive anyway?
+  STR_ARCHIVE_LEFT_HINT,      // the note under "also archive": the stored weight may be stale
+  STR_ARCHIVE_LEFT_DONE,      // %s = the old spool id: archived
+  STR_ARCHIVE_LEFT_FAILED,    // %s = the old spool id: could not be archived
+  // Empty spool detection (issue #120): settings, offer and its three answers
+  STR_EMPTY_SPOOL_DETECT,         // setting: switch "detect empty spools"
+  STR_EMPTY_SPOOL_DETECT_SUB,     // ... its subtitle
+  STR_EMPTY_SPOOL_DETECT_INFO,    // ... its help text
+  STR_EMPTY_SPOOL_TITLE,          // offer: the spool reads empty (measured tare)
+  STR_EMPTY_SPOOL_TITLE_LOOKS,    // offer: the tare is a catalog default
+  STR_EMPTY_SPOOL_SUB,            // offer: the remaining grams
+  STR_EMPTY_SPOOL_YES,            // offer: archive and release the tag
+  STR_EMPTY_SPOOL_ARCHIVE_ONLY,   // offer: archive, keep the tag
+  STR_EMPTY_SPOOL_NO,             // offer: not now, asked again once the weight moves
+  STR_EMPTY_SPOOL_SUB_ERASE,      // offer: the remaining grams, and that releasing erases the tag on the reader
+
+  // Accuracy self-test: the repeatability check in the scale menu.
+  STR_ACC_CHECK,              // the menu row and the screen title
+  STR_ACC_PUT_ON,             // "put any object on the pad"
+  STR_ACC_LIFT_OFF,           // "lift it off"
+  STR_ACC_PROGRESS,           // "%d of %d" cycles
+  STR_ACC_SPREAD_FMT,         // "Spread: %.1f g"
+  STR_ACC_ZERO_FMT,           // "Zero return: %.1f g"
+  STR_ACC_GOOD,               // the verdict: repeats well
+  STR_ACC_SLIGHT,             // the verdict: slight spread
+  STR_ACC_LARGE,              // the verdict: large spread
+  STR_ACC_AGAIN,              // button: run the test again
+
+  // Self diagnosis: the auto-tare drift watch.
+  STR_DIAG_DRIFT_BANNER,
+  STR_DIAG_DRIFT_TITLE,
+  STR_DIAG_DRIFT_TEXT,
+
+  // The drift history on the status page in the browser.
+  STR_W_C_DRIFT,              // the card title
+  STR_W_DRIFT_NOTE,           // the note under the chart
+  STR_W_DRIFT_EMPTY,          // no corrections recorded yet
+  STR_W_DRIFT_KEY,            // the chart's legend: one correction in grams
+  STR_W_DRIFT_OK,             // the verdict text: quiet
+  STR_W_DRIFT_HINT,           // the verdict text: drifting
+
+  // Spools & scale, the lists one level down (Nikolai, 22.12.2026): the rows
+  // that open them, which also title the list they open, and their subtitles.
+  STR_SCALE_SETUP_ROW,        // row and list title: setting up and checking the scale
+  STR_SCALE_SETUP_SUB,        // its subtitle: what is in it
+  STR_EMPTY_GROUP_ROW,        // row and list title: empty spools
+  STR_EMPTY_GROUP_SUB,        // its subtitle: what is in it
+  STR_TAGS_GROUP_ROW,         // row and list title: NFC tags
+  STR_TAGS_GROUP_SUB,         // its subtitle: what is in it
   STR_COUNT
 };
 

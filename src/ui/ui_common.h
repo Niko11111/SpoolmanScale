@@ -291,3 +291,9 @@ void listBtnTone(lv_obj_t* btn, ListTone tone);
 // Called on a finished button: takes its first label and its fill, so a
 // countdown fill added afterwards keeps working.
 void styleLeaveButton(lv_obj_t* btn, const char* icon = LV_SYMBOL_CLOSE);
+
+// A caption with a symbol in front that only an icon font of its own carries
+// (theme.h, UI_SYMBOL_UNLINK): two labels on the button, centred as a pair.
+// Both are its direct children, so uiBtnRole() colours them like any caption.
+void uiIconCaption(lv_obj_t* btn, const char* icon, const lv_font_t* icon_font,
+                   const char* text, const lv_font_t* font);

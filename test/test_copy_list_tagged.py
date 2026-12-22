@@ -34,7 +34,7 @@ def body_of(name):
 
 # 1. The fetch keeps a tagged spool in every copy through the picker.
 fetch = body_of("linkFilterVerdict")
-assert squeeze("!copy_flow_via_list&&!link_cu_ok&&spoolHasAnyTag(spool)") in fetch, \
+assert squeeze("!copy_flow_via_list&&!link_keep_bound&&spoolHasAnyTag(spool)") in fetch, \
     "linkFilterVerdict() no longer keeps tagged spools in a copy through the picker"
 
 # 2. The rows: a copy through the picker never skips a row, active or archived.

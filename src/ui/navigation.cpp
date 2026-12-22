@@ -9,10 +9,12 @@
 
 #include "hardware/display_power.h"
 #include "hardware/sd_logger.h"
+#include "ui/accuracy_check.h"
 #include "ui/ams_view.h"
 #include "ui/ble_devices_screen.h"
 #include "ui/bluetooth_screen.h"
 #include "ui/confirm_popup.h"
+#include "ui/empty_spool_popup.h"
 #include "ui/connection_screen.h"
 #include "ui/extra_fields_screen.h"
 #include "ui/factor_screen.h"
@@ -71,11 +73,11 @@ void hideAllOverlays() {
   if (scr_settings)    lv_obj_add_flag(scr_settings,    LV_OBJ_FLAG_HIDDEN);
   if (scr_connection)  lv_obj_add_flag(scr_connection,  LV_OBJ_FLAG_HIDDEN);
   if (scr_scale_sub)   lv_obj_add_flag(scr_scale_sub,   LV_OBJ_FLAG_HIDDEN);
+  if (scr_accuracy_check) lv_obj_add_flag(scr_accuracy_check, LV_OBJ_FLAG_HIDDEN);
   if (scr_drying_reminder) lv_obj_add_flag(scr_drying_reminder, LV_OBJ_FLAG_HIDDEN);
   if (scr_display)     lv_obj_add_flag(scr_display,     LV_OBJ_FLAG_HIDDEN);
   if (scr_system)      lv_obj_add_flag(scr_system,      LV_OBJ_FLAG_HIDDEN);
   if (scr_web)         lv_obj_add_flag(scr_web,         LV_OBJ_FLAG_HIDDEN);
-  if (scr_ota)         lv_obj_add_flag(scr_ota,         LV_OBJ_FLAG_HIDDEN);
   if (scr_ota_browser) lv_obj_add_flag(scr_ota_browser, LV_OBJ_FLAG_HIDDEN);
   otaBrowserEndVisit();
   if (scr_ota_github)  lv_obj_add_flag(scr_ota_github,  LV_OBJ_FLAG_HIDDEN);
@@ -128,6 +130,7 @@ void hideAllOverlays() {
   // under the new screen. The deletes are asynchronous, so this is safe from
   // the callbacks hideAllOverlays() is reached from.
   closeConfirmPopups();
+  emptySpoolClosePopups();
   closeBatteryPopup();
   closeRebootPopup();
   closeNfcResetHint();
@@ -140,8 +143,6 @@ void hideAllOverlays() {
 }
 
 void deleteOtaScreens() {
-  if (scr_ota)         { lv_obj_del(scr_ota);         scr_ota         = nullptr; }
-  lbl_gh_btn_badge = nullptr;
   if (scr_ota_browser) { lv_obj_del(scr_ota_browser); scr_ota_browser = nullptr; }
   otaBrowserEndVisit();
   lbl_ota_status = nullptr;      // written by the web upload from the loop
@@ -198,6 +199,7 @@ void showMainScreen() {
   lbl_fw_badge = nullptr;        // sat on the Firmware row, same
   deleteOtaScreens();
   closeFactorScreen();   // its statics go with it
+  accuracyCheckForget();
   lbl_factor_result     = nullptr;   // written by cal_reset_pending from the loop
   lbl_factor_cal_weight = nullptr;
   numPadClose();
@@ -273,6 +275,7 @@ void showSettingsScreen() {
   lbl_fw_badge = nullptr;
   deleteOtaScreens();
   closeFactorScreen();   // its statics go with it
+  accuracyCheckForget();
   lbl_factor_result     = nullptr;
   lbl_factor_cal_weight = nullptr;
   numPadClose();

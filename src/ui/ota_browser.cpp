@@ -599,12 +599,12 @@ static void webBuildHeader(lv_obj_t *scr, const char *title) {
     // Back does not close the server itself. The screen that comes next hides
     // this one, which ends the visit, and the loop's once-a-second
     // webServerSyncState() follows the switches from there.
-    // Back goes where the user came from, not always to the update menu.
+    // Back goes where the user came from, not always to the update page.
     switch (s_web_ctx) {
       case WEB_CTX_BACKEND: show_backend_pending         = true; break;
       case WEB_CTX_ADDRESS: show_spoolman_pending        = true; break;
       case WEB_CTX_DRYING:  show_drying_reminder_pending  = true; break;
-      default:              show_ota_pending              = true; break;
+      default:              show_ota_return_pending       = true; break;
     }
   };
   // From the address screen during the setup: still the server step.

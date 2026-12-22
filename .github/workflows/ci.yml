@@ -61,6 +61,10 @@ jobs:
         run: python3 test/test_server_name.py
       - name: Test spool link
         run: python3 test/test_spool_link.py
+      - name: Test the time zone table against tzdata
+        run: python3 test/test_time_zones.py
+      - name: Test the load cell rules
+        run: python3 test/test_load_cell_rules.py
       - name: Test what brings a left-off QR code back
         run: python3 test/test_qr_fit_rules.py
       - name: Test the arrangement arrows of the print sheet
@@ -205,6 +209,16 @@ jobs:
         run: python3 test/test_scale_filter.py
       - name: Test tare and calibration stillness
         run: python3 test/test_scale_settle.py
+      - name: Test archive offer for a spool a moved tag left
+        run: python3 test/test_spool_archive.py
+      - name: Test empty spool rules
+        run: python3 test/test_empty_spool_rules.py
+
+      - name: Test accuracy self-test rules
+        run: python3 test/test_accuracy_rules.py
+
+      - name: Test drift watch rules
+        run: python3 test/test_drift_rules.py
 
   build:
     name: Build ${{ matrix.env }}

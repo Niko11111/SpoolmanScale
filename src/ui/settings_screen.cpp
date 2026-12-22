@@ -107,6 +107,7 @@ void buildSettingsScreen() {
           break;
         case 1:
           logSD("UI: Tile -> Scale");
+          scaleMenuResetToTop();
           if (!scr_scale_sub) buildScaleSubScreen();
           if (!scr_scale_sub) buildScaleSubScreen();
           hideAllOverlays();

@@ -65,10 +65,10 @@ lv_obj_t *scr_bluetooth  = nullptr;
 lv_obj_t *scr_ble_devices = nullptr;
 lv_obj_t *scr_printer     = nullptr;
 lv_obj_t *scr_scale_sub  = nullptr;
+lv_obj_t *scr_accuracy_check = nullptr;
 lv_obj_t *scr_drying_reminder = nullptr;
 lv_obj_t *scr_display    = nullptr;
 lv_obj_t *scr_system     = nullptr;
-lv_obj_t *scr_ota        = nullptr;
 lv_obj_t *scr_ota_browser = nullptr;
 lv_obj_t *scr_ota_github  = nullptr;
 
@@ -77,7 +77,6 @@ lv_obj_t *lbl_ota_status = nullptr;
 lv_obj_t *lbl_burger_badge   = nullptr;
 lv_obj_t *lbl_system_badge   = nullptr;
 lv_obj_t *lbl_fw_badge       = nullptr;
-lv_obj_t *lbl_gh_btn_badge   = nullptr;
 lv_obj_t *lbl_wifi_info = nullptr;
 
 lv_obj_t *ta_factor_weight = nullptr;
@@ -178,6 +177,7 @@ bool  scale_filter_full = false;
 lv_obj_t *lbl_weight_main_lbl = nullptr;
 
 float bag_weight_g = 0.0f;
+float g_empty_threshold_g = EMPTY_THRESHOLD_DEFAULT_G;
 
 char spoolman_queried_uid[24] = "";
 char ntag_handled_uid[24] = "";

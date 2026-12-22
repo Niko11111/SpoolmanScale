@@ -19,6 +19,7 @@
 #include "services/update_check.h"
 #include "services/version_compare.h"
 #include "confirm_popup.h"
+#include "ota_browser.h"
 #include "update_badges.h"
 #include "ui_common.h"
 
@@ -31,6 +32,7 @@ static lv_obj_t *gh_row_auto        = nullptr;
 static lv_obj_t *gh_row_pre         = nullptr;
 static lv_obj_t *btn_gh_update      = nullptr;
 static lv_obj_t *lbl_gh_update_btn  = nullptr;
+static lv_obj_t *btn_gh_browser     = nullptr;
 
 void otaGithubForgetLabels() {
   gh_ring           = nullptr;
@@ -40,6 +42,7 @@ void otaGithubForgetLabels() {
   gh_row_pre        = nullptr;
   btn_gh_update     = nullptr;
   lbl_gh_update_btn = nullptr;
+  btn_gh_browser    = nullptr;
 }
 
 // The download overlay. File scope so the progress callback can reach it - it
@@ -212,9 +215,16 @@ static void ghSetAction(bool installs) {
     lv_color_hex(installs ? UI_COL_ON_ACCENT : UI_COL_ACCENT), 0);
 }
 
+// The page waits for the background check it asked for on opening, since then.
+static bool     gh_waiting_bg    = false;
+static uint32_t gh_waiting_since = 0;
+// Two TLS timeouts of eight seconds and the start of the task.
+static constexpr uint32_t GH_BG_WAIT_MS = 20000;
+
 // What the screen says before a search on it: what the background check
 // found, else that nothing has been looked for yet.
 static void ghShowInitial() {
+  gh_waiting_bg = false;
   if (update_available && gh_latest_version[0] != '\0') {
     // The background check only ever reports a newer release, so whatever an
     // earlier manual check left here, this one is not a step back.
@@ -331,7 +341,8 @@ void doGithubOtaFlash(const char* version) {
   otaGithubOverlayShow();
 
   ghShowStatus(GH_LOOK_BUSY, T(STR_GH_OTA_FLASHING));
-  if (btn_gh_update) lv_obj_add_flag(btn_gh_update, LV_OBJ_FLAG_HIDDEN);
+  if (btn_gh_update)  lv_obj_add_flag(btn_gh_update, LV_OBJ_FLAG_HIDDEN);
+  if (btn_gh_browser) lv_obj_add_flag(btn_gh_browser, LV_OBJ_FLAG_HIDDEN);
   lv_timer_handler();
 
   char ferr[80] = "";
@@ -351,12 +362,62 @@ void doGithubOtaFlash(const char* version) {
     snprintf(buf, sizeof(buf), "%s%s%s", T(STR_GH_OTA_FLASH_FAIL),
              ferr[0] ? " - " : "", ferr);
     ghShowStatus(GH_LOOK_BAD, buf);
+    // Both ways back: another try, or the image from a computer.
+    if (btn_gh_update)  lv_obj_clear_flag(btn_gh_update, LV_OBJ_FLAG_HIDDEN);
+    if (btn_gh_browser) lv_obj_clear_flag(btn_gh_browser, LV_OBJ_FLAG_HIDDEN);
   }
 }
 
-void showOtaGithubScreen() {
+// Opening the page is asking whether there is an update, so it looks without
+// a tap (PR #132, rockybeachradio). Only with WiFi and only when the
+// background check has not already found one (the install button shows then).
+// Through that check's own task on the other core: the TLS request takes up to
+// twice eight seconds when GitHub is out of reach, and the page, its Back and
+// the upload from a computer stay usable meanwhile. A check already running
+// gives its answer here too.
+static void ghCheckOnOpen() {
+  if (!wifi_ok || update_available) return;
+  logSD("OTA check: update page opened, looking without a tap");
+  ghShowStatus(GH_LOOK_BUSY, T(STR_GH_OTA_CHECKING));
+  gh_waiting_bg    = true;
+  gh_waiting_since = millis();
+  if (!updateCheckBusy()) updateCheckNow();
+}
+
+void otaGithubBackgroundDone(bool answered) {
+  if (!gh_waiting_bg || !lbl_gh_status) return;
+  gh_waiting_bg = false;
+  if (!answered) { ghShowInitial(); return; }
+  if (update_available && gh_latest_version[0] != '\0') { ghShowInitial(); return; }
+  // Nothing newer, asked for by this page: the badge and a version kept from
+  // an earlier answer go, as the background check does while the page is shut.
+  gh_latest_version[0] = '\0';
+  update_available = false;
+  showUpdateBadges(false);
+  gh_found_older = false;
+  ghShowStatus(GH_LOOK_OK, T(STR_GH_OTA_UP_TO_DATE));
+  ghSetAction(false);
+}
+
+void otaGithubTick() {
+  if (!gh_waiting_bg || millis() - gh_waiting_since < GH_BG_WAIT_MS) return;
+  logSD("OTA check: no answer from the background check, the page waits for a tap");
+  ghShowInitial();
+}
+
+void otaGithubCheckGaveUp() {
+  if (lbl_gh_status) ghShowInitial();
+}
+
+void showOtaGithubScreen(bool check_now) {
   logSD("SHOW: OtaGithubScreen");
   logSD("UI: Screen -> OTA GitHub");
+  // Back from the browser upload: the page as it was left, with its result.
+  if (!check_now && scr_ota_github && lbl_gh_status) {
+    hideAllOverlays();
+    lv_obj_clear_flag(scr_ota_github, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
   otaGithubForgetLabels();
   if (!update_available) gh_latest_version[0] = '\0';
 
@@ -364,6 +425,7 @@ void showOtaGithubScreen() {
   buildOtaGithubScreen();
   hideAllOverlays();
   lv_obj_clear_flag(scr_ota_github, LV_OBJ_FLAG_HIDDEN);
+  if (check_now) ghCheckOnOpen();
 }
 
 // The ring, the headline and the installed version: the top half, which says
@@ -464,6 +526,7 @@ static void ghOnPreToggle(lv_event_t *e) {
 }
 
 static void ghOnAction(lv_event_t *e) {
+  gh_waiting_bg = false;   // the tap's own answer is the one shown
   if (!gh_action_installs) {
     // The check is a TLS request of up to eight seconds: from the loop, never
     // from this callback, where "checking" was never drawn and the screen froze.
@@ -486,18 +549,55 @@ static void ghOnAction(lv_event_t *e) {
   gh_flash_pending = true;
 }
 
-static void ghBuildAction(lv_obj_t *scr) {
-  btn_gh_update = lv_btn_create(scr);
-  lv_obj_set_size(btn_gh_update, 456, 52);
-  lv_obj_set_pos(btn_gh_update, 12, 244);
-  lv_obj_set_style_radius(btn_gh_update, UI_RADIUS_ROW, 0);
-  lv_obj_set_style_shadow_width(btn_gh_update, 0, 0);
-  lv_obj_set_style_border_width(btn_gh_update, 1, 0);
-  lv_obj_add_event_cb(btn_gh_update, ghOnAction, LV_EVENT_CLICKED, NULL);
+// The two ways to a new firmware side by side, half the width each: the
+// check or install on the left, the upload from a computer on the right
+// (PR #132, rockybeachradio). The tile page that chose between them is gone.
+static constexpr lv_coord_t GH_BTN_W       = 222;
+static constexpr lv_coord_t GH_BTN_H       = 52;
+static constexpr lv_coord_t GH_BTN_Y       = 244;
+static constexpr lv_coord_t GH_BTN_LEFT_X  = 12;
+static constexpr lv_coord_t GH_BTN_RIGHT_X = 246;
+static constexpr lv_coord_t GH_BTN_TEXT_W  = GH_BTN_W - 20;
 
-  lbl_gh_update_btn = lv_label_create(btn_gh_update);
-  lv_obj_set_style_text_font(lbl_gh_update_btn, UI_FONT_BODY, 0);
-  lv_obj_center(lbl_gh_update_btn);
+// A caption in the small font, two lines at most where a language needs them.
+static lv_obj_t* ghButtonLabel(lv_obj_t *btn) {
+  lv_obj_t *lbl = lv_label_create(btn);
+  lv_obj_set_style_text_font(lbl, UI_FONT_SMALL, 0);
+  lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(lbl, GH_BTN_TEXT_W);
+  lv_obj_center(lbl);
+  return lbl;
+}
+
+static lv_obj_t* ghHalfButton(lv_obj_t *scr, lv_coord_t x, lv_event_cb_t cb) {
+  lv_obj_t *btn = lv_btn_create(scr);
+  lv_obj_set_size(btn, GH_BTN_W, GH_BTN_H);
+  lv_obj_set_pos(btn, x, GH_BTN_Y);
+  lv_obj_set_style_pad_all(btn, 0, 0);
+  lv_obj_set_style_radius(btn, UI_RADIUS_ROW, 0);
+  lv_obj_set_style_shadow_width(btn, 0, 0);
+  lv_obj_set_style_border_width(btn, 1, 0);
+  lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
+  return btn;
+}
+
+static void ghBuildAction(lv_obj_t *scr) {
+  btn_gh_update     = ghHalfButton(scr, GH_BTN_LEFT_X, ghOnAction);
+  lbl_gh_update_btn = ghButtonLabel(btn_gh_update);
+
+  btn_gh_browser = ghHalfButton(scr, GH_BTN_RIGHT_X, [](lv_event_t *e) {
+    logSD("BTN: OtaGithub -> Upload via web browser");
+    showOtaBrowserScreen();
+  });
+  lv_obj_set_style_bg_color(btn_gh_browser, lv_color_hex(UI_COL_ROW), 0);
+  lv_obj_set_style_bg_color(btn_gh_browser, lv_color_hex(UI_COL_ROW_PRESS_FILL), LV_STATE_PRESSED);
+  lv_obj_set_style_border_color(btn_gh_browser, lv_color_hex(UI_COL_LINE), 0);
+  lv_obj_t *lbl = ghButtonLabel(btn_gh_browser);
+  char buf[64];
+  snprintf(buf, sizeof(buf), "%s  %s", LV_SYMBOL_UPLOAD, T(STR_OTA_BROWSER));
+  lv_label_set_text(lbl, buf);
+  lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_ACCENT), 0);
 }
 
 void buildOtaGithubScreen() {
@@ -505,10 +605,11 @@ void buildOtaGithubScreen() {
   releaseScreen(&scr_ota_github);
   scr_ota_github = buildOverlayScreen();
 
+  // Firmware update, not GitHub: the page holds the upload from a computer too.
   char buf_title[32];
-  copyT(buf_title, sizeof(buf_title), STR_GH_OTA_TITLE);
+  copyT(buf_title, sizeof(buf_title), STR_OTA_TITLE);
   buildSubHeader(scr_ota_github, buf_title,
-    [](lv_event_t *e){ logSD("BTN: OtaGithub -> Back"); show_ota_pending = true; });
+    [](lv_event_t *e){ logSD("BTN: OtaGithub -> Back"); show_system_pending = true; });
 
   ghBuildStatus(scr_ota_github);
   gh_row_auto = ghMakeToggleRow(scr_ota_github, 12, T(STR_GH_OTA_AUTOCHECK), ghOnAutoToggle);

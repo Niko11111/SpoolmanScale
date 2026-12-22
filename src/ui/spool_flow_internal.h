@@ -46,6 +46,10 @@ struct UnlinkedSpool {
   // for the tag on the reader: exactly this product in exactly this colour.
   // Sorted to the top and framed in the list. In the padding too.
   bool  article_hit;
+  // The list counted the spool as bound (spoolHasAnyTag()), its tag values or
+  // the cache's placeholder: such a row is offered only to take a second tag
+  // and sorts below the free ones. Set wherever the tag values are.
+  bool  listed_bound;
   float remaining;     // remaining_weight
   float total;         // filament.weight
   // What the spool holds in each tag field, indexed by TagFieldId, quote
@@ -63,6 +67,11 @@ struct UnlinkedSpool {
   int   filament_id;   // filament.id (for copy flow)
   float spool_weight;  // spool_weight (for copy flow)
 };
+
+// Spoolman's own tags of a spool, normalized and comma separated - the shape
+// the card_uids helpers read. What does not fit is left off, with a log line.
+// In spoolman_lookup.cpp, which fills the pad spool's slot the same way.
+void nativeTagsJoin(JsonObjectConst spool, char* out, size_t out_size, int spool_id);
 
 // ---- in spool_flow.cpp -------------------------------------------------------
 

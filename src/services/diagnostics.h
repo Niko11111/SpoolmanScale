@@ -29,6 +29,9 @@ enum DiagCode : uint8_t {
   DIAG_SCALE_INVERTED,      // A+ and A- swapped
   DIAG_SCALE_NOISY,         // spread far too wide for a settled pad
   DIAG_SCALE_ZERO_OFF,      // first settled reading after boot far below zero
+  DIAG_LOAD_NOTICE,         // at or over the load cell's rated load (issue #116)
+  DIAG_LOAD_OVER,           // over its safe overload: out of range, not written
+  DIAG_SCALE_DRIFT,         // auto-tare keeps correcting a zero that wanders
 };
 
 // What the popup offers besides "Later". Deliberately small: an action the
@@ -72,6 +75,9 @@ DiagCode diagnosticsCurrent();
 int diagBannerString(DiagCode c);
 int diagTitleString(DiagCode c);
 int diagTextString(DiagCode c);
+// The one number a text carries: the threshold the noisy text tripped, the
+// load cell's limit in percent for the two load texts.
+int diagTextArg(DiagCode c);
 DiagAction diagAction(DiagCode c);
 
 // Plain ASCII for the serial log, the SD log and the status page. Never

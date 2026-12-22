@@ -9,6 +9,9 @@
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
+#include "hardware/scale.h"
+#include "services/load_cell.h"
+#include "services/drift_watch.h"
 #include "services/user_options.h"
 #include "services/zero_check.h"
 
@@ -139,13 +142,20 @@ void diagnosticsTick() {
     // What is left is the reset line, which holds the chip mute when it is
     // missing, and that is what the text sends people to first.
     next = DIAG_PN532_MUTE;
-  } else if (scale_ready && cal_factor == CAL_FACTOR_DEFAULT) {
+  } else if (scale_ready && cal_factor == CAL_FACTOR_DEFAULT && scaleHardwareNeedsFactor()) {
     // The exact comparison is sound: the value is assigned literally from this
     // constant in app_state.cpp and app_settings.cpp, and a real calibration
     // never ends on it (services/cal_factor_rules.h). This is also why there is
     // no "calibrated" flag in NVS - one would read false for every device that
-    // was calibrated before this code existed.
+    // was calibrated before this code existed. An RS485 cell reads milligrams,
+    // grams at the factory factor already, and is never uncalibrated by it.
     next = DIAG_SCALE_UNCALIBRATED;
+  } else if (loadCellCurrent() != LOAD_OK) {
+    // Ahead of everything about measurement quality: it is happening on the
+    // pad right now, the one finding that can damage the cell, and it goes
+    // with one movement of the hand. Only ever set on a calibrated scale with
+    // a cell chosen in the settings (services/load_cell.cpp).
+    next = loadCellCurrent() == LOAD_OVER ? DIAG_LOAD_OVER : DIAG_LOAD_NOTICE;
   } else if (scale_ready && zero_suspect) {
     // Ahead of the swapped cell: right after a boot the two read the same,
     // and the zero is both far more common and fixed with one press. A cell
@@ -158,6 +168,12 @@ void diagnosticsTick() {
   } else if (scale_ready && scale_filter_full &&
              held(noisy_since, DIAG_NOISE_SUSTAIN_MS)) {
     next = DIAG_SCALE_NOISY;
+  } else if (DRIFT_BANNER_ON && scale_ready && driftWatchHint()) {
+    // The slow, silent fault: auto-tare corrects a zero that keeps moving.
+    // Last of the scale findings, so a broken wire outranks a wandering cell.
+    // Only while auto-tare is on (driftWatchHint reads g_auto_tare), and only
+    // once the banner is switched on (DRIFT_BANNER_ON, drift_watch.h).
+    next = DIAG_SCALE_DRIFT;
   }
 
   // One line per change, never per tick. A device sitting on a stable
@@ -210,6 +226,9 @@ int diagBannerString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_BANNER;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_BANNER;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_BANNER;
+    case DIAG_LOAD_NOTICE:        return STR_DIAG_LOAD_NOTICE_BANNER;
+    case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_BANNER;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_BANNER;
     default:                      return STR_DIAG_UNCAL_BANNER;
   }
 }
@@ -224,6 +243,9 @@ int diagTitleString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TITLE;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TITLE;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TITLE;
+    case DIAG_LOAD_NOTICE:        return STR_DIAG_LOAD_NOTICE_TITLE;
+    case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_TITLE;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_TITLE;
     default:                      return STR_DIAG_UNCAL_TITLE;
   }
 }
@@ -238,8 +260,19 @@ int diagTextString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TEXT;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TEXT;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TEXT;
+    // The 1 kg cell is told it is too small for full spools.
+    case DIAG_LOAD_NOTICE:        return loadCellKg() == LOAD_CELL_SMALL_KG
+                                         ? STR_DIAG_LOAD_NOTICE_SMALL_TEXT
+                                         : STR_DIAG_LOAD_NOTICE_TEXT;
+    case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_TEXT;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_TEXT;
     default:                      return STR_DIAG_UNCAL_TEXT;
   }
+}
+
+int diagTextArg(DiagCode c) {
+  if (c == DIAG_LOAD_NOTICE || c == DIAG_LOAD_OVER) return (int)lroundf(loadOverPct(loadCellKg()));
+  return (int)DIAG_NOISE_G;
 }
 
 DiagAction diagAction(DiagCode c) {
@@ -256,6 +289,9 @@ DiagAction diagAction(DiagCode c) {
     // once the pad is empty: a tare offered here would be pressed with the
     // spool still on it, which is how the zero went wrong in the first place.
     case DIAG_SCALE_ZERO_OFF:     return DIAG_ACT_NONE;
+    // Taking the spool off is the whole fix, and no button does that.
+    case DIAG_LOAD_NOTICE:
+    case DIAG_LOAD_OVER:          return DIAG_ACT_NONE;
     // A swapped pair and a loose wire both mean opening the enclosure. There
     // is nothing to press here, and a button that only closes the popup would
     // pretend otherwise.
@@ -274,6 +310,9 @@ const char *diagName(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return "load cell reversed";
     case DIAG_SCALE_NOISY:        return "load cell noisy";
     case DIAG_SCALE_ZERO_OFF:     return "zero point off";
+    case DIAG_LOAD_NOTICE:        return "load cell at rated load";
+    case DIAG_LOAD_OVER:          return "load cell over safe overload";
+    case DIAG_SCALE_DRIFT:        return "zero drifts";
   }
   return "?";
 }

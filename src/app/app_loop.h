@@ -4,6 +4,10 @@
 
 void appLoop();
 
+// An archived spool has no shelf and no AMS bay worth asking for: drops the
+// location, AMS and bay questions its lift parked (ui/empty_spool_popup.cpp).
+void appLoopDropRemovalQuestions(int spool_id);
+
 // What the read of the tag on the reader came to, once it has settled - the
 // same moment the "Tag placed" line is written. TV_NONE while the scan is
 // still running or after the tag left.

@@ -16,6 +16,7 @@
 #include "services/backend.h"
 #include "services/device_name.h"
 #include "services/diagnostics.h"
+#include "services/load_cell.h"
 #include "services/mdns_service.h"
 #include "services/partition_layout.h"
 #include "hardware/flash_log.h"
@@ -25,6 +26,7 @@
 #include "web/web_access.h"
 #include "web/web_battery.h"
 #include "web/web_climate.h"
+#include "web/web_drift.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
@@ -249,6 +251,12 @@ static String body() {
     h += F("</span><span class='v' id='wt'>");
     h += w;
     h += F("</span></div>");
+    // The same number the scale's load cell row names (services/load_cell.h).
+    if (loadCellPeakG() >= LOAD_PEAK_STEP_G) {
+      char p[16];
+      snprintf(p, sizeof(p), "%.0f g", loadCellPeakG());
+      h += row(T(STR_W_R_CELL_PEAK), p);
+    }
   }
   // The room climate in one line; its curves live on the drying page.
   h += webClimateStatusRow();
@@ -378,7 +386,13 @@ static String body() {
   h += T(STR_W_RESTART);
   h += F("</button><p class='note'>");
   h += T(STR_W_RESTART_NOTE);
-  h += F("</p></div></div>");
+  h += F("</p></div>");
+
+  // The zero drift: the auto-tare corrections as a chart, the support aid for
+  // a cell that wanders. Its own wide card at the end of the grid.
+  h += webDriftCard();
+
+  h += F("</div>");
 
   h += webShellRestartUi();
 

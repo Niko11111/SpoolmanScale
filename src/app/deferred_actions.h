@@ -13,7 +13,15 @@ extern bool setup_done_pending;
 // back button sits on the screen that goes.
 extern bool cal_setup_back_pending;
 extern bool show_bag_pending;
+extern bool show_empty_thresh_pending;
 extern bool show_factor_pending;
+// The load cell picker, opened from its row in Spools & scale (ui/load_cell_ui.h).
+extern bool show_load_cell_pending;
+// The repeatability self-test, opened from the scale menu's "Check accuracy"
+// row. Built on the loop; its Back and its close also run on the loop, because
+// both delete the screen the button sits on.
+extern bool show_accuracy_check_pending;
+extern bool accuracy_check_back_pending;
 // The calibration reset was confirmed. Deferred like every other write reached
 // from an LVGL callback, and because it rebuilds the screen the button sits on.
 extern bool cal_reset_pending;
@@ -21,6 +29,10 @@ extern bool cal_reset_pending;
 // Deferred rather than rebuilt on the spot: the rebuild deletes the screen the
 // button that set it sits on, which the house rules rule out.
 extern bool scale_sub_rebuild_pending;
+// A row of Spools & scale opens the list one level down, or that list's Back
+// leads up again (ui/scale_menu.h): the section to show, SEC_BACKEND for
+// none. Deferred for the same reason as the rebuild above.
+extern uint8_t scale_page_pending;
 // The browser changed a setting a screen of the scale shows. Only the one
 // open right now is rebuilt, in place (ui/settings_refresh.h); a closed one
 // is built fresh when it opens. Not scale_sub_rebuild_pending, which shows the
@@ -41,6 +53,12 @@ extern bool live_zone_rebuild_pending;
 // A setting from the browser changed what the header shows (the battery's
 // percent). Redrawn from the loop, not from inside the web handler.
 extern bool header_redraw_pending;
+// The picture is to be turned by 180 degrees, or back: pending_display_flip
+// says which. Set by the switch in the browser (Settings > Display/Sound),
+// the only place it is offered (Nikolai, 05.12.2026): it is set once, when
+// the scale is mounted. The loop turns the panel and stores the choice.
+extern bool display_flip_pending;
+extern bool pending_display_flip;
 // A switch of the weighing changed, on the scale or in the browser
 // (settings_registry.cpp): the weight button goes back to idle, the tare mark
 // follows auto-tare. Both are screen objects, so the loop does it.
@@ -121,7 +139,8 @@ extern bool show_spoolman_pending;
 // the WiFi menu and the Bluetooth screen, whose tiles it has to redraw.
 extern bool show_connection_from_spoolman_pending;
 extern bool show_system_pending;
-extern bool show_ota_pending;
+extern bool show_ota_pending;          // System > Firmware update, with a check
+extern bool show_ota_return_pending;   // back from the browser upload, without one
 extern bool show_info_pending;
 extern bool show_drying_reminder_pending;
 // The climate screen: where it is opened from (ClimateScreenFrom, 0 none),
@@ -164,6 +183,18 @@ extern unsigned long gh_check_wait_since;
 extern bool  show_bb_cap_pending;
 extern float bb_cap_measured_g;
 extern float bb_cap_label_g;
+
+// The empty-spool offer (services/empty_spool.h) noticed a spool that reads
+// empty after weighing. The popup is built on the loop, never from the write
+// path that noticed it.
+extern bool empty_spool_show_pending;
+// The offer's answer: EMPTY_SPOOL_ACT_RELEASE or EMPTY_SPOOL_ACT_ARCHIVE.
+// Drained from the loop; the spool id is checked when it runs, so a spool
+// swapped meanwhile drops the answer.
+extern uint8_t empty_spool_action_pending;
+extern int     empty_spool_action_spool_id;
+#define EMPTY_SPOOL_ACT_RELEASE 1   // archive and release the tag
+#define EMPTY_SPOOL_ACT_ARCHIVE 2   // archive only, keep the tag
 
 // The diagnosis banner offered a way out and the user took it. Both run from
 // the loop rather than the popup's own callback: one opens a screen, the other

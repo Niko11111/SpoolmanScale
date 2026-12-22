@@ -45,9 +45,19 @@ enum SettingScreen : uint8_t {
   OPEN_TAG_READ,
   OPEN_LAST_USED,
   OPEN_BAG,
+  OPEN_EMPTY_THRESHOLD,
   OPEN_CALIBRATE,
   OPEN_CAL_RESET,
   OPEN_SCALE_FITTED,
+  // The load cell's rated capacity: a choice of seven, so a picker of its own
+  // on the device (ui/load_cell_ui.cpp), a plain choice in the browser.
+  OPEN_LOAD_CELL,
+  OPEN_ACCURACY,          // the repeatability self-test (device only)
+  // Spools & scale, one level down: the row opens the same screen on the
+  // list of its section (ui/scale_menu.cpp, settingPageSection()).
+  OPEN_SCALE_PAGE_TAGS,
+  OPEN_SCALE_PAGE_EMPTY,
+  OPEN_SCALE_PAGE_SETUP,
 };
 
 // Which list a row belongs to. 0 is the backend options, so the rows that
@@ -55,7 +65,30 @@ enum SettingScreen : uint8_t {
 enum SettingSection : uint8_t {
   SEC_BACKEND = 0,
   SEC_SCALE,
+  // The lists one level below Spools & scale, each behind a row of SEC_SCALE
+  // (Nikolai, 22.12.2026): NFC tags, empty spools, and setting up and
+  // checking the scale. The browser shows each as a card of its own.
+  SEC_SCALE_TAGS,
+  SEC_SCALE_EMPTY,
+  SEC_SCALE_SETUP,
 };
+
+// Whether a section is Spools & scale or one of the lists below it.
+inline bool settingSectionIsScale(uint8_t section) {
+  return section == SEC_SCALE || section == SEC_SCALE_TAGS ||
+         section == SEC_SCALE_EMPTY || section == SEC_SCALE_SETUP;
+}
+
+// The section a row of Spools & scale opens one level down, or SEC_BACKEND
+// for a row that opens none.
+inline uint8_t settingPageSection(uint8_t opens) {
+  switch (opens) {
+    case OPEN_SCALE_PAGE_TAGS:  return SEC_SCALE_TAGS;
+    case OPEN_SCALE_PAGE_EMPTY: return SEC_SCALE_EMPTY;
+    case OPEN_SCALE_PAGE_SETUP: return SEC_SCALE_SETUP;
+    default:                    return SEC_BACKEND;
+  }
+}
 
 // Where a row is shown. The drying reminder has a tab of its own in the
 // browser, so its row in Spools & scale is the device's alone: whatever has
