@@ -645,3 +645,4 @@ STR_BTN_FREE_TAG	18	136	NEVER	src/ui/confirm_popup.cpp 170 px release button, -8
 STR_SCALE_SETUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
 STR_EMPTY_GROUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
 STR_TAGS_GROUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
+STR_EMPTY_SPOOL_DETECT_SUB	12	290	NEVER	src/ui/ui_common.cpp settings row subtitle, text_w 290 beside the help button

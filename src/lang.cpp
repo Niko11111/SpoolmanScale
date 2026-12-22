@@ -5169,9 +5169,9 @@ const char* const STRINGS[][3] = {
   { "Leere Spulen erkennen",
     "Detect empty spools",
     "Détecter les bobines vides" },  // STR_EMPTY_SPOOL_DETECT
-  { "Fragt nach dem Wiegen, ob eine leere Spule archiviert wird",
-    "After weighing, asks whether an empty spool is archived",
-    "Après la pesée, propose d'archiver une bobine vide" },  // STR_EMPTY_SPOOL_DETECT_SUB
+  { "Nach dem Wiegen Archivieren anbieten",
+    "Offers to archive after weighing",
+    "Propose d'archiver après la pesée" },  // STR_EMPTY_SPOOL_DETECT_SUB
   { "Nach dem Wiegen erkennt die Waage eine leere Spule (Restgewicht bis zur Leerspulen-Schwelle) und fragt, ob sie archiviert und ihr Tag freigegeben werden soll. \"Nur archivieren\" lässt den Tag an der Spule.",
     "After weighing, the scale notices an empty spool (remaining weight at or below the empty spool threshold) and asks whether to archive it and release its tag. \"Archive only\" keeps the tag on the spool.",
     "Après la pesée, la balance détecte une bobine vide (poids restant sous le seuil) et propose de l'archiver et de libérer son tag. « Archiver seulement » garde le tag." },  // STR_EMPTY_SPOOL_DETECT_INFO
