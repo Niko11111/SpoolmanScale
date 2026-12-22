@@ -81,7 +81,7 @@ LabelPrinterModel knownPrinterModelFromName(const char* name) {
     { "M220", LP_MODEL_M220 },         { "M110",  LP_MODEL_M110 },
     { "M110S", LP_MODEL_M110S },       { "M100",  LP_MODEL_M100 },
     { "M120", LP_MODEL_M120 },         { "M200",  LP_MODEL_M200 },
-    { "M221", LP_MODEL_M221 },
+    { "M221", LP_MODEL_M221 },         { "RW403B", LP_MODEL_RW403B },
   };
   static const char BRAND[] = "NIIMBOT ";
   if (!name) return LP_MODEL_NONE;

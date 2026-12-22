@@ -5295,6 +5295,9 @@ const char* const STRINGS[][3] = {
     "Aucune réponse de la balance. Vérifiez l'imprimante." },  // STR_W_L_PRINT_QUIET
   { "Inzwischen wurde eine andere Spule gescannt. Vorschau prüfen und erneut drucken.", "Another spool has been scanned meanwhile. Check the preview and print again.",
     "Une autre bobine a été scannée entre-temps. Vérifiez l'aperçu et relancez l'impression." },  // STR_W_L_PRINT_OTHER
+  // Label printer: the Munbyn RW403B
+  { "Das Gerät ist kein Munbyn-Drucker.", "The device is not a Munbyn printer.",
+    "Pas une imprimante Munbyn." },  // STR_PRN_ERR_NOT_MUNBYN
 };
 
 StringID tagWriteResultString(uint8_t code) {

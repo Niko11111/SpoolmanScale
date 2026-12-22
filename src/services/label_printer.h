@@ -31,14 +31,16 @@ enum LabelPrinterModel : uint8_t {
   LP_MODEL_M110S = 9,         // the M110's bytes, a row as wide as the label
   LP_MODEL_NIIMBOT_D110 = 10, // NIIMBOT D110 and D110 M: 12 mm tape, 96 dots, the label turned
   LP_MODEL_PM241 = 11,        // Phomemo PM241-BT and PM245-BT, 4 x 6 inch shipping label printers, TSPL
-  LP_MODEL_NIIMBOT_B1PRO = 12 // NIIMBOT B1 Pro, 300 dpi, direct thermal, the V4 print task
+  LP_MODEL_NIIMBOT_B1PRO = 12, // NIIMBOT B1 Pro, 300 dpi, direct thermal, the V4 print task
+  LP_MODEL_RW403B = 13        // Munbyn RW403B, 4 inch shipping label printer
 };
 
 // Which bytes a model takes. Phomemo's two preambles share one write-only
 // transport; a NIIMBOT talks back and gets a driver of its own.
 enum LabelPrinterProtocol : uint8_t {
   LP_PROTO_PHOMEMO_M220 = 0, LP_PROTO_PHOMEMO_M110 = 1, LP_PROTO_NIIMBOT = 2,
-  LP_PROTO_TSPL = 3           // text commands, see services/tspl_printer.h
+  LP_PROTO_TSPL = 3,          // text commands, see services/tspl_printer.h
+  LP_PROTO_MUNBYN = 4         // framed protobuf, see services/munbyn_frame.h
 };
 
 struct LabelPrinterProfile {
@@ -106,6 +108,7 @@ enum LabelPrintResult : uint8_t {
   LP_MODEL_MISMATCH,    // a known printer, but not of the picked class
   LP_MODEL_UNKNOWN,     // an id the table does not have; it is in the log
   LP_SERVER_LABEL,      // the server did not draw the chosen preset; why is in the log
+  LP_BLE_NOT_MUNBYN,    // no abf0 service with its characteristics on the device
 };
 
 const LabelPrinterProfile& labelPrinterProfile(LabelPrinterModel model);

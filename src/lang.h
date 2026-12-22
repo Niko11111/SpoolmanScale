@@ -2400,6 +2400,8 @@ enum StringID {
   STR_W_L_PRINTING,           // the print is under way
   STR_W_L_PRINT_QUIET,        // no outcome within a minute and a half
   STR_W_L_PRINT_OTHER,        // another spool was scanned before the click
+
+  STR_PRN_ERR_NOT_MUNBYN,     // label printer: the picked device lacks the Munbyn service
   STR_COUNT
 };
 

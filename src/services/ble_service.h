@@ -61,8 +61,24 @@ enum BleWriteResult : uint8_t {
   BLE_WRITE_FAILED,          // a chunk was refused or the link dropped
   BLE_WRITE_STUCK,           // see bleStackStuck()
   BLE_WRITE_SENT_UNCONFIRMED,// all sent, but the device never said done
+  BLE_WRITE_DEVICE_ERROR,    // the device reported an error (BLE_NOTE_ERROR)
 };
-struct BleBlock { const uint8_t* data; size_t len; };
+// The last three are for a device with more than one write characteristic or
+// one that acknowledges parts of a job; left out, a block goes to the
+// session's characteristic and the next one follows at once.
+struct BleBlock {
+  const uint8_t* data;
+  size_t len;
+  uint16_t char_uuid = 0;    // another one in the same service, written with response if it can
+  uint32_t ack_wait_ms = 0;  // how long to wait for a BLE_NOTE_ACK after this block
+  bool repeat = false;       // written again every BLE_ASK_EVERY_MS while waiting for it
+};
+// What a driver reads out of a notification, OR-ed: it can carry several.
+#define BLE_NOTE_ACK   0x01
+#define BLE_NOTE_DONE  0x02
+#define BLE_NOTE_ERROR 0x04
+// Called on the BLE host task: look at the bytes and leave, no log.
+typedef uint8_t (*BleNoteFn)(const uint8_t* data, size_t len);
 // What says the device is done with the data. A printer takes the whole job
 // before it prints and drops it when the link closes first (measured on the
 // M220, 24.09.2026: disconnecting right after the last chunk printed
@@ -80,6 +96,12 @@ struct BleDone {
   uint32_t wait_ms;
   uint16_t also_uuid;      // 0: none
   uint16_t chunk_gap_ms;   // 0: the default pause
+  // Reads the notifications in place of the comparison with bytes, for a
+  // device whose "done" is a message rather than a fixed prefix.
+  BleNoteFn on_note = nullptr;
+  // Written again every BLE_ASK_EVERY_MS while waiting for "done", for a
+  // device that tells its state only when asked; null for the others.
+  const BleBlock* ask = nullptr;
 };
 BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
                               uint16_t char_uuid, const BleBlock* blocks,

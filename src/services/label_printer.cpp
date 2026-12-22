@@ -7,6 +7,7 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/known_printers.h"
+#include "services/munbyn_printer.h"
 #include "services/niimbot.h"
 #include "services/phomemo_m_series.h"
 #include "services/prefs_store.h"
@@ -135,11 +136,21 @@ static const LabelPrinterProfile PROFILE_NIIMBOT_D110 = {
   203, LP_PROTO_NIIMBOT, "D110"
 };
 
+// Munbyn RW403B: a 4 inch shipping label printer, 203 dpi direct thermal. It
+// centres the row on a fixed point of its head, so the row is always the
+// head's 104 mm (832 dots) and the offset places the label in it. The vendor's
+// driver takes stock up to 108 mm. The protocol was proven on paper from a
+// computer; experimental until a scale has printed on one.
+static const LabelPrinterProfile PROFILE_RW403B = {
+  LP_MODEL_RW403B, "Munbyn", "RW403B", 40, 30, 25, 108, 10, 150, 832, 832, true, true,
+  203, LP_PROTO_MUNBYN
+};
+
 const LabelPrinterModel LABEL_PRINTER_MODELS[] = {
   LP_MODEL_M220, LP_MODEL_NIIMBOT_M2, LP_MODEL_M110, LP_MODEL_M110S, LP_MODEL_M100,
   LP_MODEL_NIIMBOT_B, LP_MODEL_NIIMBOT_B1PRO, LP_MODEL_NIIMBOT_D110, LP_MODEL_M120,
   LP_MODEL_M200, LP_MODEL_M221,
-  LP_MODEL_PM241,
+  LP_MODEL_PM241, LP_MODEL_RW403B,
 };
 const int LABEL_PRINTER_MODEL_COUNT = sizeof(LABEL_PRINTER_MODELS) / sizeof(LABEL_PRINTER_MODELS[0]);
 
@@ -180,6 +191,7 @@ const LabelPrinterProfile& labelPrinterProfile(LabelPrinterModel model) {
     case LP_MODEL_M200: return PROFILE_M200;
     case LP_MODEL_M221: return PROFILE_M221;
     case LP_MODEL_PM241: return PROFILE_PM241;
+    case LP_MODEL_RW403B: return PROFILE_RW403B;
     case LP_MODEL_NIIMBOT_B:  return PROFILE_NIIMBOT_B;
     case LP_MODEL_NIIMBOT_M2: return PROFILE_NIIMBOT_M2;
     case LP_MODEL_NIIMBOT_D110: return PROFILE_NIIMBOT_D110;
@@ -447,6 +459,7 @@ static LabelPrintResult fromBle(BleWriteResult r) {
     case BLE_WRITE_NO_CHARACTERISTIC: return LP_BLE_CHARACTERISTIC;
     case BLE_WRITE_STUCK:             return LP_BLE_STUCK;
     case BLE_WRITE_SENT_UNCONFIRMED:  return LP_SENT_UNCONFIRMED;
+    case BLE_WRITE_DEVICE_ERROR:      return LP_PRN_ERROR;
     default:                          return LP_BLE_WRITE;
   }
 }
@@ -481,6 +494,12 @@ static LabelPrintResult printNiimbot(const LabelPrinterProfile& p, const LabelPr
   }
 }
 
+static LabelPrintResult printMunbyn(const LabelPrinterConfig& c, const LabelRaster& image,
+                                    BleProgressFn progress) {
+  const BleWriteResult r = munbynPrint(c.address, image, progress);
+  return r == BLE_WRITE_NO_CHARACTERISTIC ? LP_BLE_NOT_MUNBYN : fromBle(r);
+}
+
 LabelPrintResult labelPrinterPrint(const LabelPrinterConfig& c, const LabelRaster& image,
                                    BleProgressFn progress) {
   const LabelPrinterProfile& p = labelPrinterProfile(c.model);
@@ -490,6 +509,7 @@ LabelPrintResult labelPrinterPrint(const LabelPrinterConfig& c, const LabelRaste
   if (!labelPrinterRasterFits(c.model, image, c.media_width_mm, c.media_length_mm))
     return LP_MEDIA_MISMATCH;
   if (p.protocol == LP_PROTO_NIIMBOT) return printNiimbot(p, c, image, progress);
+  if (p.protocol == LP_PROTO_MUNBYN) return printMunbyn(c, image, progress);
   if (p.protocol == LP_PROTO_TSPL)
     return fromBle(tsplPrint(c.address, image, c.media_width_mm, c.media_length_mm, progress));
   const PhomemoModel pm = p.protocol == LP_PROTO_PHOMEMO_M220 ? PHOMEMO_M220 : PHOMEMO_M110;
@@ -522,6 +542,7 @@ int labelPrintResultString(LabelPrintResult r) {
     case LP_MODEL_MISMATCH:     return STR_PRN_ERR_MODEL_MISMATCH;
     case LP_MODEL_UNKNOWN:      return STR_PRN_ERR_MODEL_UNKNOWN;
     case LP_SERVER_LABEL:       return STR_PRN_ERR_SERVER_LABEL;
+    case LP_BLE_NOT_MUNBYN:     return STR_PRN_ERR_NOT_MUNBYN;
     default:                    return STR_PRN_ERR_WRITE;
   }
 }

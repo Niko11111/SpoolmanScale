@@ -76,6 +76,7 @@ int main() {
   assert(knownPrinterModelFromName("B1 Pro-1") == LP_MODEL_NIIMBOT_B1PRO);
   assert(knownPrinterModelFromName("D110_M-1") == LP_MODEL_NIIMBOT_D110);
   assert(knownPrinterModelFromName("M220") == LP_MODEL_M220);
+  assert(knownPrinterModelFromName("RW403B-N5DC1") == LP_MODEL_RW403B);
   assert(knownPrinterModelFromName("M22") == LP_MODEL_NONE);
   assert(knownPrinterModelFromName("Q893G65M1770023") == LP_MODEL_NONE);
   assert(knownPrinterModelFromName("") == LP_MODEL_NONE);

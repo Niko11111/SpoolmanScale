@@ -205,6 +205,10 @@ jobs:
         run: python3 test/test_snapmaker_tag.py
       - name: Test remembered printers
         run: python3 test/test_known_printers.py
+      - name: Test Munbyn frames
+        run: python3 test/test_munbyn_frame.py
+      - name: Test Munbyn transport
+        run: python3 test/test_munbyn_transport.py
       - name: Test fast weight strand
         run: python3 test/test_scale_filter.py
       - name: Test tare and calibration stillness
