@@ -5144,6 +5144,27 @@ const char* const STRINGS[][3] = {
   { "An: Nimmst du eine erkannte Spule von der Waage, fragt die Waage, wohin sie kommt, und speichert den Lagerort im Inventar. Einmal je Spule, nur mit WLAN.\n\nAus: Beim Abnehmen wird nichts gefragt. Den Lagerort setzt du dann selbst.\n\nOhne Wägezelle fragt die Waage nie von selbst: erst das Gewicht zeigt, dass die Spule wirklich weg ist.",
     "On: when you take a recognised spool off the scale, the scale asks where it goes and saves the location in the inventory. Once per spool, only with WiFi.\n\nOff: nothing is asked on removal. You set the location yourself.\n\nWithout a load cell the scale never asks on its own: only the weight shows that the spool is really gone.",
     "Activé : si vous retirez une bobine reconnue, la balance demande où elle va et enregistre l'emplacement dans l'inventaire. Une fois par bobine, avec Wi-Fi.\n\nDésactivé : rien n'est demandé. Vous réglez l'emplacement vous-même.\n\nSans capteur de charge, rien n'est demandé : seul le poids prouve que la bobine est partie." },  // STR_AUTO_LOC_POPUP_INFO
+  { "Leerspulen-Schwelle",
+    "Empty spool threshold",
+    "Seuil de bobine vide" },  // STR_EMPTY_THRESH_ROW
+  { "Restgewicht, ab dem eine Spule als leer gilt.",
+    "Remaining weight below which a spool counts as empty.",
+    "Poids restant sous lequel une bobine est vide." },  // STR_EMPTY_THRESH_INFO
+  { "Spule #%d ist leer. Archivieren?",
+    "Spool #%d is empty. Archive it?",
+    "Bobine #%d vide. L'archiver ?" },  // STR_ARCHIVE_LEFT_ASK
+  { "Soll Spule #%d ebenfalls archiviert werden?",
+    "Also archive spool #%d?",
+    "Archiver aussi la bobine #%d ?" },  // STR_ARCHIVE_LEFT_ALSO
+  { "Der gespeicherte Restwert kann veraltet sein.",
+    "The stored remaining weight may be out of date.",
+    "Le poids restant enregistré peut être périmé." },  // STR_ARCHIVE_LEFT_HINT
+  { "Spule #%s wurde archiviert.",
+    "Spool #%s was archived.",
+    "Bobine #%s archivée." },  // STR_ARCHIVE_LEFT_DONE
+  { "Spule #%s konnte nicht archiviert werden.",
+    "Spool #%s could not be archived.",
+    "La bobine #%s n'a pas pu être archivée." },  // STR_ARCHIVE_LEFT_FAILED
 };
 
 StringID tagWriteResultString(uint8_t code) {

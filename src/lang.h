@@ -2334,6 +2334,15 @@ enum StringID {
   STR_DIAG_LOAD_NOTICE_SMALL_TEXT, // Diagnosis popup text on a 1 kg cell, formatted: %d the limit, a literal percent is %%
   // "?" on Location on removal (Slim UI PR #132, rockybeachradio)
   STR_AUTO_LOC_POPUP_INFO,
+  // Empty-spool threshold (setting shared with the pad detection, issue #120/#121)
+  STR_EMPTY_THRESH_ROW,       // settings row title, and the keypad it opens
+  STR_EMPTY_THRESH_INFO,      // its help text
+  // Archiving the spool a moved tag left behind (issue #121)
+  STR_ARCHIVE_LEFT_ASK,       // %d = the old spool: it reads empty, archive it?
+  STR_ARCHIVE_LEFT_ALSO,      // %d = the old spool: it still holds filament, archive anyway?
+  STR_ARCHIVE_LEFT_HINT,      // the note under "also archive": the stored weight may be stale
+  STR_ARCHIVE_LEFT_DONE,      // %s = the old spool id: archived
+  STR_ARCHIVE_LEFT_FAILED,    // %s = the old spool id: could not be archived
   STR_COUNT
 };
 

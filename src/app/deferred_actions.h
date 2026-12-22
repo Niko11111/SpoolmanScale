@@ -13,6 +13,7 @@ extern bool setup_done_pending;
 // back button sits on the screen that goes.
 extern bool cal_setup_back_pending;
 extern bool show_bag_pending;
+extern bool show_empty_thresh_pending;
 extern bool show_factor_pending;
 // The load cell picker, opened from its row in Spools & scale (ui/load_cell_ui.h).
 extern bool show_load_cell_pending;
