@@ -475,70 +475,78 @@ LsStatus lsStoreUnslotSpool(LsStore* s, uint32_t id) {
   return LS_OK;
 }
 
+static LsStatus addVendorRecord(LsStore* s, const LsEntryView& view) {
+  if (view.payload_len != LS_VENDOR_RECORD_BYTES) return LS_ERR_CORRUPT;
+  LsVendorRec r;
+  LsStatus st = lsVendorDecode(view.payload, view.payload_len, r);
+  if (st != LS_OK) return st;
+  const int ex = lsStoreFindVendorById(s, r.id);
+  if (ex >= 0) return lsVendorEncode(r, s->vendors[ex], LS_VENDOR_RECORD_BYTES);
+  if (markLaterFor(s, LS_TYPE_VENDOR, r.ss_key, view.seq)) return LS_OK;
+  if (lsStoreKeyTaken(s, r.ss_key)) return LS_ERR_DUPLICATE;
+  const int slot = freeSlot(&s->vendors[0][0], LS_VENDOR_RECORD_BYTES, LS_MAX_VENDORS);
+  if (slot < 0) return LS_ERR_LIMIT;
+  memcpy(s->vendors[slot], view.payload, LS_VENDOR_RECORD_BYTES);
+  return LS_OK;
+}
+
+static LsStatus addFilamentRecord(LsStore* s, const LsEntryView& view) {
+  if (view.payload_len != LS_FILAMENT_RECORD_BYTES) return LS_ERR_CORRUPT;
+  LsFilamentRec r;
+  LsStatus st = lsFilamentDecode(view.payload, view.payload_len, r);
+  if (st != LS_OK) return st;
+  const int ex = lsStoreFindFilamentById(s, r.id);
+  if (ex >= 0) return lsFilamentEncode(r, s->filaments[ex], LS_FILAMENT_RECORD_BYTES);
+  if (markLaterFor(s, LS_TYPE_FILAMENT, r.ss_key, view.seq)) return LS_OK;
+  if (lsStoreKeyTaken(s, r.ss_key)) return LS_ERR_DUPLICATE;
+  const int slot = freeSlot(&s->filaments[0][0], LS_FILAMENT_RECORD_BYTES, LS_MAX_FILAMENTS);
+  if (slot < 0) return LS_ERR_LIMIT;
+  memcpy(s->filaments[slot], view.payload, LS_FILAMENT_RECORD_BYTES);
+  return LS_OK;
+}
+
+static LsStatus addSpoolRecord(LsStore* s, const LsEntryView& view) {
+  if (view.payload_len != LS_SPOOL_RECORD_BYTES) return LS_ERR_CORRUPT;
+  LsSpoolRec r;
+  LsStatus st = lsSpoolDecode(view.payload, view.payload_len, r);
+  if (st != LS_OK) return st;
+  const int ex = lsStoreFindSpoolById(s, r.id);
+  if (ex >= 0) {
+    st = lsSpoolEncode(r, s->spools[ex], LS_SPOOL_RECORD_BYTES);
+    if (st == LS_OK) lsStoreNoteSpoolNumber(s, r.id);
+    return st;
+  }
+  if (markLaterFor(s, LS_TYPE_SPOOL, r.ss_key, view.seq)) return LS_OK;
+  if (lsStoreKeyTaken(s, r.ss_key)) return LS_ERR_DUPLICATE;
+  const int slot = freeSlot(&s->spools[0][0], LS_SPOOL_RECORD_BYTES, LS_MAX_ACTIVE_SPOOLS);
+  if (slot < 0) return LS_ERR_LIMIT;
+  memcpy(s->spools[slot], view.payload, LS_SPOOL_RECORD_BYTES);
+  lsStoreNoteSpoolNumber(s, r.id);
+  return LS_OK;
+}
+
+static LsStatus addFieldDefRecord(LsStore* s, const LsEntryView& view) {
+  if (view.payload_len < LS_FIELD_DEF_RECORD_BYTES) return LS_ERR_CORRUPT;
+  LsFieldDef fd;
+  LsStatus st = lsFieldDefDecode(view.payload, LS_FIELD_DEF_RECORD_BYTES, fd);
+  if (st != LS_OK) return st;
+  const int ex = lsStoreFindFieldDef(s, fd.target, fd.key);
+  const int slot = ex >= 0 ? ex
+                 : freeSlot(&s->field_defs[0][0], LS_FIELD_DEF_RECORD_BYTES, LS_MAX_FIELD_DEFS);
+  if (slot < 0) return LS_ERR_LIMIT;
+  memcpy(s->field_defs[slot], view.payload, LS_FIELD_DEF_RECORD_BYTES);
+  memset(s->field_choices[slot], 0, LS_FIELDDEF_CHOICES_MAX);
+  if (view.payload_len >= LS_FIELD_DEF_RECORD_BYTES + LS_FIELDDEF_CHOICES_MAX) {
+    memcpy(s->field_choices[slot], view.payload + LS_FIELD_DEF_RECORD_BYTES, LS_FIELDDEF_CHOICES_MAX);
+  }
+  return LS_OK;
+}
+
 static LsStatus addNewRecord(LsStore* s, const LsEntryView& view, uint8_t target) {
-  if (target == LS_TYPE_VENDOR) {
-    if (view.payload_len != LS_VENDOR_RECORD_BYTES) return LS_ERR_CORRUPT;
-    LsVendorRec r;
-    LsStatus st = lsVendorDecode(view.payload, view.payload_len, r);
-    if (st != LS_OK) return st;
-    const int ex = lsStoreFindVendorById(s, r.id);
-    if (ex >= 0) return lsVendorEncode(r, s->vendors[ex], LS_VENDOR_RECORD_BYTES);
-    if (markLaterFor(s, LS_TYPE_VENDOR, r.ss_key, view.seq)) return LS_OK;
-    if (lsStoreKeyTaken(s, r.ss_key)) return LS_ERR_DUPLICATE;
-    const int slot = freeSlot(&s->vendors[0][0], LS_VENDOR_RECORD_BYTES, LS_MAX_VENDORS);
-    if (slot < 0) return LS_ERR_LIMIT;
-    memcpy(s->vendors[slot], view.payload, LS_VENDOR_RECORD_BYTES);
-    return LS_OK;
-  }
-  if (target == LS_TYPE_FILAMENT) {
-    if (view.payload_len != LS_FILAMENT_RECORD_BYTES) return LS_ERR_CORRUPT;
-    LsFilamentRec r;
-    LsStatus st = lsFilamentDecode(view.payload, view.payload_len, r);
-    if (st != LS_OK) return st;
-    const int ex = lsStoreFindFilamentById(s, r.id);
-    if (ex >= 0) return lsFilamentEncode(r, s->filaments[ex], LS_FILAMENT_RECORD_BYTES);
-    if (markLaterFor(s, LS_TYPE_FILAMENT, r.ss_key, view.seq)) return LS_OK;
-    if (lsStoreKeyTaken(s, r.ss_key)) return LS_ERR_DUPLICATE;
-    const int slot = freeSlot(&s->filaments[0][0], LS_FILAMENT_RECORD_BYTES, LS_MAX_FILAMENTS);
-    if (slot < 0) return LS_ERR_LIMIT;
-    memcpy(s->filaments[slot], view.payload, LS_FILAMENT_RECORD_BYTES);
-    return LS_OK;
-  }
-  if (target == LS_TYPE_SPOOL) {
-    if (view.payload_len != LS_SPOOL_RECORD_BYTES) return LS_ERR_CORRUPT;
-    LsSpoolRec r;
-    LsStatus st = lsSpoolDecode(view.payload, view.payload_len, r);
-    if (st != LS_OK) return st;
-    const int ex = lsStoreFindSpoolById(s, r.id);
-    if (ex >= 0) {
-      st = lsSpoolEncode(r, s->spools[ex], LS_SPOOL_RECORD_BYTES);
-      if (st == LS_OK) lsStoreNoteSpoolNumber(s, r.id);
-      return st;
-    }
-    if (markLaterFor(s, LS_TYPE_SPOOL, r.ss_key, view.seq)) return LS_OK;
-    if (lsStoreKeyTaken(s, r.ss_key)) return LS_ERR_DUPLICATE;
-    const int slot = freeSlot(&s->spools[0][0], LS_SPOOL_RECORD_BYTES, LS_MAX_ACTIVE_SPOOLS);
-    if (slot < 0) return LS_ERR_LIMIT;
-    memcpy(s->spools[slot], view.payload, LS_SPOOL_RECORD_BYTES);
-    lsStoreNoteSpoolNumber(s, r.id);
-    return LS_OK;
-  }
-  if (target == LS_TYPE_FIELD_DEF) {
-    if (view.payload_len < LS_FIELD_DEF_RECORD_BYTES) return LS_ERR_CORRUPT;
-    LsFieldDef fd;
-    LsStatus st = lsFieldDefDecode(view.payload, LS_FIELD_DEF_RECORD_BYTES, fd);
-    if (st != LS_OK) return st;
-    const int ex = lsStoreFindFieldDef(s, fd.target, fd.key);
-    const int slot = ex >= 0 ? ex
-                   : freeSlot(&s->field_defs[0][0], LS_FIELD_DEF_RECORD_BYTES, LS_MAX_FIELD_DEFS);
-    if (slot < 0) return LS_ERR_LIMIT;
-    memcpy(s->field_defs[slot], view.payload, LS_FIELD_DEF_RECORD_BYTES);
-    memset(s->field_choices[slot], 0, LS_FIELDDEF_CHOICES_MAX);
-    if (view.payload_len >= LS_FIELD_DEF_RECORD_BYTES + LS_FIELDDEF_CHOICES_MAX) {
-      memcpy(s->field_choices[slot], view.payload + LS_FIELD_DEF_RECORD_BYTES, LS_FIELDDEF_CHOICES_MAX);
-    }
-    return LS_OK;
-  }
+  if (target == LS_TYPE_VENDOR) return addVendorRecord(s, view);
+  if (target == LS_TYPE_FILAMENT) return addFilamentRecord(s, view);
+  if (target == LS_TYPE_SPOOL) return addSpoolRecord(s, view);
+  if (target == LS_TYPE_FIELD_DEF) return addFieldDefRecord(s, view);
   return LS_ERR_BAD_ARG;
 }
 
@@ -552,60 +560,80 @@ static LsStatus applyArchiveEntry(LsStore* s, const LsEntryView& view) {
   return LS_OK;
 }
 
-static LsStatus applyRestoreEntry(LsStore* s, const LsEntryView& view) {
+struct RestoreRecs {
+  LsVendorRec ven;
+  LsFilamentRec fil;
+  LsSpoolRec sp;
+  bool haveV;
+  bool haveF;
+};
+
+static LsStatus decodeRestoreEntry(const LsEntryView& view, RestoreRecs& out,
+                                   uint32_t* vseq, uint32_t* fseq) {
   const uint8_t* p = view.payload;
   const size_t len = view.payload_len;
   if (len < LS_RESTORE_OFF_RECORDS) return LS_ERR_CORRUPT;
   const uint8_t flags = p[LS_RESTORE_OFF_FLAGS];
   if (flags & ~(LS_RESTORE_FLAG_VENDOR | LS_RESTORE_FLAG_FILAMENT)) return LS_ERR_CORRUPT;
-  const uint32_t vseq = lsGetU32(p + LS_RESTORE_OFF_VENDOR_SEQ);
-  const uint32_t fseq = lsGetU32(p + LS_RESTORE_OFF_FIL_SEQ);
+  *vseq = lsGetU32(p + LS_RESTORE_OFF_VENDOR_SEQ);
+  *fseq = lsGetU32(p + LS_RESTORE_OFF_FIL_SEQ);
   size_t pos = LS_RESTORE_OFF_RECORDS;
-  LsVendorRec ven = {}; LsFilamentRec fil = {}; LsSpoolRec sp = {};
-  const bool haveV = (flags & LS_RESTORE_FLAG_VENDOR) != 0;
-  const bool haveF = (flags & LS_RESTORE_FLAG_FILAMENT) != 0;
-  if (haveV) {
-    if (len < pos + LS_VENDOR_RECORD_BYTES || lsVendorDecode(p + pos, LS_VENDOR_RECORD_BYTES, ven) != LS_OK) return LS_ERR_CORRUPT;
+  out = {};
+  out.haveV = (flags & LS_RESTORE_FLAG_VENDOR) != 0;
+  out.haveF = (flags & LS_RESTORE_FLAG_FILAMENT) != 0;
+  if (out.haveV) {
+    if (len < pos + LS_VENDOR_RECORD_BYTES ||
+        lsVendorDecode(p + pos, LS_VENDOR_RECORD_BYTES, out.ven) != LS_OK) return LS_ERR_CORRUPT;
     pos += LS_VENDOR_RECORD_BYTES;
   }
-  if (haveF) {
-    if (len < pos + LS_FILAMENT_RECORD_BYTES || lsFilamentDecode(p + pos, LS_FILAMENT_RECORD_BYTES, fil) != LS_OK) return LS_ERR_CORRUPT;
+  if (out.haveF) {
+    if (len < pos + LS_FILAMENT_RECORD_BYTES ||
+        lsFilamentDecode(p + pos, LS_FILAMENT_RECORD_BYTES, out.fil) != LS_OK) return LS_ERR_CORRUPT;
     pos += LS_FILAMENT_RECORD_BYTES;
   }
-  if (len < pos + LS_SPOOL_RECORD_BYTES || lsSpoolDecode(p + pos, LS_SPOOL_RECORD_BYTES, sp) != LS_OK)
+  if (len < pos + LS_SPOOL_RECORD_BYTES ||
+      lsSpoolDecode(p + pos, LS_SPOOL_RECORD_BYTES, out.sp) != LS_OK)
     return LS_ERR_CORRUPT;
-  const int exSpool = lsStoreFindSpoolById(s, sp.id);
+  return LS_OK;
+}
+
+static LsStatus applyRestoreEntry(LsStore* s, const LsEntryView& view) {
+  RestoreRecs r;
+  uint32_t vseq = 0, fseq = 0;
+  const LsStatus st = decodeRestoreEntry(view, r, &vseq, &fseq);
+  if (st != LS_OK) return st;
+  const int exSpool = lsStoreFindSpoolById(s, r.sp.id);
   bool replaceSpool = true;
   int sSlot = exSpool;
   if (exSpool >= 0) {
     LsSpoolRec cur;
     if (lsStoreGetSpool(s, exSpool, cur) == LS_OK && cur.rev_seq >= view.seq) replaceSpool = false;
   }
-  const bool addV = haveV && ven.id && lsStoreFindVendorById(s, ven.id) < 0;
-  const bool addF = haveF && fil.id && lsStoreFindFilamentById(s, fil.id) < 0;
+  const bool addV = r.haveV && r.ven.id && lsStoreFindVendorById(s, r.ven.id) < 0;
+  const bool addF = r.haveF && r.fil.id && lsStoreFindFilamentById(s, r.fil.id) < 0;
   int vSlot = -1, fSlot = -1;
   if (addV) {
-    if (lsStoreKeyTaken(s, ven.ss_key)) return LS_ERR_DUPLICATE;
+    if (lsStoreKeyTaken(s, r.ven.ss_key)) return LS_ERR_DUPLICATE;
     vSlot = freeSlot(&s->vendors[0][0], LS_VENDOR_RECORD_BYTES, LS_MAX_VENDORS);
     if (vSlot < 0) return LS_ERR_LIMIT;
   }
   if (addF) {
-    if (lsStoreKeyTaken(s, fil.ss_key)) return LS_ERR_DUPLICATE;
+    if (lsStoreKeyTaken(s, r.fil.ss_key)) return LS_ERR_DUPLICATE;
     fSlot = freeSlot(&s->filaments[0][0], LS_FILAMENT_RECORD_BYTES, LS_MAX_FILAMENTS);
     if (fSlot < 0) return LS_ERR_LIMIT;
   }
   if (replaceSpool && sSlot < 0) {
-    if (lsStoreKeyTaken(s, sp.ss_key)) return LS_ERR_DUPLICATE;
+    if (lsStoreKeyTaken(s, r.sp.ss_key)) return LS_ERR_DUPLICATE;
     sSlot = freeSlot(&s->spools[0][0], LS_SPOOL_RECORD_BYTES, LS_MAX_ACTIVE_SPOOLS);
     if (sSlot < 0) return LS_ERR_LIMIT;
   }
   uint8_t vrec[LS_VENDOR_RECORD_BYTES], frec[LS_FILAMENT_RECORD_BYTES], srec[LS_SPOOL_RECORD_BYTES];
-  if (addV) { ven.rev_seq = vseq ? vseq : view.seq; if (lsVendorEncode(ven, vrec, sizeof(vrec)) != LS_OK) return LS_ERR_CORRUPT; }
-  if (addF) { fil.rev_seq = fseq ? fseq : view.seq; if (lsFilamentEncode(fil, frec, sizeof(frec)) != LS_OK) return LS_ERR_CORRUPT; }
-  if (replaceSpool) { sp.archived = 0; sp.rev_seq = view.seq; if (lsSpoolEncode(sp, srec, sizeof(srec)) != LS_OK) return LS_ERR_CORRUPT; }
+  if (addV) { r.ven.rev_seq = vseq ? vseq : view.seq; if (lsVendorEncode(r.ven, vrec, sizeof(vrec)) != LS_OK) return LS_ERR_CORRUPT; }
+  if (addF) { r.fil.rev_seq = fseq ? fseq : view.seq; if (lsFilamentEncode(r.fil, frec, sizeof(frec)) != LS_OK) return LS_ERR_CORRUPT; }
+  if (replaceSpool) { r.sp.archived = 0; r.sp.rev_seq = view.seq; if (lsSpoolEncode(r.sp, srec, sizeof(srec)) != LS_OK) return LS_ERR_CORRUPT; }
   if (addV) memcpy(&s->vendors[vSlot][0], vrec, sizeof(vrec));
   if (addF) memcpy(&s->filaments[fSlot][0], frec, sizeof(frec));
-  if (replaceSpool) { memcpy(&s->spools[sSlot][0], srec, sizeof(srec)); lsStoreNoteSpoolNumber(s, sp.id); }
+  if (replaceSpool) { memcpy(&s->spools[sSlot][0], srec, sizeof(srec)); lsStoreNoteSpoolNumber(s, r.sp.id); }
   return LS_OK;
 }
 
