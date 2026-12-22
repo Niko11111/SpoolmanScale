@@ -168,10 +168,11 @@ void diagnosticsTick() {
   } else if (scale_ready && scale_filter_full &&
              held(noisy_since, DIAG_NOISE_SUSTAIN_MS)) {
     next = DIAG_SCALE_NOISY;
-  } else if (scale_ready && driftWatchHint()) {
+  } else if (DRIFT_BANNER_ON && scale_ready && driftWatchHint()) {
     // The slow, silent fault: auto-tare corrects a zero that keeps moving.
     // Last of the scale findings, so a broken wire outranks a wandering cell.
-    // Only while auto-tare is on (driftWatchHint reads g_auto_tare).
+    // Only while auto-tare is on (driftWatchHint reads g_auto_tare), and only
+    // once the banner is switched on (DRIFT_BANNER_ON, drift_watch.h).
     next = DIAG_SCALE_DRIFT;
   }
 

@@ -11,6 +11,7 @@
 #include "hardware/sd_logger.h"
 #include "scale_menu.h"
 #include "services/accuracy_rules.h"
+#include "services/load_cell.h"
 #include "theme.h"
 #include "ui_common.h"
 #include "weight_format.h"
@@ -245,7 +246,7 @@ static void refresh(float weight_g) {
     if (lbl_progress) lv_obj_add_flag(lbl_progress, LV_OBJ_FLAG_HIDDEN);
     if (lbl_verdict) {
       int msg = STR_ACC_GOOD;
-      switch (accuracyVerdict(accuracySpreadG(s_r, s_readings))) {
+      switch (accuracyVerdict(accuracySpreadG(s_r, s_readings), loadCellKg())) {
         case ACCURACY_SLIGHT: msg = STR_ACC_SLIGHT; break;
         case ACCURACY_LARGE:  msg = STR_ACC_LARGE;  break;
         default:             msg = STR_ACC_GOOD;   break;

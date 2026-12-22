@@ -57,19 +57,25 @@ inline bool driftDecode(const uint8_t in[DRIFT_REC_BYTES], DriftRec *r) {
   return true;
 }
 
-// ---- the ring, one 4 kB sector ------------------------------------------
+// ---- the ring, two 4 kB sectors ----------------------------------------
 //
-// Slot 0 is the header (magic, layout, a sequence number that grows with every
-// wrap, CRC); the 511 slots behind it take one record each, in the order they
-// happened. A sector full of records is erased and opened again, so the oldest
-// go with it. That is the one place anything is erased: a slot once written is
-// never touched again. Robust against power lost while writing a record or
-// while erasing the sector, and against whatever the area held before - a
-// sector without our header is never read.
+// Each sector opens with a header in slot 0 (magic, layout, a sequence number
+// that grows with every sector opened, CRC); the 511 slots behind it take one
+// record each, in the order they happened. The records go into the sector with
+// the newer number. When it is full the other sector, the older one, is erased
+// and opened with the next number, so a wrap loses only the oldest half and
+// the week before stays for the "week over week" view. That erase is the one
+// place anything is erased: a slot once written is never touched again. Robust
+// against power lost while writing a record or while erasing a sector, and
+// against whatever the area held before - a sector without our header is
+// never read.
 constexpr uint32_t DRIFT_RING_SECTOR_BYTES  = 4096;
+constexpr uint8_t  DRIFT_RING_SECTORS       = 2;
+constexpr uint32_t DRIFT_RING_BYTES         = DRIFT_RING_SECTOR_BYTES * DRIFT_RING_SECTORS;
 constexpr uint16_t DRIFT_RING_SLOTS         = DRIFT_RING_SECTOR_BYTES / DRIFT_REC_BYTES;   // 512
 constexpr uint16_t DRIFT_RING_FIRST_REC     = 1;    // 0 is the header
-constexpr uint16_t DRIFT_RING_CAPACITY      = DRIFT_RING_SLOTS - DRIFT_RING_FIRST_REC;     // 511
+constexpr uint16_t DRIFT_RING_SECTOR_CAPACITY = DRIFT_RING_SLOTS - DRIFT_RING_FIRST_REC;   // 511
+constexpr uint16_t DRIFT_RING_CAPACITY      = DRIFT_RING_SECTOR_CAPACITY * DRIFT_RING_SECTORS;
 
 constexpr uint8_t  DRIFT_RING_MAGIC[4]      = { 'D', 'R', 'F', 'T' };
 constexpr uint8_t  DRIFT_RING_LAYOUT        = 1;
@@ -78,6 +84,8 @@ constexpr uint8_t  DRIFT_RING_SEQ_AT        = 5;
 
 static_assert(DRIFT_RING_SECTOR_BYTES % DRIFT_REC_BYTES == 0, "a sector is whole records");
 
+// The flash, as three calls on byte offsets inside the ring's region. The
+// device maps them onto esp_partition_*; the host test onto a simulated NOR.
 struct DriftRingFlash {
   void *ctx;
   bool (*read)(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len);
@@ -88,8 +96,9 @@ struct DriftRingFlash {
 struct DriftRing {
   DriftRingFlash flash;
   bool     scanned;
-  uint16_t seq;    // the header's sequence number, 0 before the first format
-  uint16_t next;   // the slot the next record goes into, DRIFT_RING_SLOTS when full
+  uint16_t seq;     // the newer sector's number, 0 before the first format
+  uint8_t  active;  // the sector the records go into
+  uint16_t next;    // its slot for the next record, DRIFT_RING_SLOTS when full
 };
 
 inline void driftRingInit(DriftRing *r, const DriftRingFlash &flash) {
@@ -97,8 +106,13 @@ inline void driftRingInit(DriftRing *r, const DriftRingFlash &flash) {
   r->flash = flash;
 }
 
-inline uint32_t driftRingSlotOffset(uint16_t slot) {
-  return (uint32_t)slot * DRIFT_REC_BYTES;
+inline uint32_t driftRingSlotOffset(uint8_t sector, uint16_t slot) {
+  return (uint32_t)sector * DRIFT_RING_SECTOR_BYTES + (uint32_t)slot * DRIFT_REC_BYTES;
+}
+
+// The number after seq, skipping 0, which means "never formatted".
+inline uint16_t driftRingNextSeq(uint16_t seq) {
+  return seq == 0xFFFF ? 1 : (uint16_t)(seq + 1);
 }
 
 inline void driftRingHeaderEncode(uint16_t seq, uint8_t out[DRIFT_REC_BYTES]) {
@@ -127,56 +141,78 @@ inline bool driftRingSlotErased(const uint8_t *slot) {
   return true;
 }
 
-// Scans the sector once: reads the header, then finds the slot after the last
-// one written. False on a flash error, and then tried again by the next call.
+// A sector's number, 0 when its header does not decode (never formatted, a
+// torn write, a foreign sector). False only on a flash error.
+inline bool driftRingSectorSeq(DriftRing *r, uint8_t sector, uint16_t *seq) {
+  uint8_t h[DRIFT_REC_BYTES];
+  if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(sector, 0), h, sizeof(h))) return false;
+  if (!driftRingHeaderDecode(h, seq)) *seq = 0;
+  return true;
+}
+
+// Whether number a was opened after b, across the 16-bit wrap.
+inline bool driftRingSeqNewer(uint16_t a, uint16_t b) {
+  return (int16_t)(a - b) > 0;
+}
+
+// Scans once: finds the newer sector by its header, then the slot after the
+// last one written there. False on a flash error, and then tried again by the
+// next call. No header anywhere means "nothing kept yet": seq stays 0 and the
+// next append formats sector 0. NOR reads are deterministic, so there is
+// nothing a second read would change.
 inline bool driftRingScan(DriftRing *r) {
   if (r->scanned) return true;
-  uint8_t h[DRIFT_REC_BYTES];
-  if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(0), h, sizeof(h))) return false;
-  // A header that does not decode (a torn write, a foreign sector) means "no
-  // header yet": seq stays 0 and the next append formats the sector. NOR reads
-  // are deterministic, so there is nothing a second read would change.
-  if (!driftRingHeaderDecode(h, &r->seq)) r->seq = 0;
+  uint16_t seq0 = 0, seq1 = 0;
+  if (!driftRingSectorSeq(r, 0, &seq0) || !driftRingSectorSeq(r, 1, &seq1)) return false;
+  r->active = (seq1 != 0 && (seq0 == 0 || driftRingSeqNewer(seq1, seq0))) ? 1 : 0;
+  r->seq = r->active ? seq1 : seq0;
   // The next record goes after the last non-erased slot. A record torn by a
   // power loss still counts as used, so it is never written twice.
   uint8_t buf[DRIFT_REC_BYTES];
   r->next = DRIFT_RING_FIRST_REC;
   for (uint16_t s = DRIFT_RING_FIRST_REC; s < DRIFT_RING_SLOTS; s++) {
-    if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(s), buf, sizeof(buf))) return false;
+    if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(r->active, s), buf, sizeof(buf))) return false;
     if (!driftRingSlotErased(buf)) r->next = s + 1;
   }
   r->scanned = true;
   return true;
 }
 
-// Erases the sector and writes its header, read back to be sure: a header that
+// Erases one sector and writes its header, read back to be sure: a header that
 // does not stand would leave the sector out at the next boot.
-inline bool driftRingFormat(DriftRing *r, uint16_t seq) {
-  if (!r->flash.erase(r->flash.ctx, 0, DRIFT_RING_SECTOR_BYTES)) return false;
+inline bool driftRingFormat(DriftRing *r, uint8_t sector, uint16_t seq) {
+  if (!r->flash.erase(r->flash.ctx, driftRingSlotOffset(sector, 0), DRIFT_RING_SECTOR_BYTES)) {
+    return false;
+  }
   uint8_t h[DRIFT_REC_BYTES], back[DRIFT_REC_BYTES];
   driftRingHeaderEncode(seq, h);
-  if (!r->flash.write(r->flash.ctx, driftRingSlotOffset(0), h, sizeof(h))) return false;
-  if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(0), back, sizeof(back))) return false;
+  const uint32_t at = driftRingSlotOffset(sector, 0);
+  if (!r->flash.write(r->flash.ctx, at, h, sizeof(h))) return false;
+  if (!r->flash.read(r->flash.ctx, at, back, sizeof(back))) return false;
   return memcmp(h, back, sizeof(h)) == 0;
 }
 
-// Opens the sector: first time with seq 1, on a wrap with the next number.
+// Opens a sector: the first time sector 0 with number 1, after that the other
+// sector, the older one, with the next number. Power lost on the way leaves
+// the full sector the newer one, so the next append tries again.
 inline bool driftRingOpen(DriftRing *r) {
   const bool first = r->seq == 0;
-  const uint16_t seq = first ? 1 : r->seq + 1;
-  if (!driftRingFormat(r, seq)) {
+  const uint8_t  sector = first ? 0 : (uint8_t)(1 - r->active);
+  const uint16_t seq    = first ? 1 : driftRingNextSeq(r->seq);
+  if (!driftRingFormat(r, sector, seq)) {
     r->scanned = false;   // what the flash holds now is unknown: read it again
     return false;
   }
   r->seq = seq;
+  r->active = sector;
   r->next = DRIFT_RING_FIRST_REC;
   return true;
 }
 
-// Appends one record. A sector with no header yet, or one full of records, is
-// opened first - so the header exists before the first record, and a full ring
-// is erased and opened again with the oldest records going with it. A failed
-// write still uses up its slot.
+// Appends one record. With no header yet, or the newer sector full of records,
+// a sector is opened first - so the header exists before the first record, and
+// a full sector hands over to the other one with its oldest records going. A
+// failed write still uses up its slot.
 inline bool driftRingAppend(DriftRing *r, const DriftRec &rec) {
   if (!driftRingScan(r)) return false;
   if (r->seq == 0 || r->next >= DRIFT_RING_SLOTS) {
@@ -184,26 +220,49 @@ inline bool driftRingAppend(DriftRing *r, const DriftRec &rec) {
   }
   uint8_t b[DRIFT_REC_BYTES];
   driftEncode(rec, b);
-  const uint32_t at = driftRingSlotOffset(r->next);
+  const uint32_t at = driftRingSlotOffset(r->active, r->next);
   r->next++;
   return r->flash.write(r->flash.ctx, at, b, sizeof(b));
 }
 
-// Every record, oldest first. *complete is false when part of the flash could
-// not be read, so the caller does not take a short list for the whole.
-inline uint16_t driftRingRead(DriftRing *r, DriftRec *out, uint16_t cap, bool *complete) {
-  *complete = driftRingScan(r);
-  if (!*complete) return 0;
+// Where driftRingRead() collects: the list, its room, how many it holds so far
+// and whether every slot could be read.
+struct DriftReadInto {
+  DriftRec *recs;
+  uint16_t  cap;
+  uint16_t  n;
+  bool      complete;
+};
+
+// The records of one sector, appended to what `into` already holds.
+inline void driftRingReadSector(DriftRing *r, uint8_t sector, DriftReadInto *into) {
   uint8_t buf[DRIFT_REC_BYTES];
-  uint16_t n = 0;
-  for (uint16_t s = DRIFT_RING_FIRST_REC; s < DRIFT_RING_SLOTS && n < cap; s++) {
-    if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(s), buf, sizeof(buf))) {
-      *complete = false;
+  for (uint16_t s = DRIFT_RING_FIRST_REC; s < DRIFT_RING_SLOTS && into->n < into->cap; s++) {
+    if (!r->flash.read(r->flash.ctx, driftRingSlotOffset(sector, s), buf, sizeof(buf))) {
+      into->complete = false;
       continue;
     }
-    if (driftDecode(buf, &out[n])) n++;
+    if (driftDecode(buf, &into->recs[into->n])) into->n++;
   }
-  return n;
+}
+
+// Every record, oldest first: the older sector, when it is the one opened just
+// before the newer, then the newer. *complete is false when part of the flash
+// could not be read, so the caller does not take a short list for the whole.
+inline uint16_t driftRingRead(DriftRing *r, DriftRec *out, uint16_t cap, bool *complete) {
+  *complete = driftRingScan(r);
+  if (!*complete || r->seq == 0) return 0;
+  DriftReadInto into = { out, cap, 0, true };
+  const uint8_t older = (uint8_t)(1 - r->active);
+  uint16_t older_seq = 0;
+  if (!driftRingSectorSeq(r, older, &older_seq)) {
+    into.complete = false;
+  } else if (older_seq != 0 && driftRingNextSeq(older_seq) == r->seq) {
+    driftRingReadSector(r, older, &into);
+  }
+  driftRingReadSector(r, r->active, &into);
+  *complete = into.complete;
+  return into.n;
 }
 
 // ---- the verdict ---------------------------------------------------------

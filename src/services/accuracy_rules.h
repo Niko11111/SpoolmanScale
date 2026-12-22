@@ -12,9 +12,11 @@
 // a load cell that rubs on the case gives a steady but different reading each
 // time, and the spread is what makes that visible without a reference weight.
 //
-// The thresholds are a starting point (the issue says they could follow the
-// selected load cell capacity, see #116) and live here, beside the code that
-// interprets them, so the host test (test/test_accuracy_rules.py) pins them.
+// The thresholds follow the load cell's rated capacity (issue #116): the same
+// converter spreads its counts over a larger range on a bigger cell, so one
+// count is more grams and the honest spread grows with it. They live here,
+// beside the code that interprets them, so the host test
+// (test/test_accuracy_rules.py) pins them.
 
 enum AccuracyVerdict : uint8_t {
   ACCURACY_GOOD = 0,    // the scale repeats well
@@ -24,15 +26,30 @@ enum AccuracyVerdict : uint8_t {
 
 // How many times the object is placed and lifted (the issue: five).
 #define ACCURACY_CYCLES 5
-// The spread of the readings, in grams, that still reads as "repeats well".
+// The spread of the readings, in grams, that still reads as "repeats well" on
+// a cell up to ACCURACY_BASE_CELL_KG.
 #define ACCURACY_SPREAD_GOOD_G   1.0f
-// Above this the spread reads as "large".
+// Above this the spread reads as "large", on the same cells.
 #define ACCURACY_SPREAD_LARGE_G  3.0f
+// Up to this rated load the grams above hold as they are: the 2 kg cell the
+// build guide recommends, and the 1 kg one, whose finer counts only make 1 g
+// easier to keep. A larger cell scales both by its size over this one, so a
+// 5 kg cell reads good up to 2.5 g and large above 7.5 g. Not set counts as
+// the recommended 2 kg.
+#define ACCURACY_BASE_CELL_KG    2
 
-// Classifies the spread of the readings, in grams.
-inline AccuracyVerdict accuracyVerdict(float spread_g) {
-  if (spread_g <= ACCURACY_SPREAD_GOOD_G) return ACCURACY_GOOD;
-  if (spread_g <= ACCURACY_SPREAD_LARGE_G) return ACCURACY_SLIGHT;
+// How much looser than on the base cell the thresholds are for a cell of
+// cell_kg (0 while not set).
+inline float accuracyCellScale(uint16_t cell_kg) {
+  if (cell_kg <= ACCURACY_BASE_CELL_KG) return 1.0f;
+  return (float)cell_kg / (float)ACCURACY_BASE_CELL_KG;
+}
+
+// Classifies the spread of the readings, in grams, for a cell of cell_kg.
+inline AccuracyVerdict accuracyVerdict(float spread_g, uint16_t cell_kg) {
+  const float scale = accuracyCellScale(cell_kg);
+  if (spread_g <= ACCURACY_SPREAD_GOOD_G * scale) return ACCURACY_GOOD;
+  if (spread_g <= ACCURACY_SPREAD_LARGE_G * scale) return ACCURACY_SLIGHT;
   return ACCURACY_LARGE;
 }
 

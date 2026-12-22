@@ -1,7 +1,8 @@
 """Compile the production drift rules and run them against a simulated NOR
 flash (erase sets a 4 kB sector to 0xFF, a write can only clear bits). Covers
-the record encode/decode, a torn or foreign slot, the ring's first sector, a
-full lap (wrap), power lost while writing and while erasing, and the three
+the record encode/decode, a torn or foreign slot, the ring's first sector, the
+hand-over to the second sector and a full lap that erases only the older one,
+power lost while writing and while erasing, and the three
 verdict signals plus the minimum-record guard (services/drift_rules.h)."""
 import subprocess
 import tempfile
@@ -15,7 +16,7 @@ source = r"""
 #include <cstdlib>
 
 struct Sim {
-  uint8_t mem[DRIFT_RING_SECTOR_BYTES];
+  uint8_t mem[DRIFT_RING_BYTES];
   bool dead;
   bool glitch_write;   // the next write stops halfway and fails, the flash carries on
   bool glitch_erase;   // the next erase fails without touching anything
@@ -23,14 +24,14 @@ struct Sim {
 
 static bool simRead(void *c, uint32_t off, uint8_t *buf, uint32_t len) {
   Sim *s = (Sim *)c;
-  assert(off + len <= DRIFT_RING_SECTOR_BYTES);
+  assert(off + len <= DRIFT_RING_BYTES);
   memcpy(buf, s->mem + off, len);
   return true;
 }
 
 static bool simWrite(void *c, uint32_t off, const uint8_t *buf, uint32_t len) {
   Sim *s = (Sim *)c;
-  assert(off + len <= DRIFT_RING_SECTOR_BYTES);
+  assert(off + len <= DRIFT_RING_BYTES);
   if (s->dead) return false;
   for (uint32_t i = 0; i < len; i++) assert(s->mem[off + i] == 0xFF);   // never written twice
   uint32_t n = len;
@@ -45,10 +46,11 @@ static bool simWrite(void *c, uint32_t off, const uint8_t *buf, uint32_t len) {
 
 static bool simErase(void *c, uint32_t off, uint32_t len) {
   Sim *s = (Sim *)c;
-  assert(off == 0 && len == DRIFT_RING_SECTOR_BYTES);
+  assert(off % DRIFT_RING_SECTOR_BYTES == 0 && len == DRIFT_RING_SECTOR_BYTES);
+  assert(off + len <= DRIFT_RING_BYTES);
   if (s->dead) return false;
   if (s->glitch_erase) { s->glitch_erase = false; return false; }
-  memset(s->mem, 0xFF, len);
+  memset(s->mem + off, 0xFF, len);
   return true;
 }
 
@@ -97,22 +99,64 @@ int main() {
     DriftRing r2 = makeRing(s);
     n = driftRingRead(&r2, out, DRIFT_RING_CAPACITY, &complete);
     assert(complete && n == 3);
-    assert(r2.seq == 1 && r2.next == 4);
+    assert(r2.seq == 1 && r2.active == 0 && r2.next == 4);
   }
 
-  // ---- ring: a full lap wraps and erases, losing the oldest ----
+  // ---- ring: a full sector hands over, nothing is lost ----
   {
     Sim s; memset(s.mem, 0xFF, sizeof(s.mem)); s.dead = s.glitch_write = s.glitch_erase = false;
     DriftRing r = makeRing(s);
-    for (uint16_t i = 0; i < DRIFT_RING_CAPACITY + 3; i++) {
+    for (uint16_t i = 0; i < DRIFT_RING_SECTOR_CAPACITY + 3; i++) {
       assert(driftRingAppend(&r, rec(100 + i, 1, 2000)));
     }
     DriftRec out[DRIFT_RING_CAPACITY];
     bool complete = false;
     uint16_t n = driftRingRead(&r, out, DRIFT_RING_CAPACITY, &complete);
-    assert(complete && n == 3);          // only the three after the wrap survive
-    assert(out[0].day == 100 + DRIFT_RING_CAPACITY);
-    assert(r.seq == 2);                  // wrapped once
+    assert(complete && n == DRIFT_RING_SECTOR_CAPACITY + 3);   // the first sector stays
+    assert(out[0].day == 100 && out[n - 1].day == 100 + n - 1);  // oldest first, in order
+    assert(r.seq == 2 && r.active == 1);
+
+    // A fresh ring over the same flash finds the second sector the newer one.
+    DriftRing r2 = makeRing(s);
+    n = driftRingRead(&r2, out, DRIFT_RING_CAPACITY, &complete);
+    assert(complete && n == DRIFT_RING_SECTOR_CAPACITY + 3);
+    assert(r2.seq == 2 && r2.active == 1 && r2.next == 4);
+  }
+
+  // ---- ring: a full lap erases only the older sector ----
+  {
+    Sim s; memset(s.mem, 0xFF, sizeof(s.mem)); s.dead = s.glitch_write = s.glitch_erase = false;
+    DriftRing r = makeRing(s);
+    const uint16_t total = DRIFT_RING_CAPACITY + 3;
+    for (uint16_t i = 0; i < total; i++) assert(driftRingAppend(&r, rec(100 + i, 1, 2000)));
+    DriftRec out[DRIFT_RING_CAPACITY];
+    bool complete = false;
+    uint16_t n = driftRingRead(&r, out, DRIFT_RING_CAPACITY, &complete);
+    // The second sector full, then the three that reopened the first.
+    assert(complete && n == DRIFT_RING_SECTOR_CAPACITY + 3);
+    assert(out[0].day == 100 + DRIFT_RING_SECTOR_CAPACITY);
+    assert(out[n - 1].day == 100 + total - 1);
+    assert(r.seq == 3 && r.active == 0);
+  }
+
+  // ---- ring: an older sector that is not the one just before is left out ----
+  {
+    Sim s; memset(s.mem, 0xFF, sizeof(s.mem)); s.dead = s.glitch_write = s.glitch_erase = false;
+    DriftRing r = makeRing(s);
+    assert(driftRingAppend(&r, rec(100, 1, 2000)));   // sector 0, number 1
+    // Sector 1 holds a header from long ago (number 7) and a record.
+    uint8_t h[DRIFT_REC_BYTES], b[DRIFT_REC_BYTES];
+    driftRingHeaderEncode(7, h);
+    memcpy(s.mem + DRIFT_RING_SECTOR_BYTES, h, sizeof(h));
+    driftEncode(rec(50, 1, 2000), b);
+    memcpy(s.mem + DRIFT_RING_SECTOR_BYTES + DRIFT_REC_BYTES, b, sizeof(b));
+    // Number 7 is newer than 1, so a fresh scan takes sector 1 as the newer:
+    // the one record there, and sector 0 not, as 1 is not the number before 7.
+    DriftRing r2 = makeRing(s);
+    DriftRec out[DRIFT_RING_CAPACITY];
+    bool complete = false;
+    uint16_t n = driftRingRead(&r2, out, DRIFT_RING_CAPACITY, &complete);
+    assert(complete && n == 1 && out[0].day == 50);
   }
 
   // ---- ring: power lost while writing a record ----
@@ -135,17 +179,21 @@ int main() {
   {
     Sim s; memset(s.mem, 0xFF, sizeof(s.mem)); s.dead = s.glitch_write = s.glitch_erase = false;
     DriftRing r = makeRing(s);
-    for (uint16_t i = 0; i < DRIFT_RING_CAPACITY; i++) assert(driftRingAppend(&r, rec(100, 1, 2000)));
+    for (uint16_t i = 0; i < DRIFT_RING_SECTOR_CAPACITY; i++) {
+      assert(driftRingAppend(&r, rec(100, 1, 2000)));
+    }
     s.glitch_erase = true;
-    assert(!driftRingAppend(&r, rec(200, 1, 2000)));   // the wrap fails
-    // The sector still holds the old header; the next call reads it again and
-    // recovers by re-opening rather than guessing.
+    assert(!driftRingAppend(&r, rec(200, 1, 2000)));   // opening the second sector fails
+    // The full sector still holds its header and stays the newer; the next
+    // call reads it again and recovers by opening rather than guessing.
     DriftRing r2 = makeRing(s);
     DriftRec out[DRIFT_RING_CAPACITY];
     bool complete = false;
     uint16_t n = driftRingRead(&r2, out, DRIFT_RING_CAPACITY, &complete);
-    assert(complete && n == DRIFT_RING_CAPACITY);
+    assert(complete && n == DRIFT_RING_SECTOR_CAPACITY);
     assert(driftRingAppend(&r2, rec(200, 1, 2000)));
+    n = driftRingRead(&r2, out, DRIFT_RING_CAPACITY, &complete);
+    assert(complete && n == DRIFT_RING_SECTOR_CAPACITY + 1 && out[n - 1].day == 200);
   }
 
   // ---- verdict: the minimum-record guard ----

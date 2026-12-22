@@ -16,7 +16,7 @@
 
 // The ring and its region both live in the data partition
 // (services/data_layout.h), the one place their sizes are pinned.
-static_assert(DRIFT_RING_SECTOR_BYTES == DATA_DRIFT_BYTES, "the drift ring fills its region");
+static_assert(DRIFT_RING_BYTES == DATA_DRIFT_BYTES, "the drift ring fills its region");
 
 // ---- the in-RAM mirror ---------------------------------------------------
 // The newest DRIFT_RAM_MAX records, oldest first. Rebuilt from the flash ring
@@ -114,6 +114,17 @@ static bool todayIndex(uint16_t *day) {
   return true;
 }
 
+// One line whenever the verdict changes, so the records of real scales can
+// be weighed against the thresholds while the banner is off (DRIFT_BANNER_ON).
+static void logVerdictChange() {
+  static DriftVerdict s_last = DRIFT_OK;
+  const DriftVerdict now = driftVerdict(s_mem, s_mem_n);
+  if (now == s_last) return;
+  s_last = now;
+  logSDf("Drift: the zero %s, judged from %u corrections",
+         now == DRIFT_HINT ? "drifts more than usual" : "is quiet again", (unsigned)s_mem_n);
+}
+
 void driftWatchRecord(float amount_g) {
   // A correction smaller than what the display can show is not a correction;
   // it is the last digit of the filter and would only add noise to the view.
@@ -139,6 +150,7 @@ void driftWatchRecord(float amount_g) {
   } else {
     logSDf("Drift: storing %.2f g failed", amount_g);
   }
+  logVerdictChange();
 }
 
 bool driftWatchHint() {

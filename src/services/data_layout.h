@@ -37,10 +37,11 @@
 #define DATA_CLIMATE_DAYS_BYTES      (16UL * 1024UL)
 #define DATA_CLIMATE_TODAY_OFFSET    0xA0000UL
 #define DATA_CLIMATE_TODAY_BYTES     (4UL * 1024UL)
-// The auto-tare drift ring (services/drift_watch.cpp): one 4 kB sector of
-// correction records, so a power cut loses none of the "week over week" view.
+// The auto-tare drift ring (services/drift_watch.cpp): two 4 kB sectors of
+// correction records, so neither a power cut nor a wrap loses the "week over
+// week" view; a wrap erases only the older sector.
 #define DATA_DRIFT_OFFSET            0xA1000UL
-#define DATA_DRIFT_BYTES             (4UL * 1024UL)
+#define DATA_DRIFT_BYTES             (8UL * 1024UL)
 // Everything above is free up to the logos at the end.
 #define DATA_FIXED_END               (DATA_DRIFT_OFFSET + DATA_DRIFT_BYTES)
 #define DATA_LABEL_LOGO_BYTES        (256UL * 1024UL)
