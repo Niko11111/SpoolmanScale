@@ -11,6 +11,7 @@ from pathlib import Path
 root = Path(__file__).parents[1]
 source = r'''#include "services/local_store.h"
 #include <cassert>
+#include <cstdio>
 #include <cstring>
 
 static LsStore g_store;
@@ -180,6 +181,68 @@ int main() {
     assert(lsStoreTagAdd(&st, tr) == LS_OK);
     assert(lsStoreFindSpoolByTag(&st, uids[0]) == lsStoreFindSpoolById(&st, 21));
     assert(lsArchiveFindByTag(&st, &ar, uids[0]) == 0);
+  }
+
+
+  // ---- Same UID archived on two spools: both former associations survive ----
+  {
+    LsStore st;
+    LsArchiveIndex ar;
+    lsStoreInit(&st, "7K3M9QPX", 0);
+    lsArchiveInit(&ar);
+    const char* uid = "04A1B2C3D4E5F6";
+    assert(lsStoreAddSpool(&st, spool(1, "KEY00001")) == LS_OK);
+    LsTagRef tr1 = { uid, LS_TYPE_SPOOL, 1, "ntag", 1 };
+    assert(lsStoreTagAdd(&st, tr1) == LS_OK);
+    assert(lsStoreArchiveSpool(&st, &ar, 1) == LS_OK);
+    assert(lsStoreAddSpool(&st, spool(2, "KEY00002")) == LS_OK);
+    LsTagRef tr2 = { uid, LS_TYPE_SPOOL, 2, "ntag", 2 };
+    assert(lsStoreTagAdd(&st, tr2) == LS_OK);
+    assert(lsStoreArchiveSpool(&st, &ar, 2) == LS_OK);
+    assert(ar.count == 2 && ar.tag_count == 2);
+    assert(lsArchiveTagCountForSlot(&ar, 0) == 1);
+    assert(lsArchiveTagCountForSlot(&ar, 1) == 1);
+    assert(lsArchiveFindByTag(&ar, uid) == 1);
+    assert(lsArchiveIndexRemove(&ar, 2));
+    assert(lsArchiveFindByTag(&ar, uid) == 0);
+    assert(lsArchiveTagCountForSlot(&ar, 0) == 1);
+    assert(lsArchiveTagCountForSlot(&ar, 1) == 0);
+    assert(lsArchiveIndexRemove(&ar, 1));
+    assert(ar.tag_count == 0);
+  }
+
+  // ---- Former tag pool boundary: 666 x 3 tags fill 1998 entries, the
+  //      667th spool with 3 tags fails with LS_ERR_ARCHIVE_TAG_FULL and
+  //      rolls back its archive entry and tags, keeping the spool active ----
+  {
+    LsStore st;
+    LsArchiveIndex ar;
+    lsStoreInit(&st, "7K3M9QPX", 0);
+    lsArchiveInit(&ar);
+    for (uint32_t i = 1; i <= 666; i++) {
+      char key[9], uid[32];
+      lsKeyMake(20000 + i, key);
+      assert(lsStoreAddSpool(&st, spool(i, key)) == LS_OK);
+      for (int j = 0; j < 3; j++) {
+        snprintf(uid, sizeof(uid), "0A%014X%02X", (unsigned)i, (unsigned)j);
+        LsTagRef tr = { uid, LS_TYPE_SPOOL, i, "ntag", i };
+        assert(lsStoreTagAdd(&st, tr) == LS_OK);
+      }
+      assert(lsStoreArchiveSpool(&st, &ar, i) == LS_OK);
+    }
+    assert(ar.count == 666 && ar.tag_count == 1998);
+    char key[9], uid[32];
+    lsKeyMake(30000, key);
+    assert(lsStoreAddSpool(&st, spool(667, key)) == LS_OK);
+    for (int j = 0; j < 3; j++) {
+      snprintf(uid, sizeof(uid), "0B%014X%02X", 667u, (unsigned)j);
+      LsTagRef tr = { uid, LS_TYPE_SPOOL, 667, "ntag", 667 };
+      assert(lsStoreTagAdd(&st, tr) == LS_OK);
+    }
+    assert(lsStoreArchiveSpool(&st, &ar, 667) == LS_ERR_ARCHIVE_TAG_FULL);
+    assert(ar.count == 666 && ar.tag_count == 1998);
+    assert(lsStoreFindSpoolById(&st, 667) >= 0);
+    assert(lsStoreTagCountForOwner(&st, LS_TYPE_SPOOL, 667) == 3);
   }
 
   // ---- Visible number: current number first ----

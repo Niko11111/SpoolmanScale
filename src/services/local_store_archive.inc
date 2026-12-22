@@ -92,12 +92,10 @@ LsStatus lsArchiveIndexAddTag(LsArchiveIndex* a, uint16_t archive_slot, const ch
   const uint8_t qlen = lsUidPack(uid, q);
   if (!qlen) return LS_ERR_BAD_ARG;
   for (uint32_t i = 0; i < a->tag_count; i++) {
-    if (archiveTagMatches(&a->tags[i], q, qlen)) {
-      a->tags[i].archive_slot = archive_slot;
-      return LS_OK;
-    }
+    if (archiveTagMatches(&a->tags[i], q, qlen) &&
+        a->tags[i].archive_slot == archive_slot) return LS_OK;
   }
-  if (a->tag_count >= LS_MAX_ARCHIVE_TAGS) return LS_ERR_LIMIT;
+  if (a->tag_count >= LS_MAX_ARCHIVE_TAGS) return LS_ERR_ARCHIVE_TAG_FULL;
   LsArchiveTag* t = &a->tags[a->tag_count++];
   memset(t, 0, sizeof(*t));
   memcpy(t->uid, q, qlen);
@@ -106,13 +104,14 @@ LsStatus lsArchiveIndexAddTag(LsArchiveIndex* a, uint16_t archive_slot, const ch
   return LS_OK;
 }
 
-bool lsArchiveIndexRemoveTag(LsArchiveIndex* a, const char* uid) {
+bool lsArchiveIndexRemoveTag(LsArchiveIndex* a, uint16_t archive_slot, const char* uid) {
   if (!a || !uid) return false;
   uint8_t q[LS_UID_PACK_BYTES];
   const uint8_t qlen = lsUidPack(uid, q);
   if (!qlen) return false;
   for (uint32_t i = 0; i < a->tag_count; i++) {
-    if (!archiveTagMatches(&a->tags[i], q, qlen)) continue;
+    if (a->tags[i].archive_slot != archive_slot ||
+        !archiveTagMatches(&a->tags[i], q, qlen)) continue;
     for (uint32_t j = i; j + 1 < a->tag_count; j++) a->tags[j] = a->tags[j + 1];
     a->tag_count--;
     memset(&a->tags[a->tag_count], 0, sizeof(a->tags[a->tag_count]));
@@ -138,12 +137,13 @@ int lsArchiveFindByTag(const LsArchiveIndex* a, const char* uid) {
   uint8_t q[LS_UID_PACK_BYTES];
   const uint8_t qlen = lsUidPack(uid, q);
   if (!qlen) return -1;
+  int best = -1;
   for (uint32_t i = 0; i < a->tag_count; i++) {
     if (!archiveTagMatches(&a->tags[i], q, qlen)) continue;
     const uint16_t slot = a->tags[i].archive_slot;
-    return slot < a->count ? (int)slot : -1;
+    if (slot < a->count && (int)slot > best) best = (int)slot;
   }
-  return -1;
+  return best;
 }
 
 int lsArchiveFindByTag(const LsStore* store, const LsArchiveIndex* a, const char* uid) {

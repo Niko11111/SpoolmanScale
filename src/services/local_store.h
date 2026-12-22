@@ -20,8 +20,8 @@
 //    absolute values, or a whole record for a new spool (N-03).
 //    Replaying an entry any number of times gives the same state.
 //  - seq never falls back; rev_seq of a record is the seq of its last
-//    change. Deletion marks form a ring of 1000 entries and say from
-//    which seq on they are complete (N-26).
+//    change. Deletion marks form a ring of LS_DELETE_MARKS entries and say
+//    from which seq on they are complete (N-26).
 //  - The archive index is small enough to stay in PSRAM; a tag lookup
 //    never reads the archive file (N-13).
 //  - PSRAM holds only the compact hot records (variant a): long and
@@ -146,6 +146,7 @@ enum LsStatus : uint8_t {
   LS_ERR_NO_STAND = 14,     // LS-06: neither state A nor B is valid
   LS_ERR_BUSY = 15,         // LS-20: inventory still loading
   LS_ERR_IO = 16,           // card or flash I/O failed
+  LS_ERR_ARCHIVE_TAG_FULL = 17,  // former tag pool of the archive is full
 };
 
 enum LsType : uint8_t {
@@ -606,7 +607,7 @@ bool lsArchiveIndexEntryKeyIs(const LsArchiveIndexEntry* e, const char* key);
 LsStatus lsArchiveIndexAdd(LsArchiveIndex* a, const LsSpoolRec& spool);
 LsStatus lsArchiveIndexAddTag(LsArchiveIndex* a, uint16_t archive_slot, const char* uid);
 bool lsArchiveIndexRemove(LsArchiveIndex* a, uint32_t spool_id);
-bool lsArchiveIndexRemoveTag(LsArchiveIndex* a, const char* uid);
+bool lsArchiveIndexRemoveTag(LsArchiveIndex* a, uint16_t archive_slot, const char* uid);
 int lsArchiveFindByTag(const LsStore* store, const LsArchiveIndex* a, const char* uid);
 int lsArchiveFindByTag(const LsArchiveIndex* a, const char* uid);
 int lsArchiveFindByNumber(const LsArchiveIndex* a, uint32_t id);
@@ -616,9 +617,9 @@ int lsArchiveTagCountForSlot(const LsArchiveIndex* a, uint16_t archive_slot);
 bool lsArchiveTagGetForSlot(const LsArchiveIndex* a, uint16_t archive_slot, uint16_t index,
                             LsTagRec& out);
 
-// Archive record with comments (fixed 4 KB): hot records, cold records and
-// the three comments, length-prefixed. Old simple encode/decode wrappers
-// carry no comments.
+// Archive record with comments (fixed LS_ARCHIVE_RECORD_BYTES, 16 KB): hot
+// records, cold records and the three comments, length-prefixed. Old simple
+// encode/decode wrappers carry no comments.
 struct LsArchiveInput {
   const LsSpoolRec* spool;
   const LsFilamentRec* fil;

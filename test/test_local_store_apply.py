@@ -414,6 +414,45 @@ int main() {
     assert(lsStateEncode(&g, state_after, sizeof(state_after)) == LS_STATE_BYTES);
     assert(memcmp(state_before, state_after, LS_STATE_BYTES) == 0);
   }
+
+  // ---- Stale restore after a later delete never resurrects a record ----
+  {
+    lsStoreInit(&g, "7K3M9QPX", 0);
+    LsVendorRec vv = vendor(50, "KEYV0050"); vv.rev_seq = 9;
+    LsFilamentRec ff = filament(51, "KEYF0051"); ff.vendor_id = 50; ff.rev_seq = 9;
+    LsSpoolRec ss = spool(52, "KEY00052"); ss.filament_id = 51; ss.rev_seq = 9;
+    Buf re = restoreEntry(vv, ff, ss, 10);
+    applyOk(re);
+    assert(lsStoreFindSpoolById(&g, 52) >= 0);
+    Buf dv = deleteEntry(LS_TYPE_VENDOR, 50, 20);
+    Buf df = deleteEntry(LS_TYPE_FILAMENT, 51, 21);
+    Buf ds = deleteEntry(LS_TYPE_SPOOL, 52, 22);
+    applyOk(dv); applyOk(df); applyOk(ds);
+    assert(lsStoreFindSpoolById(&g, 52) < 0);
+    assert(lsStoreFindVendorById(&g, 50) < 0 && lsStoreFindFilamentById(&g, 51) < 0);
+    applyOk(re);  // replay stale restore at seq 10
+    assert(lsStoreFindSpoolById(&g, 52) < 0);
+    assert(lsStoreFindVendorById(&g, 50) < 0 && lsStoreFindFilamentById(&g, 51) < 0);
+  }
+
+  // ---- Field definition delete marks use a stable derived key: a stale
+  //      NEW_FIELD_DEF never resurrects it, a newer one may recreate it ----
+  {
+    lsStoreInit(&g, "7K3M9QPX", 0);
+    LsFieldDef fd1 = fieldDef(); fd1.rev_seq = 1;
+    Buf e1 = newFieldDefEntry(fd1, 1);
+    applyOk(e1);
+    assert(lsStoreFindFieldDef(&g, LS_TYPE_SPOOL, "note") >= 0);
+    Buf del = deleteEntry(LS_TYPE_FIELD_DEF, fd1.id, 5);
+    applyOk(del);
+    assert(lsStoreFindFieldDef(&g, LS_TYPE_SPOOL, "note") < 0);
+    applyOk(e1);
+    assert(lsStoreFindFieldDef(&g, LS_TYPE_SPOOL, "note") < 0);
+    LsFieldDef fd2 = fieldDef(); fd2.rev_seq = 6;
+    Buf e2 = newFieldDefEntry(fd2, 6);
+    applyOk(e2);
+    assert(lsStoreFindFieldDef(&g, LS_TYPE_SPOOL, "note") >= 0);
+  }
   return 0;
 }
 '''
