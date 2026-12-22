@@ -478,6 +478,13 @@ static int  loc_popup_pending_id = -1;              // debounced popup: sm_id sc
 static int  ams_popup_pending_id = -1;              // same, for the AMS question; answered first when both are due
 static int  pick_popup_pending_id = -1;             // same, for the AMS bay picker; only one of the three is ever set per backend
 
+void appLoopDropRemovalQuestions(int spool_id) {
+  if (spool_id <= 0) return;
+  if (loc_popup_pending_id  == spool_id) loc_popup_pending_id  = -1;
+  if (ams_popup_pending_id  == spool_id) ams_popup_pending_id  = -1;
+  if (pick_popup_pending_id == spool_id) pick_popup_pending_id = -1;
+}
+
 // A spool shown by its id has no tag to leave the reader, so its own lift
 // raises the questions a lifted tag gets, by the same switches, and the block
 // in appLoop() asks them as it does for a tag. The tag path is untouched.
@@ -1352,9 +1359,11 @@ void appLoop() {
   // branch of that popup raises the location question again.
   // Held, not dropped, while the empty spool weight is being entered: the
   // questions wait for that dialog like for any other modal.
+  // And while the empty-spool offer stands: its answer decides whether a
+  // location is still worth asking for.
   if ((loc_popup_pending_id > 0 || ams_popup_pending_id > 0 ||
        pick_popup_pending_id > 0) && !tag_present &&
-      !isTareEntryOpen() && !isSpoolWeightScopeOpen()) {
+      !isTareEntryOpen() && !isSpoolWeightScopeOpen() && !isEmptySpoolPopupOpen()) {
     const unsigned long since = millis() - last_tag_seen_ms;
     const bool weight_says_gone = weightSaysSpoolGone();
     const bool weight_says_stay = weightSaysSpoolStayed();
@@ -1745,8 +1754,11 @@ void appLoop() {
     // definition, so weighing it silently would file a full spool as empty
     // stock. Bringing it back is a decision, and it has its own button.
     // Nor while an empty spool weight is being entered: the weighing would
-    // be computed against the tare that is about to be replaced.
+    // be computed against the tare that is about to be replaced. Nor while
+    // the empty-spool offer stands: a tag dropping out for a moment would
+    // settle again and build the question anew under the finger.
     if (!auto_weight_done && !isConfirmPopupOpen() && !isTareEntryOpen() && !isSpoolWeightScopeOpen() &&
+        !isEmptySpoolPopupOpen() &&
         sm_found && !sm_archived && sm_id > 0 && scale_ready &&
         (tag_present || aw_adopted)) {
       const float cur = scale_weight_g;

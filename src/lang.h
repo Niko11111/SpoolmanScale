@@ -2353,6 +2353,7 @@ enum StringID {
   STR_EMPTY_SPOOL_YES,            // offer: archive and release the tag
   STR_EMPTY_SPOOL_ARCHIVE_ONLY,   // offer: archive, keep the tag
   STR_EMPTY_SPOOL_NO,             // offer: no
+  STR_EMPTY_SPOOL_SUB_ERASE,      // offer: the remaining grams, and that releasing erases the tag on the reader
   STR_COUNT
 };
 

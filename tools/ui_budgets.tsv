@@ -635,3 +635,4 @@ STR_GH_OTA_DOWNGRADE_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_B
 STR_EMPTY_SPOOL_DETECT	16	290	NEVER	src/ui/ui_common.cpp makeListBtn row title with help circle (empty_detect row)
 STR_EMPTY_SPOOL_SUB	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad
 STR_EMPTY_SPOOL_ARCHIVE_ONLY	16	368	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air
+STR_EMPTY_SPOOL_SUB_ERASE	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad

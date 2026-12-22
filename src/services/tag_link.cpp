@@ -61,6 +61,10 @@ static uint8_t       s_cfs_asked    = 0;   // TLJ_WRITE as CFS: the question ans
 static bool          s_archive_pending = false;
 static int           s_archive_spool   = 0;
 static int           s_archive_result  = 0;   // 0 none, 200 archived, else HTTP
+static unsigned long s_archive_at_ms   = 0;   // when the result came in
+// The page shows the result while it polls; a reload after this no longer
+// repeats "archived" over whatever the page says by then.
+static constexpr unsigned long ARCHIVE_RESULT_SHOW_MS = 30000;
 
 // The target's tag fields when it is not the spool on the scale. Static
 // because patchSpoolTag() takes pointers and the values have to outlive the
@@ -82,8 +86,9 @@ static bool park(uint8_t job, int spool_id, const char* uid) {
   s_fmt      = 0;
   s_cfs_asked = 0;
   // A new link action supersedes the archive result the page may still show.
+  // Not the id of an archive still waiting for the loop: it would go out as 0.
   s_archive_result = 0;
-  s_archive_spool   = 0;
+  if (!s_archive_pending) s_archive_spool = 0;
   snprintf(s_uid, sizeof(s_uid), "%s", uid);
   s_report = { TL_BUSY, spool_id, 0, "", "" };
   s_report.job = job;
@@ -191,6 +196,12 @@ bool tagLinkKeepsOtherTags() {
 
 bool tagLinkArchiveRequest(int spool_id) {
   if (s_archive_pending || spool_id <= 0) return false;
+  // Only the spool the last move offered: the route archives nothing else.
+  if (spool_id != s_report.left_spool || s_report.left_kind == 0) {
+    logSDf("TagLink: archive of spool %d refused, the offer stands for %d",
+           spool_id, s_report.left_spool);
+    return false;
+  }
   s_archive_pending = true;
   s_archive_spool   = spool_id;
   s_archive_result  = 0;
@@ -199,7 +210,10 @@ bool tagLinkArchiveRequest(int spool_id) {
 }
 
 int tagLinkArchiveSpool()  { return s_archive_spool; }
-int tagLinkArchiveResult() { return s_archive_result; }
+int tagLinkArchiveResult() {
+  if (s_archive_result && millis() - s_archive_at_ms > ARCHIVE_RESULT_SHOW_MS) return 0;
+  return s_archive_result;
+}
 
 // What to offer for the spool a tag just moved off: 1 empty, 2 still holds
 // filament (the "also archive" choice), 0 nothing. The same reading the device
@@ -220,6 +234,7 @@ static void runArchiveLeftJob() {
   const int code = backendPatchArchiveSpool(backendBaseUrl(), id);
   logSDf("TagLink: archive of left spool %d HTTP %d", id, code);
   s_archive_result = code;
+  s_archive_at_ms  = millis();
   if (backendWriteOk(code)) spoolCacheForget("spool archived, its tag moved on");
   // The offer was answered; a page reload must not ask it again from a report
   // that still stands.

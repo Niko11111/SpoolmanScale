@@ -256,6 +256,11 @@ void tagLinkRoutes(WebServer& srv) {
   // tagLinkTick() sends the request and the poll reports its result.
   srv.on("/api/tag/archive", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_TAGS))) return;
-    sendOk(srv, tagLinkArchiveRequest(srv.arg("plain").toInt()));
+    // Digits only: toInt() would read "12abc" as 12.
+    String body = srv.arg("plain");
+    body.trim();
+    bool digits = body.length() > 0 && body.length() <= 9;
+    for (size_t i = 0; digits && i < body.length(); i++) digits = isDigit(body[i]);
+    sendOk(srv, digits && tagLinkArchiveRequest(body.toInt()));
   });
 }

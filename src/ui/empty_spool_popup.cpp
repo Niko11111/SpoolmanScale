@@ -5,15 +5,20 @@
 #include <cstdio>
 #include <cstring>
 
+#include "app/app_loop.h"
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
 #include "hardware/sd_logger.h"
 #include "services/empty_spool.h"
 #include "services/empty_spool_rules.h"
+#include "services/backend_api.h"
+#include "services/server_reach.h"
+#include "services/spool_cache.h"
 #include "services/spoolman_actions.h"
-#include "services/tag_tiger.h"
+#include "services/tag_create_ntag.h"
 #include "services/tag_write.h"
 #include "services/tare_chain.h"
+#include "info_popup.h"
 #include "more_info_screen.h"
 #include "lang.h"
 #include "theme.h"
@@ -45,6 +50,12 @@ void emptySpoolClosePopups() {
   // The pointer is dropped now, so the popup counts as closed from this line;
   // the object itself is deleted on the next pass (releaseScreen()).
   if (s_popup) releaseScreen(&s_popup);
+}
+
+// Whether "release" would erase the tag on the reader now: the same test as
+// the release question after the archive button (confirm_popup.cpp).
+static bool emptySpoolEraseOnReader() {
+  return tagIsWritableNtag() && tagCachedHasRecord() && !tagOnReaderIsMakers();
 }
 
 static void emptySpoolButtonY(int i, int *y) { *y = ES_BTN_Y0 + i * (ES_BTN_H + ES_BTN_GAP); }
@@ -87,9 +98,12 @@ static void emptySpoolAddHeader(lv_obj_t *box, int title_id) {
   lv_obj_set_width(title, ES_BOX_W - ES_TEXT_PAD);
   lv_obj_align(title, LV_ALIGN_TOP_MID, 0, ES_TITLE_Y);
 
-  char sub[40];
+  // Releasing erases the tag on the reader when it carries our record; said
+  // here, as the release question of the archive button says it.
+  char sub[96];
   const float remaining = emptySpoolRemainingG(s_gross_g, sm_spool_weight, 0.0f);
-  snprintf(sub, sizeof(sub), T(STR_EMPTY_SPOOL_SUB), remaining);
+  snprintf(sub, sizeof(sub), T(emptySpoolEraseOnReader() ? STR_EMPTY_SPOOL_SUB_ERASE
+                                                         : STR_EMPTY_SPOOL_SUB), remaining);
   lv_obj_t *lbl_sub = lv_label_create(box);
   lv_label_set_text(lbl_sub, sub);
   lv_obj_set_style_text_color(lbl_sub, lv_color_hex(UI_COL_CAPTION), 0);
@@ -145,26 +159,58 @@ void emptySpoolShow(int spool_id, float gross_g) {
   emptySpoolAddButtons(box);
 }
 
+// The answer's outcome where the screen would not show it: the popup has gone.
+static void emptySpoolArchiveNote(int spool_id, bool ok) {
+  char idbuf[12];
+  snprintf(idbuf, sizeof(idbuf), "%d", spool_id);
+  showInfoPopupArg(STR_WP_ARCHIVE, ok ? STR_ARCHIVE_LEFT_DONE : STR_ARCHIVE_LEFT_FAILED,
+                   idbuf, ok ? INFO_DONE : INFO_WARN);
+}
+
+// The spool left the scale while the question stood, or another lies there
+// now. The archive was still the answer, so it goes out by id, as for the
+// spool a moved tag leaves behind; the tag is not released, since the one on
+// the reader, if any, is not this spool's.
+static void emptySpoolArchiveLeft(int spool_id) {
+  if (!wifi_ok) {
+    logSDf("Empty spool: answer for spool %d, no WiFi - not archived", spool_id);
+    emptySpoolArchiveNote(spool_id, false);
+    return;
+  }
+  const int code = serverReachNote(backendPatchArchiveSpool(cfg_spoolman_base, spool_id), true);
+  const bool ok = backendWriteOk(code);
+  logSDf("Empty spool: spool %d left the pad before the answer, archived by id HTTP %d, tag kept",
+         spool_id, code);
+  if (ok) spoolCacheForget("spool archived after leaving the pad");
+  appLoopDropRemovalQuestions(spool_id);
+  emptySpoolArchiveNote(spool_id, ok);
+}
+
 void emptySpoolHandleActions() {
   if (!empty_spool_action_pending) return;
   const uint8_t action = empty_spool_action_pending;
   empty_spool_action_pending = 0;
   const int spool_id = empty_spool_action_spool_id;
   if (!sm_found || sm_id != spool_id || sm_id <= 0) {
-    logSDf("Empty spool: answer was for spool %d, spool %d is loaded now - dropped", spool_id, sm_id);
+    emptySpoolArchiveLeft(spool_id);
     return;
   }
   // The archive first, as the offer said; the release only after it landed, so
   // a failed archive never leaves an active spool without its tag.
-  if (!patchArchiveSpool()) return;
+  if (!patchArchiveSpool()) {
+    emptySpoolArchiveNote(spool_id, false);
+    return;
+  }
+  appLoopDropRemovalQuestions(spool_id);
   if (action == EMPTY_SPOOL_ACT_RELEASE) {
     // The same steps as today's Archive -> Release, without the second
-    // question: only when there is a binding or a tag to release, and the
-    // erase only for a tag the reader would actually erase right now.
+    // question: only when there is a binding or a tag to release. The erase
+    // is agreed only for a tag the popup said it would erase; any other tag
+    // on the reader gets the usual question afterwards.
     if (smBoundUidCount() == 0 && !tag_present) return;
-    const bool erase = tagIsWritableNtag() && tagCachedHasRecord() && !tagOnReaderIsMakersTiger();
+    const bool erase = emptySpoolEraseOnReader();
     char erase_uid[26];
     snprintf(erase_uid, sizeof(erase_uid), "%s", erase ? tagCachedUid() : "");
-    requestSpoolUnlink(spool_id, true, true, erase_uid);
+    requestSpoolUnlink(spool_id, true, erase, erase_uid);
   }
 }

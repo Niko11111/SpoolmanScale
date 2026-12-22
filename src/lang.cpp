@@ -5193,6 +5193,9 @@ const char* const STRINGS[][3] = {
   { "Nein",
     "No",
     "Non" },  // STR_EMPTY_SPOOL_NO
+  { "%.0f g Rest - Freigeben löscht den Tag auf dem Leser",
+    "%.0f g left - releasing erases the tag on the reader",
+    "%.0f g restant - libérer efface le tag du lecteur" },  // STR_EMPTY_SPOOL_SUB_ERASE
 };
 
 StringID tagWriteResultString(uint8_t code) {
