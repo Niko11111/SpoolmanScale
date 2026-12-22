@@ -94,6 +94,9 @@ fuel_seen	internal	-	-	whether a battery gauge has ever answered
 fw_since	internal	-	-	when the running firmware was installed
 fw_ver	internal	-	-	the firmware version seen at the last boot
 gh_prerelease	both	ui/ota_github.cpp	web/pages/page_firmware.cpp:pre=
+grp_empty	device	registry	-	a row that opens the list below it on the device, no key; the browser shows that list as a card of its own
+grp_setup	device	registry	-	a row that opens the list below it on the device, no key; the browser shows that list as a card of its own
+grp_tags	device	registry	-	a row that opens the list below it on the device, no key; the browser shows that list as a card of its own
 hw_uid_write	both	registry	registry
 ip_bar_mode	device	ui/wifi_info.cpp	-	follows with section Connection
 lang	device	ui/language_screen.cpp	-	follows with section System

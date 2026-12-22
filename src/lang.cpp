@@ -1932,15 +1932,15 @@ const char* const STRINGS[][3] = {
     "Bei fertigen STEMMA-QT-Kabeln von Drittanbietern stimmt die "
     "Pinreihenfolge oft nicht mit der des WT32-Kabels überein.\n\n"
     "Ist dieses Gerät bewusst ohne Waage gebaut, schalte sie unter "
-    "Einstellungen > Spulen & Waage ab - dann verschwindet diese Meldung.",
+    "Einstellungen > Spulen & Waage > Waage einrichten und prüfen ab - dann verschwindet diese Meldung.",
     "The NAU7802 does not answer on 0x2A. The NFC reader does, so SDA and SCL "
     "are basically fine.\n\n"
     "Check VIN, GND, SDA and SCL on the NAU7802.\n\n"
     "On third party STEMMA QT cables the pin order often does not match the "
     "WT32 cable.\n\n"
     "If this device was deliberately built without a scale, switch it off "
-    "under Settings > Spools & scale and this finding goes away.",
-    "Le NAU7802 ne répond pas à l'adresse 0x2A. Le lecteur NFC, lui, répond : les fils SDA et SCL sont donc bons en principe.\n\nVérifiez les fils VIN, GND, SDA et SCL sur le NAU7802.\n\nSur les câbles STEMMA QT tout faits d'autres fabricants, l'ordre des broches diffère souvent de celui du câble WT32.\n\nSi cet appareil est volontairement monté sans balance, désactivez « Balance présente » dans Réglages > Bobines et balance : ce message disparaîtra." },  // STR_DIAG_NAU_MISSING_TEXT
+    "under Settings > Spools & scale > Set up and check the scale and this finding goes away.",
+    "Le NAU7802 ne répond pas à l'adresse 0x2A. Le lecteur NFC, lui, répond : les fils SDA et SCL sont donc bons en principe.\n\nVérifiez les fils VIN, GND, SDA et SCL sur le NAU7802.\n\nSur les câbles STEMMA QT tout faits d'autres fabricants, l'ordre des broches diffère souvent de celui du câble WT32.\n\nSi cet appareil est volontairement monté sans balance, désactivez « Balance présente » dans Réglages > Bobines et balance > Régler et vérifier la balance : ce message disparaîtra." },  // STR_DIAG_NAU_MISSING_TEXT
 
   { "NFC-Reader fehlt (PN532)", "NFC reader missing (PN532)",
     "Lecteur NFC absent (PN532)" },  // STR_DIAG_PN532_MISSING_BANNER
@@ -5093,11 +5093,11 @@ const char* const STRINGS[][3] = {
     "Capteur à sa charge nominale" },  // STR_DIAG_LOAD_NOTICE_TITLE
   { "Auf der Wägezelle liegt ihre Nennlast oder mehr. Das Gewicht wird weiter angezeigt und gespeichert, ist am Rand des Messbereichs aber weniger genau.\n\n"
     "Über %d %% der Nennlast speichert die Waage kein Gewicht mehr.\n\n"
-    "Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage, Wägezelle.",
+    "Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage > Waage einrichten und prüfen > Wägezelle.",
     "The load cell carries its rated load or more. The weight is still shown and saved, but at the edge of the range it is less accurate.\n\n"
     "Above %d %% of the rated load the scale saves no weight any more.\n\n"
-    "If the wrong size is set, change it under Spools & scale, Load cell.",
-    "Le capteur de pesée porte sa charge nominale ou plus. Le poids est toujours affiché et enregistré, mais en limite de plage il est moins précis.\n\nAu-delà de %d %% du nominal, plus aucun poids n'est enregistré.\n\nMauvaise taille ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_NOTICE_TEXT
+    "If the wrong size is set, change it under Spools & scale > Set up and check the scale > Load cell.",
+    "Le capteur de pesée porte sa charge nominale ou plus. Le poids est toujours affiché et enregistré, mais en limite de plage il est moins précis.\n\nAu-delà de %d %% du nominal, plus aucun poids n'est enregistré.\n\nMauvaise taille ? Changez-la dans Bobines et balance > Régler et vérifier la balance > Capteur de pesée." },  // STR_DIAG_LOAD_NOTICE_TEXT
   { "Außer Messbereich - nicht gespeichert",
     "Out of range - weight not saved",
     "Hors plage - poids non enregistré" },  // STR_DIAG_LOAD_OVER_BANNER
@@ -5106,25 +5106,25 @@ const char* const STRINGS[][3] = {
     "Capteur surchargé" },  // STR_DIAG_LOAD_OVER_TITLE
   { "Auf der Wägezelle liegen mehr als %d %% ihrer Nennlast. Darüber kann sich die Zelle dauerhaft verbiegen.\n\n"
     "Das Gewicht ist außerhalb des Messbereichs und wird nicht gespeichert, weder von Hand noch automatisch.\n\n"
-    "Nimm die Spule ab. Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage, Wägezelle.",
+    "Nimm die Spule ab. Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage > Waage einrichten und prüfen > Wägezelle.",
     "The load cell carries more than %d %% of its rated load. Beyond that the cell can bend for good.\n\n"
     "The weight is out of range and is not saved, neither by hand nor automatically.\n\n"
-    "Take the spool off. If the wrong size is set, change it under Spools & scale, Load cell.",
-    "Le capteur porte plus de %d %% de sa charge nominale. Au-delà, il peut se déformer pour de bon.\n\nLe poids est hors plage et n'est pas enregistré, ni à la main ni automatiquement.\n\nRetirez la bobine. Mauvaise taille réglée ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_OVER_TEXT
+    "Take the spool off. If the wrong size is set, change it under Spools & scale > Set up and check the scale > Load cell.",
+    "Le capteur porte plus de %d %% de sa charge nominale. Au-delà, il peut se déformer pour de bon.\n\nLe poids est hors plage et n'est pas enregistré, ni à la main ni automatiquement.\n\nRetirez la bobine. Mauvaise taille réglée ? Changez-la dans Bobines et balance > Régler et vérifier la balance > Capteur de pesée." },  // STR_DIAG_LOAD_OVER_TEXT
   { "Nicht gespeichert",
     "Not saved",
     "Non enregistré" },  // STR_LOAD_REFUSED_TITLE
   { "Die Last liegt über der Grenze der Wägezelle (%s) und damit außerhalb ihres Messbereichs. Das Gewicht wurde nicht gespeichert.\n\n"
-    "Nimm die Spule ab. Passt die Einstellung Wägezelle nicht zu deiner Zelle, ändere sie unter Spulen & Waage.",
+    "Nimm die Spule ab. Passt die Einstellung Wägezelle nicht zu deiner Zelle, ändere sie unter Spulen & Waage > Waage einrichten und prüfen.",
     "The load is above the load cell's limit (%s), outside the range it can measure. The weight was not saved.\n\n"
-    "Take the spool off. If the load cell setting does not match your cell, change it under Spools & scale.",
-    "La charge dépasse la limite du capteur (%s), hors de sa plage de mesure. Le poids n'a pas été enregistré.\n\nRetirez la bobine. Si le réglage Capteur de pesée ne convient pas, changez-le dans Bobines et balance." },  // STR_LOAD_REFUSED_TEXT
+    "Take the spool off. If the load cell setting does not match your cell, change it under Spools & scale > Set up and check the scale.",
+    "La charge dépasse la limite du capteur (%s), hors de sa plage de mesure. Le poids n'a pas été enregistré.\n\nRetirez la bobine. Si le réglage Capteur de pesée ne convient pas, changez-le dans Bobines et balance > Régler et vérifier la balance." },  // STR_LOAD_REFUSED_TEXT
   { "Nennlast %s, neu kalibrieren",
     "Rated load %s, calibrate again",
     "Nominal %s, réétalonner" },  // STR_LOAD_CELL_SUB_NO_ZERO
-  { "Die Nennlast steht auf dem Aufkleber der Zelle, die Bauanleitung empfiehlt 2 kg. Ab der Nennlast warnt die Waage, über 120 % wird nichts gespeichert. Später auch unter Spulen & Waage.",
-    "The rated load is on the cell's label; the build guide recommends 2 kg. From the rated load the scale warns; above 120 % nothing is saved. Later also under Spools & scale.",
-    "La charge nominale figure sur l'étiquette du capteur ; le guide conseille 2 kg. Avis dès la charge nominale, rien d'enregistré au-delà de 120 %. Plus tard aussi dans Bobines et balance." },  // STR_SETUP_CELL_TEXT
+  { "Die Nennlast steht auf dem Aufkleber der Zelle, die Bauanleitung empfiehlt 2 kg. Ab der Nennlast warnt die Waage, über 120 % wird nichts gespeichert. Später auch unter Spulen & Waage > Waage einrichten und prüfen.",
+    "The rated load is on the cell's label; the build guide recommends 2 kg. From the rated load the scale warns; above 120 % nothing is saved. Later also under Spools & scale > Set up and check the scale.",
+    "La charge nominale figure sur l'étiquette du capteur ; le guide conseille 2 kg. Avis dès la charge nominale, rien d'enregistré au-delà de 120 %. Plus tard aussi dans Bobines et balance > Régler et vérifier la balance." },  // STR_SETUP_CELL_TEXT
   // The highest load the cell has carried
   { "Nennlast %s, bisher max. %.0f g", "Rated load %s, highest so far %.0f g",
     "Nominal %s, max. atteint %.0f g" },  // STR_LOAD_CELL_SUB_PEAK
@@ -5136,11 +5136,11 @@ const char* const STRINGS[][3] = {
     "Trop petit pour bobines pleines, limite 135 %" },  // STR_LOAD_CELL_SMALL
   { "Auf der 1-kg-Zelle liegt ihre Nennlast oder mehr. Für volle Spulen ist sie zu klein: Eine volle 1-kg-Spule bringt sie mit Leerspule auf etwa 125 %%. Die Bauanleitung empfiehlt 2 kg.\n\n"
     "Bis %d %% wird das Gewicht weiter angezeigt und gespeichert, am Rand des Messbereichs aber weniger genau.\n\n"
-    "Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage, Wägezelle.",
+    "Ist die falsche Größe eingestellt, ändere sie unter Spulen & Waage > Waage einrichten und prüfen > Wägezelle.",
     "The 1 kg cell carries its rated load or more. It is too small for full spools: a full 1 kg spool on its empty spool takes it to about 125 %%. The build guide recommends 2 kg.\n\n"
     "Up to %d %% the weight is still shown and saved, but at the edge of the range it is less accurate.\n\n"
-    "If the wrong size is set, change it under Spools & scale, Load cell.",
-    "Le capteur de 1 kg porte sa charge nominale ou plus. Trop petit pour des bobines pleines : pleine, une bobine de 1 kg l'amène à env. 125 %%. Le guide conseille 2 kg.\n\nJusqu'à %d %%, le poids est toujours affiché et enregistré, mais en limite de plage il est moins précis.\n\nMauvaise taille ? Changez-la dans Bobines et balance, Capteur de pesée." },  // STR_DIAG_LOAD_NOTICE_SMALL_TEXT
+    "If the wrong size is set, change it under Spools & scale > Set up and check the scale > Load cell.",
+    "Le capteur de 1 kg porte sa charge nominale ou plus. Trop petit pour des bobines pleines : pleine, une bobine de 1 kg l'amène à env. 125 %%. Le guide conseille 2 kg.\n\nJusqu'à %d %%, le poids est toujours affiché et enregistré, mais en limite de plage il est moins précis.\n\nMauvaise taille ? Changez-la dans Bobines et balance > Régler et vérifier la balance > Capteur de pesée." },  // STR_DIAG_LOAD_NOTICE_SMALL_TEXT
   { "An: Nimmst du eine erkannte Spule von der Waage, fragt die Waage, wohin sie kommt, und speichert den Lagerort im Inventar. Einmal je Spule, nur mit WLAN.\n\nAus: Beim Abnehmen wird nichts gefragt. Den Lagerort setzt du dann selbst.\n\nOhne Wägezelle fragt die Waage nie von selbst: erst das Gewicht zeigt, dass die Spule wirklich weg ist.",
     "On: when you take a recognised spool off the scale, the scale asks where it goes and saves the location in the inventory. Once per spool, only with WiFi.\n\nOff: nothing is asked on removal. You set the location yourself.\n\nWithout a load cell the scale never asks on its own: only the weight shows that the spool is really gone.",
     "Activé : si vous retirez une bobine reconnue, la balance demande où elle va et enregistre l'emplacement dans l'inventaire. Une fois par bobine, avec Wi-Fi.\n\nDésactivé : rien n'est demandé. Vous réglez l'emplacement vous-même.\n\nSans capteur de charge, rien n'est demandé : seul le poids prouve que la bobine est partie." },  // STR_AUTO_LOC_POPUP_INFO
@@ -5259,6 +5259,19 @@ const char* const STRINGS[][3] = {
   { "Driftet mehr als üblich",
     "Drifts more than usual",
     "Dérive plus que d'habitude" },  // STR_W_DRIFT_HINT
+
+  // Spools & scale, the lists one level down
+  { "Waage einrichten und prüfen", "Set up and check the scale",
+    "Régler et vérifier la balance" },  // STR_SCALE_SETUP_ROW
+  { "Wägezelle, Kalibrierung, Genauigkeit", "Load cell, calibration, accuracy",
+    "Capteur, étalonnage, précision" },  // STR_SCALE_SETUP_SUB
+  { "Leere Spulen", "Empty spools",
+    "Bobines vides" },  // STR_EMPTY_GROUP_ROW
+  { "Erkennen und Schwelle", "Detection and threshold",
+    "Détection et seuil" },  // STR_EMPTY_GROUP_SUB
+  { "NFC-Tags",                             "NFC tags",                         "Tags NFC" },  // STR_TAGS_GROUP_ROW
+  { "Schreiben und lesen", "Writing and reading",
+    "Écriture et lecture" },  // STR_TAGS_GROUP_SUB
 };
 
 StringID tagWriteResultString(uint8_t code) {

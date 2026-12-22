@@ -285,15 +285,35 @@ static void scaleRow(String& h, const SettingDesc& s) {
 // Whether a row of the table belongs in this card at all. One that does not
 // apply right now is still built, hidden (rowMark), so it can come back.
 static bool inCard(const SettingDesc& s) {
-  return s.section == SEC_SCALE && s.sides != SIDES_DEVICE;
+  return settingSectionIsScale(s.section) && s.sides != SIDES_DEVICE;
 }
 
+// The rows of one section, in table order.
+static void sectionRows(String& h, uint8_t section) {
+  for (size_t i = 0; i < SETTINGS_COUNT; i++) {
+    if (SETTINGS[i].section == section && inCard(SETTINGS[i])) scaleRow(h, SETTINGS[i]);
+  }
+}
+
+// The top of Spools & scale, then a card for each list the device keeps one
+// level down, titled like the row that opens it there and in the same order,
+// so both sides read alike (Nikolai, 22.12.2026). Every card has its own
+// answer line, so a save answers beside the control that made it.
 void configScaleCard(String& h) {
   h += F("<div class='card wide'>");
-  for (size_t i = 0; i < SETTINGS_COUNT; i++) {
-    if (inCard(SETTINGS[i])) scaleRow(h, SETTINGS[i]);
-  }
+  sectionRows(h, SEC_SCALE);
   h += F("<span class='msg' id='sc-s'></span></div>");
+  for (size_t i = 0; i < SETTINGS_COUNT; i++) {
+    const uint8_t below = settingPageSection(SETTINGS[i].opens);
+    if (below == SEC_BACKEND) continue;
+    h += F("<div class='card wide'><h2>");
+    h += htmlEsc(T((StringID)SETTINGS[i].str_name));
+    h += F("</h2>");
+    sectionRows(h, below);
+    h += F("<span class='msg' id='sc-s");
+    h += String((unsigned)below);
+    h += F("'></span></div>");
+  }
 }
 
 // $, post, getJson and flash come from /app.js, WS from webShellJsStrings(),
@@ -309,29 +329,31 @@ void configScaleScript(String& h) {
          "const os=document.querySelector('[data-row='+r.id+'] .os');"
          "if(os){os.textContent=r.sub;os.hidden=!r.sub;}});});};"
          "(function(){"
+         // The answer line of the card the control sits in.
+         "const sm=e=>{const m=e.closest('.card');const s=m&&m.querySelector('.msg');return s?s.id:'sc-s';};"
          "document.querySelectorAll('[data-set]').forEach(c=>{c.addEventListener('change',()=>{"
          "const want=c.checked;"
          "post('/api/settings',c.dataset.set+'='+(want?1:0)).then(r=>{if(!r.ok)c.checked=!want;else scRows();"
-         "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});});"
+         "flash(sm(c),r.ok?WS.ok:WS.err,!r.ok,4000);});});});"
          "document.querySelectorAll('.oq[data-oi]').forEach(b=>{b.addEventListener('click',()=>{"
          "const p=$(b.dataset.oi);if(p)p.classList.toggle('open');});});"
          "const lu=$('lu');if(lu){let was=lu.value;lu.addEventListener('change',()=>{"
          "const want=lu.value;post('/api/lumode',want).then(r=>{if(r.ok){was=want;scRows();}else lu.value=was;"
-         "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
+         "flash(sm(lu),r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          // The load cell goes through the settings table like the switches.
          "const lc=$('cellcap');if(lc){let was=lc.value;lc.addEventListener('change',()=>{"
          "const want=lc.value;post('/api/settings','cell_cap='+want).then(r=>{if(r.ok){was=want;scRows();}else lc.value=was;"
-         "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
+         "flash(sm(lc),r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          // The scale answers with the grams it kept, which is what the field
          // shows afterwards; a refusal says why.
          "const bb=$('bg-b');if(bb)bb.addEventListener('click',()=>{"
          "post('/api/bag',$('bg').value).then(r=>{if(r.ok&&r.json)$('bg').value=r.json.g;if(r.ok)scRows();"
-         "flash('sc-s',r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
+         "flash(sm(bb),r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
          // The empty threshold is the same shape as the bag: whole grams, and
          // the scale answers with the grams it kept.
          "const et=$('et-b');if(et)et.addEventListener('click',()=>{"
          "post('/api/empty_thresh',$('et').value).then(r=>{if(r.ok&&r.json)$('et').value=r.json.g;if(r.ok)scRows();"
-         "flash('sc-s',r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
+         "flash(sm(et),r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
          "})();</script>");
 }
 

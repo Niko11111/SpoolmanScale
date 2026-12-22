@@ -29,6 +29,10 @@ extern bool cal_reset_pending;
 // Deferred rather than rebuilt on the spot: the rebuild deletes the screen the
 // button that set it sits on, which the house rules rule out.
 extern bool scale_sub_rebuild_pending;
+// A row of Spools & scale opens the list one level down, or that list's Back
+// leads up again (ui/scale_menu.h): the section to show, SEC_BACKEND for
+// none. Deferred for the same reason as the rebuild above.
+extern uint8_t scale_page_pending;
 // The browser changed a setting a screen of the scale shows. Only the one
 // open right now is rebuilt, in place (ui/settings_refresh.h); a closed one
 // is built fresh when it opens. Not scale_sub_rebuild_pending, which shows the

@@ -581,6 +581,9 @@ static void openFromRow(SettingScreen opens) {
     case OPEN_CALIBRATE:       show_factor_pending          = true; break;
     case OPEN_LOAD_CELL:       show_load_cell_pending       = true; break;
     case OPEN_ACCURACY:        show_accuracy_check_pending  = true; break;
+    case OPEN_SCALE_PAGE_TAGS:
+    case OPEN_SCALE_PAGE_EMPTY:
+    case OPEN_SCALE_PAGE_SETUP: scale_page_pending = settingPageSection(opens); break;
     // Asks first; the reset itself runs on the loop (cal_reset_pending).
     case OPEN_CAL_RESET: {
       char ask[64]; copyT(ask, sizeof(ask), STR_CAL_RESET_CONFIRM);
@@ -608,7 +611,7 @@ static void settingRowClicked(lv_event_t *e) {
   settingSet(*s, now ? 0 : 1);
   logSDf("BTN: Options -> %s %s", s->id, now ? "OFF" : "ON");
   // The list the row sits in is rebuilt to show the new state.
-  if (s->section == SEC_SCALE) scale_sub_rebuild_pending = true;
+  if (settingSectionIsScale(s->section)) scale_sub_rebuild_pending = true;
   else                         requestOptionsRebuild();
 }
 

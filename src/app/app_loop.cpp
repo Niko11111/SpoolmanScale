@@ -145,6 +145,7 @@
 #include "ui/pc_print_popup.h"
 #include "ui/printer_screen.h"
 #include "ui/scale_menu.h"
+#include "services/settings_registry.h"
 #include "ui/tag_settings_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/setup_welcome_screen.h"
@@ -945,6 +946,14 @@ void appLoop() {
     logSD("Calibration reset to defaults");
     // Asked for on the scale menu, which shows the factor in its row.
     scale_sub_rebuild_pending = true;
+  }
+  // A group row or the header Back of Spools & scale asked for another list.
+  // Only while the menu is still on screen: a screen that took over in the
+  // same pass keeps its place.
+  if (scale_page_pending != SEC_BACKEND) {
+    const uint8_t page = scale_page_pending;
+    scale_page_pending = SEC_BACKEND;
+    if (scr_scale_sub && !lv_obj_has_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN)) scaleMenuShowPage(page);
   }
   // A scale menu row changed a setting and wants the screen to say so. The
   // rebuild deletes the row that asked for it, so it cannot happen in that

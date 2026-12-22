@@ -15,6 +15,7 @@ bool show_accuracy_check_pending = false;
 bool accuracy_check_back_pending = false;
 bool cal_reset_pending = false;
 bool scale_sub_rebuild_pending = false;
+uint8_t scale_page_pending = 0;   // SEC_BACKEND: none
 bool web_settings_refresh_pending = false;
 bool show_reboot_pending = false;
 bool show_reboot_for_theme = false;

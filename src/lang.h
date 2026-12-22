@@ -2379,6 +2379,15 @@ enum StringID {
   STR_W_DRIFT_KEY,            // the chart's legend: one correction in grams
   STR_W_DRIFT_OK,             // the verdict text: quiet
   STR_W_DRIFT_HINT,           // the verdict text: drifting
+
+  // Spools & scale, the lists one level down (Nikolai, 22.12.2026): the rows
+  // that open them, which also title the list they open, and their subtitles.
+  STR_SCALE_SETUP_ROW,        // row and list title: setting up and checking the scale
+  STR_SCALE_SETUP_SUB,        // its subtitle: what is in it
+  STR_EMPTY_GROUP_ROW,        // row and list title: empty spools
+  STR_EMPTY_GROUP_SUB,        // its subtitle: what is in it
+  STR_TAGS_GROUP_ROW,         // row and list title: NFC tags
+  STR_TAGS_GROUP_SUB,         // its subtitle: what is in it
   STR_COUNT
 };
 

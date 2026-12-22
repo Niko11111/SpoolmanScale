@@ -17,6 +17,7 @@
 #include "lang.h"
 #include "ota_browser.h"
 #include "scale_menu.h"
+#include "services/settings_registry.h"
 #include "services/backend.h"
 #include "services/cal_factor_rules.h"
 #include "services/load_cell.h"
@@ -105,7 +106,9 @@ static void goToStep(CalStep s) {
 // ---- leaving ----------------------------------------------------
 static void backToScaleMenu() {
   hideAllOverlays();
-  if (!scr_scale_sub) buildScaleSubScreen();
+  // Opened from outside the menu (the diagnosis popup), Back still lands on
+  // the list that holds the calibration row.
+  if (!scr_scale_sub) scaleMenuShowPage(SEC_SCALE_SETUP);
   lv_obj_clear_flag(scr_scale_sub, LV_OBJ_FLAG_HIDDEN);
   // The factor is stored at Calculate already, and the menu row shows it.
   scale_sub_rebuild_pending = true;

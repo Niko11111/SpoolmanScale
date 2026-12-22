@@ -402,20 +402,29 @@ const SettingDesc SETTINGS[] = {
     nullptr, nullptr, nullptr, OPEN_NONE, nullptr, false,
     false, SEC_SCALE },
 
+  // The tags on a spool: what goes on them and which makers' tags are read.
+  // A row of its own on the device that opens the two rows below it
+  // (SEC_SCALE_TAGS); the browser shows them as a card of that name.
+  { "grp_tags", SET_SUBMENU, SC_ALL, nullptr,
+    STR_TAGS_GROUP_ROW, STR_TAGS_GROUP_SUB, 0, LV_SYMBOL_EDIT,
+    0, 0, nullptr,
+    nullptr, nullptr, nullptr, OPEN_SCALE_PAGE_TAGS, nullptr, false,
+    false, SEC_SCALE, SIDES_DEVICE },
+
   // What goes on a tag is an agreement between the tag and whoever reads it,
   // and no backend ever sees it: SC_ALL. Green while writing is on.
   { "tagwr_mode", SET_SUBMENU, SC_ALL, nullptr,
     STR_TW_OPT_ASK, 0, 0, LV_SYMBOL_EDIT,
     0, 0, nullptr,
     nullptr, tagWriteSub, nullptr, OPEN_TAG_WRITE, nullptr, false,
-    false, SEC_SCALE, SIDES_BOTH, tagWriteActive },
+    false, SEC_SCALE_TAGS, SIDES_BOTH, tagWriteActive },
 
   // Two families behind one row, so the id is the row's and no key.
   { "tag_read", SET_SUBMENU, SC_ALL, nullptr,
     STR_TAGS_READ_TITLE, 0, 0, LV_SYMBOL_DOWNLOAD,
     0, 0, nullptr,
     nullptr, tagReadSub, nullptr, OPEN_TAG_READ, nullptr, false,
-    false, SEC_SCALE },
+    false, SEC_SCALE_TAGS },
 
   { "lu_mode", SET_SUBMENU, SC_ALL, nullptr,
     STR_BTN_LASTUSED_MODE, 0, 0, LV_SYMBOL_SAVE,
@@ -432,6 +441,14 @@ const SettingDesc SETTINGS[] = {
     appliesScale, bagSub, nullptr, OPEN_BAG, nullptr, false,
     false, SEC_SCALE },
 
+  // Empty spools: the offer after weighing and the threshold it shares with
+  // the move offer, one level down (SEC_SCALE_EMPTY).
+  { "grp_empty", SET_SUBMENU, SC_ALL, nullptr,
+    STR_EMPTY_GROUP_ROW, STR_EMPTY_GROUP_SUB, 0, LV_SYMBOL_TRASH,
+    0, 0, nullptr,
+    nullptr, nullptr, nullptr, OPEN_SCALE_PAGE_EMPTY, nullptr, false,
+    false, SEC_SCALE, SIDES_DEVICE },
+
   // Detecting an empty spool and offering to archive it (issue #120). The
   // switch turns the offer on and needs a load cell: the reading is the gross
   // weight minus the empty spool weight. The threshold below is shared with
@@ -440,7 +457,7 @@ const SettingDesc SETTINGS[] = {
     STR_EMPTY_SPOOL_DETECT, STR_EMPTY_SPOOL_DETECT_SUB, STR_EMPTY_SPOOL_DETECT_INFO, LV_SYMBOL_TRASH,
     1, 0, nullptr,
     appliesScale, nullptr, nullptr, OPEN_NONE, nullptr, false,
-    false, SEC_SCALE },
+    false, SEC_SCALE_EMPTY },
 
   // Not behind a load cell: the value is the backend's remaining weight, so a
   // scale-less spool terminal also offers to archive the spool a tag left.
@@ -448,7 +465,7 @@ const SettingDesc SETTINGS[] = {
     STR_EMPTY_THRESH_ROW, 0, STR_EMPTY_THRESH_INFO, LV_SYMBOL_TRASH,
     0, 0, nullptr,
     nullptr, emptyThreshSub, nullptr, OPEN_EMPTY_THRESHOLD, nullptr, false,
-    false, SEC_SCALE },
+    false, SEC_SCALE_EMPTY },
 
   // Sending the weight on its own. Also a switch in the weight popup, where
   // it is wanted on the spot (autoWeightSwitch()); here is where it is looked
@@ -459,11 +476,14 @@ const SettingDesc SETTINGS[] = {
     appliesScale, nullptr, autoWeightChanged, OPEN_NONE, nullptr, false,
     false, SEC_SCALE },
 
-  { "auto_tare", SET_BOOL, SC_ALL, &g_auto_tare,
-    STR_BTN_AUTO_TARE, 0, STR_BTN_AUTO_TARE_INFO, LV_SYMBOL_REFRESH,
-    AUTO_TARE_DEFAULT, 0, nullptr,
-    appliesScale, nullptr, autoTareChanged, OPEN_NONE, nullptr, false,
-    false, SEC_SCALE },
+  // Last: what is set once with the hardware or looked at when something
+  // seems off - the load cell, the calibration, the self-test, the zero and
+  // whether there is a scale at all (SEC_SCALE_SETUP, Nikolai 22.12.2026).
+  { "grp_setup", SET_SUBMENU, SC_ALL, nullptr,
+    STR_SCALE_SETUP_ROW, STR_SCALE_SETUP_SUB, 0, LV_SYMBOL_SETTINGS,
+    0, 0, nullptr,
+    nullptr, nullptr, nullptr, OPEN_SCALE_PAGE_SETUP, nullptr, false,
+    false, SEC_SCALE, SIDES_DEVICE },
 
   // The load cell's rated capacity (issue #116), beside the calibration in
   // both interfaces: both are set once, with the hardware. A choice of seven,
@@ -473,16 +493,16 @@ const SettingDesc SETTINGS[] = {
     STR_LOAD_CELL, 0, STR_LOAD_CELL_INFO, LV_SYMBOL_DOWNLOAD,
     LOAD_CELL_NOT_SET, LOAD_CELL_OPTION_COUNT, nullptr,
     appliesScale, loadCellSub, loadCellChanged, OPEN_LOAD_CELL, nullptr, false,
-    false, SEC_SCALE, SIDES_BOTH, loadCellSet },
+    false, SEC_SCALE_SETUP, SIDES_BOTH, loadCellSet },
 
-  // Right above the switch that says whether there is a scale at all:
-  // calibration is set up once, with the hardware. It needs a weight on the
-  // pad, so the browser shows the row without a control.
+  // Right after the load cell: calibration is set up once, with the hardware.
+  // It needs a weight on the pad, so the browser shows the row without a
+  // control.
   { "cal_factor", SET_SUBMENU, SC_ALL, nullptr,
     STR_BTN_CALIBRATE, 0, 0, LV_SYMBOL_EDIT,
     0, 0, nullptr,
     appliesScale, calSub, nullptr, OPEN_CALIBRATE, nullptr, false,
-    false, SEC_SCALE },
+    false, SEC_SCALE_SETUP },
 
   // The repeatability self-test: any object, five times, only the spread is
   // judged. Device only - the flow needs someone at the pad, so the browser
@@ -491,7 +511,13 @@ const SettingDesc SETTINGS[] = {
     STR_ACC_CHECK, 0, 0, LV_SYMBOL_OK,
     0, 0, nullptr,
     appliesScale, nullptr, nullptr, OPEN_ACCURACY, nullptr, false,
-    false, SEC_SCALE, SIDES_DEVICE },
+    false, SEC_SCALE_SETUP, SIDES_DEVICE },
+
+  { "auto_tare", SET_BOOL, SC_ALL, &g_auto_tare,
+    STR_BTN_AUTO_TARE, 0, STR_BTN_AUTO_TARE_INFO, LV_SYMBOL_REFRESH,
+    AUTO_TARE_DEFAULT, 0, nullptr,
+    appliesScale, nullptr, autoTareChanged, OPEN_NONE, nullptr, false,
+    false, SEC_SCALE_SETUP },
 
   // How the weight is shown, set once and then left alone. On unless someone
   // turned it off.
@@ -499,7 +525,7 @@ const SettingDesc SETTINGS[] = {
     STR_WHOLE_GRAM, STR_WHOLE_GRAM_SUB, 0, LV_SYMBOL_EYE_OPEN,
     1, 0, nullptr,
     appliesScale, nullptr, nullptr, OPEN_NONE, nullptr, false,
-    false, SEC_SCALE },
+    false, SEC_SCALE_SETUP },
 
   // The way back from a calibration taken while the ADC was off the bus:
   // every reading was -1 then, and no amount of re-tareing fixes it. Asks
@@ -508,7 +534,7 @@ const SettingDesc SETTINGS[] = {
     STR_CAL_RESET_ROW, STR_CAL_RESET_ROW_SUB, 0, LV_SYMBOL_TRASH,
     0, 0, nullptr,
     appliesScale, nullptr, nullptr, OPEN_CAL_RESET, nullptr, false,
-    false, SEC_SCALE },
+    false, SEC_SCALE_SETUP },
 
   // Last, because it decides what the rest of this list even shows - and on a
   // device that has a scale nobody ever needs it. A switch, loaded here with
@@ -519,7 +545,7 @@ const SettingDesc SETTINGS[] = {
     STR_SCALE_FITTED, 0, STR_SCALE_FITTED_INFO, LV_SYMBOL_SETTINGS,
     1, 0, nullptr,
     nullptr, nullptr, scaleFittedChanged, OPEN_SCALE_FITTED, nullptr, false,
-    false, SEC_SCALE },
+    false, SEC_SCALE_SETUP },
 };
 
 const size_t SETTINGS_COUNT = sizeof(SETTINGS) / sizeof(SETTINGS[0]);

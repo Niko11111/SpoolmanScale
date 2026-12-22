@@ -642,3 +642,6 @@ STR_EMPTY_SPOOL_TITLE_LOOKS	18	360	NEVER	src/ui/empty_spool_popup.cpp question, 
 STR_EMPTY_SPOOL_SUB_ERASE	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad
 STR_UNLINK_BTN	14	74	NEVER	src/ui/more_info_screen.cpp 104 px unlink button, -8 air, less the 14 px broken chain and its 8 px gap
 STR_BTN_FREE_TAG	18	136	NEVER	src/ui/confirm_popup.cpp 170 px release button, -8 air, less the 18 px broken chain and its 8 px gap
+STR_SCALE_SETUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
+STR_EMPTY_GROUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
+STR_TAGS_GROUP_ROW	18	320	NEVER	src/ui/ui_common.cpp buildSubHeader title (18) and the row title in Spools & scale, 320 px
