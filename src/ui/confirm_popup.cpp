@@ -14,6 +14,7 @@
 #include "services/ams_assign.h"
 #include "services/ams_pick.h"
 #include "services/auto_weight_state.h"
+#include "services/empty_spool.h"
 #include "services/load_cell.h"
 #include "services/prefs_store.h"
 #include "services/spoolman_actions.h"
@@ -137,6 +138,9 @@ void handleConfirmPopupDeferredActions() {
       // amsAskActive() requires FilaMan.
       if (amsAskActive()) amsNoteMeasurement(sm_id, s_job_value, s_job_gross, true);
       if (amsPickActive()) amsPickNote(sm_id, sm_filament_name);
+      // A weight saved by hand that leaves the spool empty asks the same as
+      // the automatic weighing does (issue #120): only once it is stored.
+      if (backendWriteOk(code)) emptySpoolConsider(s_job_gross);
       break;
     }
     case CJ_INITIAL:

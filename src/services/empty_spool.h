@@ -12,7 +12,8 @@ extern bool g_empty_spool_detect;
 // (app/app_state.h, "empty_thresh"), the one threshold the move offer of #121
 // reads too.
 
-// Called from autoWeightSettled() after the weight is written. Decides whether
+// Called after a weight is written, by the automatic weighing
+// (autoWeightSettled()) and by a save from the weight popup. Decides whether
 // the offer is due and, when it is, parks the reading and sets
 // empty_spool_show_pending (app/deferred_actions.h).
 void emptySpoolConsider(float gross_g);
