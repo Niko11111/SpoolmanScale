@@ -1,7 +1,8 @@
 """Compile the local store deletion mark ring and the consumer ack slots:
-1000 marks are kept as a ring, the state remembers from which seq they are
-complete, full_resync_required is true exactly when since lies below that,
-and the two consumer slots carry a name and an ack_seq across a restart."""
+LS_DELETE_MARKS (512) marks are kept as a ring, the state remembers from which
+seq they are complete, full_resync_required is true exactly when since lies
+below that, and the two consumer slots carry a name and an ack_seq across a
+restart."""
 import subprocess
 import tempfile
 from pathlib import Path
@@ -45,8 +46,8 @@ int main() {
   assert(lsStoreDeleteRecord(&g_store, LS_TYPE_SPOOL, 999, 2) == LS_ERR_NOT_FOUND);
   assert(g_store.marks_count == 1);
 
-  // Fill the ring to 1000 marks: complete from 0, nothing missing yet.
-  for (uint32_t i = 2; i <= 1000; i++) {
+  // Fill the ring to LS_DELETE_MARKS marks: complete from 0, nothing missing yet.
+  for (uint32_t i = 2; i <= LS_DELETE_MARKS; i++) {
     char k[9];
     lsKeyMake(i, k);
     assert(lsStoreAddSpool(&g_store, spool(i, k)) == LS_OK);
@@ -56,21 +57,22 @@ int main() {
   assert(g_store.marks_complete_from == 0);
   assert(!lsStoreFullResyncRequired(&g_store, 0));
   assert(!lsStoreFullResyncRequired(&g_store, 1));
-  assert(!lsStoreFullResyncRequired(&g_store, 1000));
+  assert(!lsStoreFullResyncRequired(&g_store, LS_DELETE_MARKS));
 
-  // The 1001st mark evicts the oldest (seq 1): complete from seq 1.
+  // The next mark evicts the oldest (seq 1): complete from seq 1.
   {
     char k[9];
-    lsKeyMake(1001, k);
-    assert(lsStoreAddSpool(&g_store, spool(1001, k)) == LS_OK);
-    assert(lsStoreDeleteRecord(&g_store, LS_TYPE_SPOOL, 1001, 1001) == LS_OK);
+    lsKeyMake(LS_DELETE_MARKS + 1, k);
+    assert(lsStoreAddSpool(&g_store, spool(LS_DELETE_MARKS + 1, k)) == LS_OK);
+    assert(lsStoreDeleteRecord(&g_store, LS_TYPE_SPOOL, LS_DELETE_MARKS + 1,
+                               LS_DELETE_MARKS + 1) == LS_OK);
   }
   assert(g_store.marks_count == LS_DELETE_MARKS);
   assert(g_store.marks_complete_from == 1);
   assert(lsStoreFullResyncRequired(&g_store, 0));    // since < 1
   assert(!lsStoreFullResyncRequired(&g_store, 1));   // since == floor is complete
   assert(!lsStoreFullResyncRequired(&g_store, 500));
-  assert(!lsStoreFullResyncRequired(&g_store, 1001));
+  assert(!lsStoreFullResyncRequired(&g_store, LS_DELETE_MARKS + 1));
 
   // State round trip keeps the ring, the floor and its next eviction order.
   assert(lsStateEncode(&g_store, g_state, sizeof(g_state)) == LS_STATE_BYTES);
@@ -82,9 +84,10 @@ int main() {
   assert(!lsStoreFullResyncRequired(&restarted, 1));
   {
     char k[9];
-    lsKeyMake(1002, k);
-    assert(lsStoreAddSpool(&restarted, spool(1002, k)) == LS_OK);
-    assert(lsStoreDeleteRecord(&restarted, LS_TYPE_SPOOL, 1002, 1002) == LS_OK);
+    lsKeyMake(LS_DELETE_MARKS + 2, k);
+    assert(lsStoreAddSpool(&restarted, spool(LS_DELETE_MARKS + 2, k)) == LS_OK);
+    assert(lsStoreDeleteRecord(&restarted, LS_TYPE_SPOOL, LS_DELETE_MARKS + 2,
+                               LS_DELETE_MARKS + 2) == LS_OK);
   }
   assert(restarted.marks_complete_from == 2);  // seq 2 left the ring next
   assert(lsStoreFullResyncRequired(&restarted, 1));

@@ -1,8 +1,9 @@
 """Compile the local store archive logic: an archived spool keeps filament and
-vendor embedded, the slim archive index answers a former tag lookup without
-touching the archive record, an active spool wins over an archived one, the
-archive full answer is LS-18, and a visible number is found current first and
-then through the former numbers."""
+vendor embedded, the archive index answers a former tag lookup without
+touching the archive record, archiving frees the common tag and keeps the UID
+in the archive index, the archive full answer is LS-18, visible numbers find
+the current number and lsSpoolHasOldId checks former numbers, and archive
+comments hold three maximum-size (4 KB UTF-8) comments."""
 import subprocess
 import tempfile
 from pathlib import Path
@@ -65,6 +66,32 @@ int main() {
   assert(strcmp(dv.external_id, "vendor-ext") == 0);
   assert(strcmp(cs, "spool comment") == 0 && strcmp(cf, "fil comment") == 0 &&
          strcmp(cv, "vendor comment") == 0);
+  // Three maximum comments fit: one 1024-char ASCII and two 4096-byte UTF-8.
+  {
+    static char ascii[1025];
+    static char utf8[4097];
+    memset(ascii, 'A', 1024); ascii[1024] = '\0';
+    for (int i = 0; i < 1024; i++) {
+      utf8[i * 4] = (char)0xF0; utf8[i * 4 + 1] = (char)0x9F;
+      utf8[i * 4 + 2] = (char)0x98; utf8[i * 4 + 3] = (char)0x80;
+    }
+    utf8[4096] = '\0';
+    assert(lsCommentValid(ascii) && lsCommentValid(utf8));
+    LsArchiveInput full = { &s12, &f3, &v7, { ascii, utf8, utf8 } };
+    static uint8_t fullrec[LS_ARCHIVE_RECORD_BYTES];
+    assert(lsArchiveRecordEncodeFull(full, fullrec, sizeof(fullrec)) == LS_ARCHIVE_RECORD_BYTES);
+    static char outa[4097], outb[4097], outc[4097];
+    LsArchiveDecoded fulldec = { &ds, &df, &dv,
+      { { outa, outb, outc }, { sizeof(outa), sizeof(outb), sizeof(outc) } } };
+    assert(lsArchiveRecordDecodeInto(fullrec, sizeof(fullrec), fulldec) == LS_OK);
+    assert(strcmp(outa, ascii) == 0 && strcmp(outb, utf8) == 0 && strcmp(outc, utf8) == 0);
+    // Overlong comments are rejected instead of silently cut.
+    static char too_many[1026];
+    memset(too_many, 'B', 1025); too_many[1025] = '\0';
+    LsArchiveInput bad = { &s12, &f3, &v7, { too_many, nullptr, nullptr } };
+    assert(!lsCommentValid(too_many));
+    assert(lsArchiveRecordEncodeFull(bad, fullrec, sizeof(fullrec)) == 0);
+  }
   for (size_t bit = 0; bit < LS_ARCHIVE_RECORD_BYTES * 8; bit += 97) {
     uint8_t bad[LS_ARCHIVE_RECORD_BYTES];
     memcpy(bad, g_recbuf, sizeof(bad));
@@ -79,7 +106,7 @@ int main() {
   assert(strncmp(ek, "KEY00012", LS_KEY_CHARS) == 0);
   assert(lsArchiveIndexEntryValid(&e));
 
-  // ---- Common tag table: active lookup, archived via id lookup, one owner ----
+  // ---- Common tag table: active lookup, archived via former tag pool ----
   lsStoreInit(&g_store, "7K3M9QPX", 0);
   lsArchiveInit(&g_arch);
   assert(lsStoreAddSpool(&g_store, s12) == LS_OK);
@@ -87,32 +114,73 @@ int main() {
   assert(slot >= 0);
   assert(lsStoreTagCount(&g_store) == 2);
   assert(lsStoreTagCountForOwner(&g_store, LS_TYPE_SPOOL, 12) == 2);
-  assert(lsStoreTagAdd(&g_store, "04A1B2C3D4E5F6", LS_TYPE_SPOOL, 13, "ntag", 0) == LS_ERR_DUPLICATE);
+  LsTagRef dup = { "04A1B2C3D4E5F6", LS_TYPE_SPOOL, 13, "ntag", 0 };
+  assert(lsStoreTagAdd(&g_store, dup) == LS_ERR_DUPLICATE);
   assert(lsStoreTagOwner(&g_store, "04A1B2C3D4E5F6", nullptr, nullptr));
-  // Archive: index first, then free the active slot (tag stays on the spool id).
+  // Archive: index first, then free the active slot and its common tags.
   assert(lsArchiveIndexAdd(&g_arch, s12) == LS_OK);
   assert(lsStoreUnslotSpool(&g_store, 12) == LS_OK);
   assert(lsStoreFindSpoolByTag(&g_store, "04:A1:B2:C3:D4:E5:F6") < 0);
+  assert(lsStoreTagCount(&g_store) == 0);
   int ai = lsArchiveFindByTag(&g_store, &g_arch, "04:A1:B2:C3:D4:E5:F6");
   assert(ai == 0);
   assert(g_arch.entries[ai].spool_id == 12);
   assert(lsArchiveFindByTag(&g_store, &g_arch, "04A1B2C3D4E5F6") == 0);
-  assert(lsArchiveFindByTag(&g_store, &g_arch, "a1b2c3d4e5f60718293a4b5c6d7e8f90") == 0);
+  assert(lsArchiveFindByTag(&g_arch, "a1b2c3d4e5f60718293a4b5c6d7e8f90") == 0);
   assert(lsArchiveFindByTag(&g_store, &g_arch, "DEADBEEF") < 0);
   assert(lsArchiveFindByNumber(&g_arch, 12) == 0);
   assert(lsArchiveFindByNumber(&g_arch, 13) < 0);
-  // Unlink removes the tag; then another spool can take it.
-  assert(lsStoreTagRemove(&g_store, "04A1B2C3D4E5F6", LS_TYPE_SPOOL, 12));
-  assert(lsStoreTagAdd(&g_store, "04A1B2C3D4E5F6", LS_TYPE_SPOOL, 13, "bambu", 77) == LS_OK);
+  assert(lsArchiveTagCountForSlot(&g_arch, 0) == 2);
+  LsTagRec atag;
+  assert(lsArchiveTagGetForSlot(&g_arch, 0, 0, atag) && atag.uid_len == 7);
+  // The freed UID goes to an active spool; active lookup wins, the former tag
+  // still resolves to the archived spool in the archive index.
+  assert(lsStoreAddSpool(&g_store, spool(13, "KEY00013")) == LS_OK);
+  LsTagRef take = { "04A1B2C3D4E5F6", LS_TYPE_SPOOL, 13, "bambu", 77 };
+  assert(lsStoreTagAdd(&g_store, take) == LS_OK);
+  assert(lsStoreFindSpoolByTag(&g_store, "04A1B2C3D4E5F6") == lsStoreFindSpoolById(&g_store, 13));
+  assert(lsArchiveFindByTag(&g_arch, "04A1B2C3D4E5F6") == 0);
   LsTagRec tag;
   assert(lsStoreTagGetForOwner(&g_store, LS_TYPE_SPOOL, 13, 0, tag));
   char utag[LS_UID_CHARS_MAX + 1];
   lsUidUnpack(tag.uid, tag.uid_len, utag, sizeof(utag));
   assert(strcmp(utag, "04A1B2C3D4E5F6") == 0 && strcmp(tag.format, "bambu") == 0 && tag.added == 77);
+  // Unlink removes the tag; then another spool can take it.
+  assert(lsStoreTagRemove(&g_store, "04A1B2C3D4E5F6", LS_TYPE_SPOOL, 13));
+  assert(lsStoreTagAdd(&g_store, take) == LS_OK);
   // Restore: remove from index, add back active.
   assert(lsArchiveIndexRemove(&g_arch, 12));
   assert(g_arch.count == 0 && lsArchiveFindByTag(&g_store, &g_arch, "04:A1:B2:C3:D4:E5:F6") < 0);
+  assert(g_arch.tag_count == 0);
   assert(lsStoreAddSpool(&g_store, s12) == LS_OK);
+
+  // ---- More than two tags per spool: archive frees all and keeps them ----
+  {
+    LsStore st;
+    LsArchiveIndex ar;
+    lsStoreInit(&st, "7K3M9QPX", 0);
+    lsArchiveInit(&ar);
+    LsSpoolRec s20 = spool(20, "KEY00020");
+    assert(lsStoreAddSpool(&st, s20) == LS_OK);
+    const char* uids[3] = { "04A1B2C3D4E5F6", "A1B2C3D4E5F60718293A4B5C6D7E8F90", "0A0B0C0D0E0F10" };
+    for (int i = 0; i < 3; i++) {
+      LsTagRef tr = { uids[i], LS_TYPE_SPOOL, 20, "ntag", (uint32_t)(i + 1) };
+      assert(lsStoreTagAdd(&st, tr) == LS_OK);
+    }
+    assert(lsStoreTagCountForOwner(&st, LS_TYPE_SPOOL, 20) == 3);
+    assert(lsStoreArchiveSpool(&st, &ar, 20) == LS_OK);
+    assert(lsStoreTagCount(&st) == 0);
+    assert(lsStoreFindSpoolById(&st, 20) < 0);
+    for (int i = 0; i < 3; i++)
+      assert(lsArchiveFindByTag(&st, &ar, uids[i]) == 0);
+    // Even after another spool takes a former UID, both lookups stay distinct.
+    LsSpoolRec s21 = spool(21, "KEY00021");
+    assert(lsStoreAddSpool(&st, s21) == LS_OK);
+    LsTagRef tr = { uids[0], LS_TYPE_SPOOL, 21, "ntag", 9 };
+    assert(lsStoreTagAdd(&st, tr) == LS_OK);
+    assert(lsStoreFindSpoolByTag(&st, uids[0]) == lsStoreFindSpoolById(&st, 21));
+    assert(lsArchiveFindByTag(&st, &ar, uids[0]) == 0);
+  }
 
   // ---- Visible number: current number first ----
   {
@@ -125,6 +193,8 @@ int main() {
     assert(lsStoreFindSpoolByNumber(&st, 5) == lsStoreFindSpoolById(&st, 5));
     assert(lsStoreFindSpoolByNumber(&st, 7) == lsStoreFindSpoolById(&st, 7));
     assert(lsStoreFindSpoolByNumber(&st, 99) < 0);
+    assert(lsSpoolHasOldId(s12, 4) && lsSpoolHasOldId(s12, 5));
+    assert(!lsSpoolHasOldId(s12, 99) && !lsSpoolHasOldId(s12, 0));
   }
 
   // ---- Archive full on the 2001st entry: LS-18 ----

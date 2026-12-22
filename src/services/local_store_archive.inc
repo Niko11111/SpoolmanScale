@@ -82,20 +82,103 @@ int lsArchiveFindByNumber(const LsArchiveIndex* a, uint32_t id) {
   return -1;
 }
 
-int lsArchiveFindByTag(const LsStore* store, const LsArchiveIndex* a, const char* uid) {
-  if (!store || !a) return -1;
-  uint8_t type = 0;
-  uint32_t id = 0;
-  if (!lsStoreTagOwner(store, uid, &type, &id) || type != LS_TYPE_SPOOL) return -1;
-  return lsArchiveFindByNumber(a, id);
+static bool archiveTagMatches(const LsArchiveTag* t, const uint8_t* q, uint8_t qlen) {
+  return t && t->uid_len != 0 && t->uid_len == qlen && memcmp(t->uid, q, qlen) == 0;
 }
 
-// Old two argument form: the slim index carries no tags, so it cannot answer
-// a tag lookup without the common tag table; kept for source compatibility.
+LsStatus lsArchiveIndexAddTag(LsArchiveIndex* a, uint16_t archive_slot, const char* uid) {
+  if (!a || !uid || archive_slot >= a->count) return LS_ERR_BAD_ARG;
+  uint8_t q[LS_UID_PACK_BYTES];
+  const uint8_t qlen = lsUidPack(uid, q);
+  if (!qlen) return LS_ERR_BAD_ARG;
+  for (uint32_t i = 0; i < a->tag_count; i++) {
+    if (archiveTagMatches(&a->tags[i], q, qlen)) {
+      a->tags[i].archive_slot = archive_slot;
+      return LS_OK;
+    }
+  }
+  if (a->tag_count >= LS_MAX_ARCHIVE_TAGS) return LS_ERR_LIMIT;
+  LsArchiveTag* t = &a->tags[a->tag_count++];
+  memset(t, 0, sizeof(*t));
+  memcpy(t->uid, q, qlen);
+  t->uid_len = qlen;
+  t->archive_slot = archive_slot;
+  return LS_OK;
+}
+
+bool lsArchiveIndexRemoveTag(LsArchiveIndex* a, const char* uid) {
+  if (!a || !uid) return false;
+  uint8_t q[LS_UID_PACK_BYTES];
+  const uint8_t qlen = lsUidPack(uid, q);
+  if (!qlen) return false;
+  for (uint32_t i = 0; i < a->tag_count; i++) {
+    if (!archiveTagMatches(&a->tags[i], q, qlen)) continue;
+    for (uint32_t j = i; j + 1 < a->tag_count; j++) a->tags[j] = a->tags[j + 1];
+    a->tag_count--;
+    memset(&a->tags[a->tag_count], 0, sizeof(a->tags[a->tag_count]));
+    return true;
+  }
+  return false;
+}
+
+static void archiveIndexDropTagsForSlot(LsArchiveIndex* a, uint16_t slot) {
+  uint32_t out = 0;
+  for (uint32_t i = 0; i < a->tag_count; i++) {
+    if (a->tags[i].archive_slot == slot) continue;
+    if (a->tags[i].archive_slot > slot) a->tags[i].archive_slot--;
+    if (out != i) a->tags[out] = a->tags[i];
+    out++;
+  }
+  for (uint32_t i = out; i < a->tag_count; i++) memset(&a->tags[i], 0, sizeof(a->tags[i]));
+  a->tag_count = out;
+}
+
 int lsArchiveFindByTag(const LsArchiveIndex* a, const char* uid) {
-  (void)a;
-  (void)uid;
+  if (!a || !uid) return -1;
+  uint8_t q[LS_UID_PACK_BYTES];
+  const uint8_t qlen = lsUidPack(uid, q);
+  if (!qlen) return -1;
+  for (uint32_t i = 0; i < a->tag_count; i++) {
+    if (!archiveTagMatches(&a->tags[i], q, qlen)) continue;
+    const uint16_t slot = a->tags[i].archive_slot;
+    return slot < a->count ? (int)slot : -1;
+  }
   return -1;
+}
+
+int lsArchiveFindByTag(const LsStore* store, const LsArchiveIndex* a, const char* uid) {
+  (void)store;  // active lookup is separate; this answers the former tag pool
+  return lsArchiveFindByTag(a, uid);
+}
+
+int lsArchiveTagCountForSlot(const LsArchiveIndex* a, uint16_t archive_slot) {
+  if (!a) return 0;
+  int n = 0;
+  for (uint32_t i = 0; i < a->tag_count; i++) {
+    if (a->tags[i].archive_slot == archive_slot) n++;
+  }
+  return n;
+}
+
+bool lsArchiveTagGetForSlot(const LsArchiveIndex* a, uint16_t archive_slot, uint16_t index,
+                            LsTagRec& out) {
+  if (!a) return false;
+  uint16_t n = 0;
+  for (uint32_t i = 0; i < a->tag_count; i++) {
+    const LsArchiveTag* t = &a->tags[i];
+    if (t->archive_slot != archive_slot) continue;
+    if (n == index) {
+      memset(&out, 0, sizeof(out));
+      memcpy(out.uid, t->uid, sizeof(out.uid));
+      out.uid_len = t->uid_len;
+      out.owner_type = LS_TYPE_SPOOL;
+      out.owner_id = a->entries[archive_slot].spool_id;
+      out.format[0] = '\0';
+      return true;
+    }
+    n++;
+  }
+  return false;
 }
 
 static void indexEntryFromSpool(const LsSpoolRec& spool, LsArchiveIndexEntry* e) {
@@ -111,8 +194,20 @@ LsStatus lsArchiveIndexAdd(LsArchiveIndex* a, const LsSpoolRec& spool) {
   if (a->count >= LS_MAX_ARCHIVE_SPOOLS) return LS_ERR_ARCHIVE_FULL;  // LS-18
   if (lsArchiveFindByNumber(a, spool.id) >= 0) return LS_ERR_DUPLICATE;
   if (lsArchiveKeyTaken(a, spool.ss_key)) return LS_ERR_DUPLICATE;
-  indexEntryFromSpool(spool, &a->entries[a->count]);
+  const uint16_t slot = (uint16_t)a->count;
+  indexEntryFromSpool(spool, &a->entries[slot]);
   a->count++;
+  const uint8_t n = spool.tag_count > LS_MAX_TAGS_PER_SPOOL ? LS_MAX_TAGS_PER_SPOOL : spool.tag_count;
+  for (uint8_t i = 0; i < n; i++) {
+    if (!spool.tags[i].uid[0]) continue;
+    const LsStatus st = lsArchiveIndexAddTag(a, slot, spool.tags[i].uid);
+    if (st != LS_OK) {
+      a->count--;
+      archiveIndexDropTagsForSlot(a, slot);
+      memset(&a->entries[slot], 0, sizeof(a->entries[slot]));
+      return st;
+    }
+  }
   return LS_OK;
 }
 
@@ -120,10 +215,37 @@ bool lsArchiveIndexRemove(LsArchiveIndex* a, uint32_t spool_id) {
   if (!a) return false;
   const int idx = lsArchiveFindByNumber(a, spool_id);
   if (idx < 0) return false;
+  archiveIndexDropTagsForSlot(a, (uint16_t)idx);
   for (uint32_t i = (uint32_t)idx; i + 1 < a->count; i++) a->entries[i] = a->entries[i + 1];
   a->count--;
   memset(&a->entries[a->count], 0, sizeof(a->entries[a->count]));
   return true;
+}
+
+LsStatus lsStoreArchiveSpool(LsStore* s, LsArchiveIndex* a, uint32_t id) {
+  if (!s || !a) return LS_ERR_BAD_ARG;
+  const int slot = lsStoreFindSpoolById(s, id);
+  if (slot < 0) return LS_ERR_NOT_FOUND;
+  LsSpoolRec sp;
+  LsStatus st = lsStoreGetSpool(s, slot, sp);
+  if (st != LS_OK) return st;
+  sp.tag_count = 0;
+  memset(sp.tags, 0, sizeof(sp.tags));
+  st = lsArchiveIndexAdd(a, sp);
+  if (st != LS_OK) return st;
+  const uint16_t aslot = (uint16_t)(a->count - 1);
+  for (uint32_t i = 0; i < LS_MAX_TAGS; i++) {
+    const LsTagSlot* t = &s->tags[i];
+    if (!t->uid_len || t->owner_type != LS_TYPE_SPOOL || t->owner_id != id) continue;
+    char uid[LS_UID_CHARS_MAX + 1u];
+    lsUidUnpack(t->uid, t->uid_len, uid, sizeof(uid));
+    st = lsArchiveIndexAddTag(a, aslot, uid);
+    if (st != LS_OK) {
+      (void)lsArchiveIndexRemove(a, id);
+      return st;
+    }
+  }
+  return lsStoreUnslotSpool(s, id);
 }
 
 static size_t archiveEncodeParts(const LsArchiveInput& in, uint8_t* out) {
@@ -137,6 +259,7 @@ static size_t archiveEncodeParts(const LsArchiveInput& in, uint8_t* out) {
   size_t pos = LS_AR_OFF_COMMENTS;
   for (int i = 0; i < 3; i++) {
     const char* c = in.comments[i];
+    if (c && !lsCommentValid(c)) return 0;
     size_t n = c ? strlen(c) : 0;
     if (n > LS_MAX_COMMENT_BYTES) return 0;
     if (pos + 2 + n > LS_AR_OFF_CRC) return 0;

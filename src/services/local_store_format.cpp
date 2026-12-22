@@ -334,6 +334,14 @@ bool lsSpoolUsedLength(const LsSpoolRec& sp, const LsFilamentRec* fil, float* us
   if (rem_m) *rem_m = lsSpoolRemainingWeight(sp) * k;
   return true;
 }
+bool lsSpoolHasOldId(const LsSpoolRec& rec, uint32_t number) {
+  if (!number) return false;
+  for (uint8_t i = 0; i < rec.old_id_count && i < LS_MAX_OLD_IDS; i++) {
+    if (rec.old_ids[i] == number) return true;
+  }
+  return false;
+}
+
 
 // ------------------------------------------------------------
 //  Record header and accessors

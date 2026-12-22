@@ -29,6 +29,7 @@ static const LsStateSeg STATE_SEGS[] = {
   { LS_ST_OFF_CONSUMERS, LS_ST_CONSUMER_BYTES, 6 },
   { LS_ST_OFF_TAGS, LS_ST_TAG_BYTES, 7 },
   { LS_ST_OFF_CHOICES, LS_ST_CHOICES_BYTES, 8 },
+  { LS_ST_OFF_TAGFORMATS, LS_ST_TAGFORMAT_BYTES, 9 },
 };
 static_assert(LS_ST_OFF_CONSUMERS + LS_ST_CONSUMER_BYTES <= LS_STATE_BYTES,
               "the state segments fit the image");
@@ -69,6 +70,7 @@ static const uint8_t* stateArrayOf(const LsStore* s, uint8_t kind) {
   if (kind == 3) return &s->spools[0][0];
   if (kind == 4) return &s->field_defs[0][0];
   if (kind == 7) return (const uint8_t*)&s->tags[0];
+  if (kind == 9) return (const uint8_t*)&s->tag_formats[0][0];
   return (const uint8_t*)&s->field_choices[0][0];
 }
 
@@ -212,7 +214,7 @@ bool lsStateApplySlice(LsStore* s, uint32_t offset, const uint8_t* in, uint32_t 
     const uint32_t a = gs > offset ? gs : offset;
     const uint32_t b = ge < end ? ge : end;
     if (a >= b) continue;
-    if (g.kind <= 4 || g.kind == 7 || g.kind == 8) {
+    if (g.kind <= 4 || g.kind == 7 || g.kind == 8 || g.kind == 9) {
       uint8_t* dst = const_cast<uint8_t*>(stateArrayOf(s, g.kind));
       memcpy(dst + (a - gs), in + (a - offset), b - a);
     } else {

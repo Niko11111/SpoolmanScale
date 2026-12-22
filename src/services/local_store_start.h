@@ -37,8 +37,14 @@ enum LsStartAction : uint8_t {
   LS_START_ERROR_FOREIGN_JOURNAL = 8,  // LS-08: foreign entries, buffer untouched
 };
 
+enum LsCardState : uint8_t {
+  LS_CARD_ABSENT = 0,      // LS-02 / LS-01
+  LS_CARD_UNREADABLE = 1,  // present but cannot be mounted or read: LS-03
+  LS_CARD_READY = 2,
+};
+
 struct LsStartInput {
-  bool card_present;
+  uint8_t card_state;  // LsCardState
   bool inventory_files;  // any inventory marker or state file exists on the card
   LsStandHead a;
   LsStandHead b;

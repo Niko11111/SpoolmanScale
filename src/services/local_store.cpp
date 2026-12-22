@@ -169,10 +169,10 @@ static void fillLegacyTags(const LsStore* s, LsSpoolRec& out) {
   memset(out.tags, 0, sizeof(out.tags));
   uint16_t n = 0;
   for (uint32_t i = 0; i < LS_MAX_TAGS && n < LS_MAX_TAGS_PER_SPOOL; i++) {
-    const LsTagRec* t = &s->tags[i];
+    const LsTagSlot* t = &s->tags[i];
     if (!t->uid_len || t->owner_type != LS_TYPE_SPOOL || t->owner_id != out.id) continue;
     lsUidUnpack(t->uid, t->uid_len, out.tags[n].uid, sizeof(out.tags[n].uid));
-    out.tags[n].format = strcmp(t->format, "bambu") == 0 ? LS_TAGFMT_BAMBU : LS_TAGFMT_NTAG;
+    out.tags[n].format = strcmp(s->tag_formats[i], "bambu") == 0 ? LS_TAGFMT_BAMBU : LS_TAGFMT_NTAG;
     n++;
   }
   out.tag_count = (uint8_t)n;
@@ -456,6 +456,7 @@ LsStatus lsStoreDeleteRecord(LsStore* s, uint8_t target, uint32_t id, uint32_t s
   }
   if (slot < 0) return markHas(s, target, seq) ? LS_OK : LS_ERR_NOT_FOUND;
   uint8_t* rec = base + (size_t)slot * rec_size;
+  if (seq < lsRecordRevSeq(rec)) return LS_OK;
   char key[LS_KEY_CHARS + 1u];
   lsRecordKey(rec, key);
   memset(rec, 0, rec_size);
@@ -471,6 +472,7 @@ LsStatus lsStoreUnslotSpool(LsStore* s, uint32_t id) {
   if (!s) return LS_ERR_BAD_ARG;
   const int slot = lsStoreFindSpoolById(s, id);
   if (slot < 0) return LS_ERR_NOT_FOUND;
+  lsStoreTagRemoveOwner(s, LS_TYPE_SPOOL, id);
   memset(s->spools[slot], 0, LS_SPOOL_RECORD_BYTES);
   return LS_OK;
 }
@@ -480,8 +482,16 @@ static LsStatus addVendorRecord(LsStore* s, const LsEntryView& view) {
   LsVendorRec r;
   LsStatus st = lsVendorDecode(view.payload, view.payload_len, r);
   if (st != LS_OK) return st;
+  if (!lsKeyValid(r.ss_key)) return LS_ERR_CORRUPT;
   const int ex = lsStoreFindVendorById(s, r.id);
-  if (ex >= 0) return lsVendorEncode(r, s->vendors[ex], LS_VENDOR_RECORD_BYTES);
+  if (ex >= 0) {
+    const uint8_t* old = s->vendors[ex];
+    char key[LS_KEY_CHARS + 1u];
+    lsRecordKey(old, key);
+    if (strncmp(key, r.ss_key, LS_KEY_CHARS) != 0) return LS_ERR_DUPLICATE;
+    if (view.seq < lsRecordRevSeq(old)) return LS_OK;
+    return lsVendorEncode(r, s->vendors[ex], LS_VENDOR_RECORD_BYTES);
+  }
   if (markLaterFor(s, LS_TYPE_VENDOR, r.ss_key, view.seq)) return LS_OK;
   if (lsStoreKeyTaken(s, r.ss_key)) return LS_ERR_DUPLICATE;
   const int slot = freeSlot(&s->vendors[0][0], LS_VENDOR_RECORD_BYTES, LS_MAX_VENDORS);
@@ -495,8 +505,16 @@ static LsStatus addFilamentRecord(LsStore* s, const LsEntryView& view) {
   LsFilamentRec r;
   LsStatus st = lsFilamentDecode(view.payload, view.payload_len, r);
   if (st != LS_OK) return st;
+  if (!lsKeyValid(r.ss_key)) return LS_ERR_CORRUPT;
   const int ex = lsStoreFindFilamentById(s, r.id);
-  if (ex >= 0) return lsFilamentEncode(r, s->filaments[ex], LS_FILAMENT_RECORD_BYTES);
+  if (ex >= 0) {
+    const uint8_t* old = s->filaments[ex];
+    char key[LS_KEY_CHARS + 1u];
+    lsRecordKey(old, key);
+    if (strncmp(key, r.ss_key, LS_KEY_CHARS) != 0) return LS_ERR_DUPLICATE;
+    if (view.seq < lsRecordRevSeq(old)) return LS_OK;
+    return lsFilamentEncode(r, s->filaments[ex], LS_FILAMENT_RECORD_BYTES);
+  }
   if (markLaterFor(s, LS_TYPE_FILAMENT, r.ss_key, view.seq)) return LS_OK;
   if (lsStoreKeyTaken(s, r.ss_key)) return LS_ERR_DUPLICATE;
   const int slot = freeSlot(&s->filaments[0][0], LS_FILAMENT_RECORD_BYTES, LS_MAX_FILAMENTS);
@@ -510,8 +528,14 @@ static LsStatus addSpoolRecord(LsStore* s, const LsEntryView& view) {
   LsSpoolRec r;
   LsStatus st = lsSpoolDecode(view.payload, view.payload_len, r);
   if (st != LS_OK) return st;
+  if (!lsKeyValid(r.ss_key)) return LS_ERR_CORRUPT;
   const int ex = lsStoreFindSpoolById(s, r.id);
   if (ex >= 0) {
+    const uint8_t* old = s->spools[ex];
+    char key[LS_KEY_CHARS + 1u];
+    lsRecordKey(old, key);
+    if (strncmp(key, r.ss_key, LS_KEY_CHARS) != 0) return LS_ERR_DUPLICATE;
+    if (view.seq < lsRecordRevSeq(old)) return LS_OK;
     st = lsSpoolEncode(r, s->spools[ex], LS_SPOOL_RECORD_BYTES);
     if (st == LS_OK) lsStoreNoteSpoolNumber(s, r.id);
     return st;
@@ -530,7 +554,9 @@ static LsStatus addFieldDefRecord(LsStore* s, const LsEntryView& view) {
   LsFieldDef fd;
   LsStatus st = lsFieldDefDecode(view.payload, LS_FIELD_DEF_RECORD_BYTES, fd);
   if (st != LS_OK) return st;
+  if (!fd.key[0]) return LS_ERR_CORRUPT;
   const int ex = lsStoreFindFieldDef(s, fd.target, fd.key);
+  if (ex >= 0 && view.seq < lsRecordRevSeq(s->field_defs[ex])) return LS_OK;
   const int slot = ex >= 0 ? ex
                  : freeSlot(&s->field_defs[0][0], LS_FIELD_DEF_RECORD_BYTES, LS_MAX_FIELD_DEFS);
   if (slot < 0) return LS_ERR_LIMIT;
@@ -556,6 +582,7 @@ static LsStatus applyArchiveEntry(LsStore* s, const LsEntryView& view) {
   if (slot < 0) return LS_OK;
   LsSpoolRec rec;
   if (lsStoreGetSpool(s, slot, rec) == LS_OK && rec.rev_seq > view.seq) return LS_OK;
+  lsStoreTagRemoveOwner(s, LS_TYPE_SPOOL, lsGetU32(view.payload + 1));
   memset(s->spools[slot], 0, LS_SPOOL_RECORD_BYTES);
   return LS_OK;
 }
@@ -594,13 +621,44 @@ static LsStatus decodeRestoreEntry(const LsEntryView& view, RestoreRecs& out,
   if (len < pos + LS_SPOOL_RECORD_BYTES ||
       lsSpoolDecode(p + pos, LS_SPOOL_RECORD_BYTES, out.sp) != LS_OK)
     return LS_ERR_CORRUPT;
+  if (!lsKeyValid(out.sp.ss_key)) return LS_ERR_CORRUPT;
+  if (out.haveV && !lsKeyValid(out.ven.ss_key)) return LS_ERR_CORRUPT;
+  if (out.haveF && !lsKeyValid(out.fil.ss_key)) return LS_ERR_CORRUPT;
+  if (out.haveV && out.haveF && strncmp(out.ven.ss_key, out.fil.ss_key, LS_KEY_CHARS) == 0)
+    return LS_ERR_DUPLICATE;
+  if (out.haveV && strncmp(out.ven.ss_key, out.sp.ss_key, LS_KEY_CHARS) == 0)
+    return LS_ERR_DUPLICATE;
+  if (out.haveF && strncmp(out.fil.ss_key, out.sp.ss_key, LS_KEY_CHARS) == 0)
+    return LS_ERR_DUPLICATE;
+  return LS_OK;
+}
+
+static bool recordKeyIs(const uint8_t* rec, const char* key) {
+  char old[LS_KEY_CHARS + 1u];
+  lsRecordKey(rec, old);
+  return strncmp(old, key, LS_KEY_CHARS) == 0;
+}
+
+static LsStatus restoreExistingConflicts(const LsStore* s, const RestoreRecs& r) {
+  if (r.haveV && r.ven.id) {
+    const int ev = lsStoreFindVendorById(s, r.ven.id);
+    if (ev >= 0 && !recordKeyIs(s->vendors[ev], r.ven.ss_key)) return LS_ERR_DUPLICATE;
+  }
+  if (r.haveF && r.fil.id) {
+    const int ef = lsStoreFindFilamentById(s, r.fil.id);
+    if (ef >= 0 && !recordKeyIs(s->filaments[ef], r.fil.ss_key)) return LS_ERR_DUPLICATE;
+  }
+  const int es = lsStoreFindSpoolById(s, r.sp.id);
+  if (es >= 0 && !recordKeyIs(s->spools[es], r.sp.ss_key)) return LS_ERR_DUPLICATE;
   return LS_OK;
 }
 
 static LsStatus applyRestoreEntry(LsStore* s, const LsEntryView& view) {
   RestoreRecs r;
   uint32_t vseq = 0, fseq = 0;
-  const LsStatus st = decodeRestoreEntry(view, r, &vseq, &fseq);
+  LsStatus st = decodeRestoreEntry(view, r, &vseq, &fseq);
+  if (st != LS_OK) return st;
+  st = restoreExistingConflicts(s, r);
   if (st != LS_OK) return st;
   const int exSpool = lsStoreFindSpoolById(s, r.sp.id);
   bool replaceSpool = true;
@@ -667,7 +725,14 @@ static LsStatus applyNewSpoolFieldsEntry(LsStore* s, const LsEntryView& view) {
   if (st != LS_OK) return st;
   r.rev_seq = view.seq;
   const int ex = lsStoreFindSpoolById(s, r.id);
-  if (ex >= 0) return lsSpoolEncode(r, s->spools[ex], LS_SPOOL_RECORD_BYTES);
+  if (ex >= 0) {
+    const uint8_t* old = s->spools[ex];
+    char old_key[LS_KEY_CHARS + 1u];
+    lsRecordKey(old, old_key);
+    if (strncmp(old_key, key, LS_KEY_CHARS) != 0) return LS_ERR_DUPLICATE;
+    if (view.seq < lsRecordRevSeq(old)) return LS_OK;
+    return lsSpoolEncode(r, s->spools[ex], LS_SPOOL_RECORD_BYTES);
+  }
   if (markLaterFor(s, LS_TYPE_SPOOL, key, view.seq)) return LS_OK;
   if (lsStoreKeyTaken(s, key)) return LS_ERR_DUPLICATE;
   const int slot = freeSlot(&s->spools[0][0], LS_SPOOL_RECORD_BYTES, LS_MAX_ACTIVE_SPOOLS);
@@ -695,7 +760,10 @@ static LsStatus applyTagEntry(LsStore* s, const LsEntryView& view) {
   memset(fmt, 0, sizeof(fmt));
   const size_t fc = flen > LS_TAG_FORMAT_MAX ? LS_TAG_FORMAT_MAX : flen;
   if (fc) memcpy(fmt, p + 28, fc);
-  if (op == 1) return lsStoreTagUpsert(s, uid, owner_type, owner_id, fmt, added);
+  if (op == 1) {
+    LsTagRef ref = { uid, owner_type, owner_id, fmt, added };
+    return lsStoreTagUpsert(s, ref);
+  }
   if (op == 2) {
     uint8_t type = 0; uint32_t id = 0;
     if (lsStoreTagOwner(s, uid, &type, &id) && type == owner_type && id == owner_id)

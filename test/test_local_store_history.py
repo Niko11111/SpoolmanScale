@@ -93,6 +93,18 @@ int main() {
     assert(strcmp(e.ss_key, "H4N2RZ8B") == 0);
   }
   assert(!lsHistoryRead(&f, 256, extra));
+  // Bounds are checked before any multiplication: huge indices never wrap.
+  {
+    static uint8_t one[LS_HISTORY_EVENT_BYTES * 2];
+    LsHistoryFile f1;
+    lsHistoryInit(&f1, one, sizeof(one));
+    assert(lsHistoryAppend(&f1, w));
+    LsHistoryEvent got;
+    assert(lsHistoryRead(&f1, 0, got));
+    assert(!lsHistoryRead(&f1, 1, got));
+    assert(!lsHistoryRead(&f1, 0x08000000u, got));
+    assert(!lsHistoryRead(&f1, 0xFFFFFFFFu, got));
+  }
   // Event 127 ends the first sector, 128 starts the second.
   {
     LsHistoryEvent e127, e128;

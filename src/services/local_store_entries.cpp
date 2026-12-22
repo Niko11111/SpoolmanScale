@@ -273,6 +273,7 @@ uint32_t lsHistoryCount(const LsHistoryFile* f) {
 
 bool lsHistoryRead(const LsHistoryFile* f, uint32_t index, LsHistoryEvent& out) {
   if (!f || !f->mem) return false;
-  if ((index + 1u) * LS_HISTORY_EVENT_BYTES > f->used) return false;
-  return lsHistoryDecode(f->mem + index * LS_HISTORY_EVENT_BYTES, LS_HISTORY_EVENT_BYTES, out) == LS_OK;
+  if (index >= lsHistoryCount(f)) return false;
+  return lsHistoryDecode(f->mem + (size_t)index * LS_HISTORY_EVENT_BYTES,
+                         LS_HISTORY_EVENT_BYTES, out) == LS_OK;
 }

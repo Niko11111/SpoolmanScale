@@ -42,7 +42,8 @@
 #define LS_ST_VENDOR_BYTES     (LS_MAX_VENDORS * LS_VENDOR_RECORD_BYTES)
 #define LS_ST_FILAMENT_BYTES   (LS_MAX_FILAMENTS * LS_FILAMENT_RECORD_BYTES)
 #define LS_ST_SPOOL_BYTES      (LS_MAX_ACTIVE_SPOOLS * LS_SPOOL_RECORD_BYTES)
-#define LS_ST_TAG_BYTES        (LS_MAX_TAGS * LS_TAG_RECORD_BYTES)
+#define LS_ST_TAG_BYTES        (LS_MAX_TAGS * LS_TAG_SLOT_BYTES)
+#define LS_ST_TAGFORMAT_BYTES  (LS_MAX_TAGS * LS_TAG_FORMAT_BYTES)
 #define LS_ST_FIELD_BYTES      (LS_MAX_FIELD_DEFS * LS_FIELD_DEF_RECORD_BYTES)
 #define LS_ST_CHOICES_BYTES    (LS_MAX_FIELD_DEFS * LS_FIELDDEF_CHOICES_MAX)
 #define LS_ST_MARK_BYTES       (LS_DELETE_MARKS * LS_DELETE_MARK_BYTES)
@@ -52,16 +53,18 @@
 #define LS_ST_OFF_FILAMENTS    20480u
 #define LS_ST_OFF_SPOOLS       122880u
 #define LS_ST_OFF_TAGS         176128u
-#define LS_ST_OFF_FIELDDEFS    307200u
-#define LS_ST_OFF_CHOICES      311296u
-#define LS_ST_OFF_MARKS        315392u
-#define LS_ST_OFF_CONSUMERS    331776u
-#define LS_ST_END              335872u
+#define LS_ST_OFF_TAGFORMATS   241664u
+#define LS_ST_OFF_FIELDDEFS    274432u
+#define LS_ST_OFF_CHOICES      278528u
+#define LS_ST_OFF_MARKS        282624u
+#define LS_ST_OFF_CONSUMERS    290816u
+#define LS_ST_END              294912u
 static_assert(LS_ST_END == LS_STATE_BYTES, "state layout matches LS_STATE_BYTES");
 static_assert(LS_ST_OFF_VENDORS + LS_ST_VENDOR_BYTES <= LS_ST_OFF_FILAMENTS, "vendor segment fits");
 static_assert(LS_ST_OFF_FILAMENTS + LS_ST_FILAMENT_BYTES <= LS_ST_OFF_SPOOLS, "filament segment fits");
 static_assert(LS_ST_OFF_SPOOLS + LS_ST_SPOOL_BYTES <= LS_ST_OFF_TAGS, "spool segment fits");
-static_assert(LS_ST_OFF_TAGS + LS_ST_TAG_BYTES <= LS_ST_OFF_FIELDDEFS, "tag segment fits");
+static_assert(LS_ST_OFF_TAGS + LS_ST_TAG_BYTES <= LS_ST_OFF_TAGFORMATS, "tag segment fits");
+static_assert(LS_ST_OFF_TAGFORMATS + LS_ST_TAGFORMAT_BYTES <= LS_ST_OFF_FIELDDEFS, "tag formats fit");
 static_assert(LS_ST_OFF_FIELDDEFS + LS_ST_FIELD_BYTES <= LS_ST_OFF_CHOICES, "field defs fit");
 static_assert(LS_ST_OFF_CHOICES + LS_ST_CHOICES_BYTES <= LS_ST_OFF_MARKS, "field choices fit");
 static_assert(LS_ST_OFF_MARKS + LS_ST_MARK_BYTES <= LS_ST_OFF_CONSUMERS, "marks fit");
@@ -123,7 +126,8 @@ enum LsFieldId : uint8_t {
 #define LS_AR_OFF_COMMENTS   (LS_AR_OFF_COLD_VEN + LS_VENDOR_COLD_BYTES)
 #define LS_AR_OFF_CRC        (LS_ARCHIVE_RECORD_BYTES - 4u)
 #define LS_AR_COMMENT_SPACE  (LS_AR_OFF_CRC - LS_AR_OFF_COMMENTS)
-static_assert(LS_AR_OFF_COMMENTS < LS_AR_OFF_CRC, "archive comments fit");
+static_assert(LS_AR_COMMENT_SPACE >= 3u * (2u + LS_MAX_COMMENT_BYTES),
+              "three maximum archive comments fit");
 
 // Little-endian writer / reader over a fixed byte buffer.
 struct LsW {

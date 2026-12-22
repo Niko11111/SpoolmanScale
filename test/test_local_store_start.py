@@ -23,10 +23,10 @@ static LsStandHead parseRaw(const char* id, uint32_t seq, uint8_t ver) {
   return lsStandHeadParse(h, sizeof(h));
 }
 
-static LsStartInput input(bool card, bool files, LsStandHead a, LsStandHead b,
+static LsStartInput input(uint8_t card, bool files, LsStandHead a, LsStandHead b,
                           const char* expected, bool foreign) {
   LsStartInput in = {};
-  in.card_present = card;
+  in.card_state = card;
   in.inventory_files = files;
   in.a = a;
   in.b = b;
@@ -59,48 +59,76 @@ int main() {
   memcpy(raw + LS_ST_OFF_INV, "bad!!!id", LS_INV_ID_CHARS);
   assert(lsStandHeadParse(raw, sizeof(raw)).state == LS_STAND_INVALID);
 
-  // No card -> LS-02/01.
-  assert(lsStartDecide(input(false, false, absent, absent, "7K3M9QPX", false)) == LS_START_NO_CARD);
+  // No card -> LS-02/01; present but unreadable card -> LS-03.
+  assert(lsStartDecide(input(LS_CARD_ABSENT, false, absent, absent, "7K3M9QPX", false)) == LS_START_NO_CARD);
+  assert(lsStartDecide(input(LS_CARD_UNREADABLE, false, absent, absent, "7K3M9QPX", false)) == LS_START_ERROR_CARD_BAD);
+  assert(lsStartDecide(input(LS_CARD_UNREADABLE, true, own, absent, "7K3M9QPX", false)) == LS_START_ERROR_CARD_BAD);
 
   // No inventory files at all: the only case that may create a new inventory.
-  assert(lsStartDecide(input(true, false, absent, absent, "", false)) == LS_START_CREATE_NEW);
+  assert(lsStartDecide(input(LS_CARD_READY, false, absent, absent, "", false)) == LS_START_CREATE_NEW);
 
   // Foreign journal entries own the flash buffer: never create or load.
-  assert(lsStartDecide(input(true, false, absent, absent, "", true)) == LS_START_ERROR_FOREIGN_JOURNAL);
-  assert(lsStartDecide(input(true, true, own, absent, "7K3M9QPX", true)) == LS_START_ERROR_FOREIGN_JOURNAL);
+  assert(lsStartDecide(input(LS_CARD_READY, false, absent, absent, "", true)) == LS_START_ERROR_FOREIGN_JOURNAL);
+  assert(lsStartDecide(input(LS_CARD_READY, true, own, absent, "7K3M9QPX", true)) == LS_START_ERROR_FOREIGN_JOURNAL);
 
   // Inventory files exist but both stands are absent or invalid: LS-06, no setup.
   LsStandHead bad = parseRaw("7K3M9QPX", 1, LS_FORMAT_VERSION);
-  LsStartInput filesOnly = input(true, true, absent, absent, "7K3M9QPX", false);
+  LsStartInput filesOnly = input(LS_CARD_READY, true, absent, absent, "7K3M9QPX", false);
   assert(lsStartDecide(filesOnly) == LS_START_ERROR_NO_STAND);
   bad.state = LS_STAND_INVALID;
-  assert(lsStartDecide(input(true, false, bad, bad, "7K3M9QPX", false)) == LS_START_ERROR_NO_STAND);
+  assert(lsStartDecide(input(LS_CARD_READY, false, bad, bad, "7K3M9QPX", false)) == LS_START_ERROR_NO_STAND);
 
   // An unreadable head is LS-03, never a fresh setup.
   LsStandHead unreadable = absent;
   unreadable.state = LS_STAND_UNREADABLE;
-  assert(lsStartDecide(input(true, true, unreadable, absent, "7K3M9QPX", false)) == LS_START_ERROR_CARD_BAD);
+  assert(lsStartDecide(input(LS_CARD_READY, true, unreadable, absent, "7K3M9QPX", false)) == LS_START_ERROR_CARD_BAD);
 
   // A newer format is LS-12, card must not be written.
   LsStandHead newer = absent;
   newer.state = LS_STAND_NEWER;
-  assert(lsStartDecide(input(true, true, newer, absent, "7K3M9QPX", false)) == LS_START_ERROR_FORMAT_NEWER);
-  // A valid current stand wins over the other slot's newer format (mixed version).
-  assert(lsStartDecide(input(true, true, own, newer, "7K3M9QPX", false)) == LS_START_LOAD_OWN);
+  assert(lsStartDecide(input(LS_CARD_READY, true, newer, absent, "7K3M9QPX", false)) == LS_START_ERROR_FORMAT_NEWER);
+  // A newer slot blocks writing even when the other slot is a valid current stand.
+  assert(lsStartDecide(input(LS_CARD_READY, true, own, newer, "7K3M9QPX", false)) == LS_START_ERROR_FORMAT_NEWER);
+  assert(lsStartDecide(input(LS_CARD_READY, true, newer, own, "7K3M9QPX", false)) == LS_START_ERROR_FORMAT_NEWER);
 
   // Older format is kept, not replaced by setup.
   LsStandHead older = absent;
   older.state = LS_STAND_OLDER;
-  assert(lsStartDecide(input(true, true, older, absent, "7K3M9QPX", false)) == LS_START_ERROR_FORMAT_OLD);
+  assert(lsStartDecide(input(LS_CARD_READY, true, older, absent, "7K3M9QPX", false)) == LS_START_ERROR_FORMAT_OLD);
 
   // Own valid stand: load the higher seq.
   LsStandHead own2 = parseRaw("7K3M9QPX", 20, LS_FORMAT_VERSION);
-  assert(lsStartDecide(input(true, true, own, own2, "7K3M9QPX", false)) == LS_START_LOAD_OWN);
+  assert(lsStartDecide(input(LS_CARD_READY, true, own, own2, "7K3M9QPX", false)) == LS_START_LOAD_OWN);
 
   // A valid stand of another inventory asks to adopt it (LS-07), never creates.
-  assert(lsStartDecide(input(true, true, own, absent, "OTHERCID", false)) == LS_START_ASK_ADOPT);
-  assert(lsStartDecide(input(true, true, own, absent, "", false)) == LS_START_ASK_ADOPT);
-  assert(lsStartDecide(input(true, true, own, absent, nullptr, false)) == LS_START_ASK_ADOPT);
+  assert(lsStartDecide(input(LS_CARD_READY, true, own, absent, "OTHERCID", false)) == LS_START_ASK_ADOPT);
+  assert(lsStartDecide(input(LS_CARD_READY, true, own, absent, "", false)) == LS_START_ASK_ADOPT);
+  assert(lsStartDecide(input(LS_CARD_READY, true, own, absent, nullptr, false)) == LS_START_ASK_ADOPT);
+
+  // Foreign journal decision is pure: an existing flash buffer is byte-identical afterwards.
+  {
+    static uint8_t flash[LS_FLASH_BUFFER_BYTES];
+    LsFlashBuffer fb;
+    lsFlashEraseAll(&fb, flash);
+    LsEntryView ev = {};
+    ev.type = LS_ENTRY_SETTING;
+    ev.seq = 9;
+    strcpy(ev.inventory_id, "OTHERINV");
+    const uint8_t payload[2] = { 1, 0 };
+    ev.payload = payload;
+    ev.payload_len = sizeof(payload);
+    uint8_t ent[64];
+    const size_t en = lsEntryEncode(ev, ent, sizeof(ent));
+    assert(en > 0 && lsFlashAppend(&fb, ent, en) == LS_OK);
+    static uint8_t before[LS_FLASH_BUFFER_BYTES];
+    memcpy(before, flash, sizeof(before));
+    assert(lsStartDecide(input(LS_CARD_READY, false, absent, absent, "", true)) == LS_START_ERROR_FOREIGN_JOURNAL);
+    assert(memcmp(before, flash, sizeof(flash)) == 0);
+    LsEntryView v;
+    size_t consumed = 0;
+    assert(lsFlashCollect(&fb, nullptr, 0) == 0);
+    (void)v; (void)consumed;
+  }
   return 0;
 }
 '''
