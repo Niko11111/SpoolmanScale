@@ -81,10 +81,12 @@ static lv_obj_t* emptySpoolAddButton(lv_obj_t *box, int i, const char *text,
   lv_obj_set_size(b, ES_BTN_W, ES_BTN_H);
   lv_obj_set_pos(b, ES_BTN_X, y);
   lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
-  lv_obj_t *lbl = lv_label_create(b);
-  lv_label_set_text(lbl, text);
-  lv_obj_set_style_text_font(lbl, UI_FONT_TITLE, 0);
-  lv_obj_center(lbl);
+  if (text) {
+    lv_obj_t *lbl = lv_label_create(b);
+    lv_label_set_text(lbl, text);
+    lv_obj_set_style_text_font(lbl, UI_FONT_TITLE, 0);
+    lv_obj_center(lbl);
+  }
   lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
   return b;
 }
@@ -124,12 +126,20 @@ static void emptySpoolAddButtons(lv_obj_t *box) {
   // Archive and release the tag: the answer the offer is for. Green, as the
   // release after the archive button: the line under the question already
   // says when it erases the tag on the reader (Nikolai, 22.12.2026).
-  uiBtnRole(emptySpoolAddButton(box, 0, T(STR_EMPTY_SPOOL_YES), [](lv_event_t *e) {
-              logSDf("BTN: EmptySpool -> archive and release spool %d", s_spool_id);
-              emptySpoolAnswer(EMPTY_SPOOL_ACT_RELEASE);
-            }), BTN_CONFIRM);
-  // Archive, but keep the tag: the alternative that is neither go nor leave.
-  uiBtnRole(emptySpoolAddButton(box, 1, T(STR_EMPTY_SPOOL_ARCHIVE_ONLY), [](lv_event_t *e) {
+  // The broken chain in front, as on every button that releases a tag; the
+  // trash of the archive is already the popup's own symbol.
+  lv_obj_t *release = emptySpoolAddButton(box, 0, nullptr, [](lv_event_t *e) {
+    logSDf("BTN: EmptySpool -> archive and release spool %d", s_spool_id);
+    emptySpoolAnswer(EMPTY_SPOOL_ACT_RELEASE);
+  });
+  uiIconCaption(release, UI_SYMBOL_UNLINK, UI_FONT_ICON_OWN_TITLE, T(STR_EMPTY_SPOOL_YES),
+                UI_FONT_TITLE);
+  uiBtnRole(release, BTN_CONFIRM);
+  // Archive, but keep the tag: the alternative that is neither go nor leave,
+  // with the trash the weight popup's Archive button carries.
+  char only[48];
+  snprintf(only, sizeof(only), "%s  %s", LV_SYMBOL_TRASH, T(STR_EMPTY_SPOOL_ARCHIVE_ONLY));
+  uiBtnRole(emptySpoolAddButton(box, 1, only, [](lv_event_t *e) {
               logSDf("BTN: EmptySpool -> archive only spool %d", s_spool_id);
               emptySpoolAnswer(EMPTY_SPOOL_ACT_ARCHIVE);
             }), BTN_NEUTRAL);

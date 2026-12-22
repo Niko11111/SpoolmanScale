@@ -569,10 +569,16 @@ void showConfirmPopup(const char* msg, int action) {
     // the screen this button was opened from.
     if (act == 6) cal_reset_pending = true;
   }, LV_EVENT_CLICKED, NULL);
-  lv_obj_t *lbl_ja = lv_label_create(btn_ja);
-  lv_label_set_text(lbl_ja, T(action == 7 ? STR_BTN_FREE_TAG : STR_BTN_CONFIRMED));
-  lv_obj_set_style_text_font(lbl_ja, &lv_font_montserrat_ext_18, 0);
-  lv_obj_center(lbl_ja);
+  if (action == 7) {
+    // Releasing the tag: the broken chain, as on every button that unlinks one.
+    uiIconCaption(btn_ja, UI_SYMBOL_UNLINK, UI_FONT_ICON_OWN_TITLE, T(STR_BTN_FREE_TAG),
+                  UI_FONT_TITLE);
+  } else {
+    lv_obj_t *lbl_ja = lv_label_create(btn_ja);
+    lv_label_set_text(lbl_ja, T(STR_BTN_CONFIRMED));
+    lv_obj_set_style_text_font(lbl_ja, &lv_font_montserrat_ext_18, 0);
+    lv_obj_center(lbl_ja);
+  }
   uiBtnRole(btn_ja, BTN_CONFIRM);
 
   lv_obj_t *btn_nein = lv_btn_create(box);

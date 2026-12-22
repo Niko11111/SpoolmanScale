@@ -820,6 +820,26 @@ void styleLeaveButton(lv_obj_t* btn, const char* icon) {
   lv_obj_set_style_text_color(lbl, lv_color_hex(UI_COL_INK_2), 0);
 }
 
+// The room between the symbol and the caption: about the two spaces the
+// built-in symbols get in front of a caption at 18 px.
+static const lv_coord_t ICON_CAPTION_GAP_PX = 8;
+
+void uiIconCaption(lv_obj_t* btn, const char* icon, const lv_font_t* icon_font,
+                   const char* text, const lv_font_t* font) {
+  if (!btn || !icon || !text) return;
+  lv_obj_t* lbl_icon = lv_label_create(btn);
+  lv_label_set_text(lbl_icon, icon);
+  lv_obj_set_style_text_font(lbl_icon, icon_font, 0);
+  lv_obj_t* lbl_text = lv_label_create(btn);
+  lv_label_set_text(lbl_text, text);
+  lv_obj_set_style_text_font(lbl_text, font, 0);
+  const lv_coord_t icon_w = uiTextWidth(icon, icon_font);
+  const lv_coord_t text_w = uiTextWidth(text, font);
+  const lv_coord_t total  = icon_w + ICON_CAPTION_GAP_PX + text_w;
+  lv_obj_align(lbl_icon, LV_ALIGN_CENTER, (icon_w - total) / 2, 0);
+  lv_obj_align(lbl_text, LV_ALIGN_CENTER, (total - text_w) / 2, 0);
+}
+
 lv_coord_t uiTextWidth(const char* s, const lv_font_t* font) {
   return lv_txt_get_width(s, (uint32_t)strlen(s), font, 0, LV_TEXT_FLAG_NONE);
 }

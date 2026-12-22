@@ -160,6 +160,13 @@ UiThemeCustom uiThemeCustomActive();
 LV_FONT_DECLARE(lv_font_icons_24)
 #define UI_FONT_ICON_OWN       (&lv_font_icons_24)
 #define UI_SYMBOL_PRINTER      "\xEF\x80\xAF"   // U+F02F
+// The broken chain, for every button that releases or unlinks a tag, beside
+// captions at 14 and 18 px (uiIconCaption() in ui_common.h).
+LV_FONT_DECLARE(lv_font_icons_14)
+LV_FONT_DECLARE(lv_font_icons_18)
+#define UI_FONT_ICON_OWN_SMALL (&lv_font_icons_14)   // beside UI_FONT_SMALL
+#define UI_FONT_ICON_OWN_TITLE (&lv_font_icons_18)   // beside UI_FONT_TITLE
+#define UI_SYMBOL_UNLINK       "\xEF\x84\xA7"   // U+F127
 #define UI_FONT_BIG_NUMBER     (&lv_font_montserrat_ext_28)   // a number to copy down, digits only
 
 // ---- shapes --------------------------------------------------

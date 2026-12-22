@@ -1301,11 +1301,9 @@ void buildMoreInfoScreen() {
       }
     }, LV_EVENT_CLICKED, NULL);
 
-    lv_obj_t *lbl_unlink = lv_label_create(btn_unlink);
-    char buf_ul[16]; copyT(buf_ul, sizeof(buf_ul), STR_UNLINK_BTN);
-    lv_label_set_text(lbl_unlink, buf_ul);
-    lv_obj_set_style_text_font(lbl_unlink, &lv_font_montserrat_ext_14, 0);
-    lv_obj_align(lbl_unlink, LV_ALIGN_CENTER, 0, 0);
+    // The broken chain, as on every button that releases or unlinks a tag.
+    uiIconCaption(btn_unlink, UI_SYMBOL_UNLINK, UI_FONT_ICON_OWN_SMALL, T(STR_UNLINK_BTN),
+                  UI_FONT_SMALL);
     uiBtnRole(btn_unlink, BTN_DANGER);
   }
 }

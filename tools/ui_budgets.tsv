@@ -634,9 +634,11 @@ STR_GH_OTA_DOWNGRADE_BTN	14	176	WRAP:2	src/ui/ota_github.cpp ghButtonLabel, GH_B
 # box less the 40 px text pad; the three answers are 376 px buttons at f16.
 STR_EMPTY_SPOOL_DETECT	16	290	NEVER	src/ui/ui_common.cpp makeListBtn row title with help circle (empty_detect row)
 STR_EMPTY_SPOOL_SUB	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad
-STR_EMPTY_SPOOL_ARCHIVE_ONLY	18	368	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air
-STR_EMPTY_SPOOL_YES	18	368	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air
+STR_EMPTY_SPOOL_ARCHIVE_ONLY	18	334	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air, less the trash and two spaces
+STR_EMPTY_SPOOL_YES	18	342	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air, less the 18 px broken chain and its 8 px gap
 STR_EMPTY_SPOOL_NO	18	340	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air, less the leave icon
 STR_EMPTY_SPOOL_TITLE	18	360	NEVER	src/ui/empty_spool_popup.cpp question, one line, box 400 px less the 40 px pad
 STR_EMPTY_SPOOL_TITLE_LOOKS	18	360	NEVER	src/ui/empty_spool_popup.cpp question, one line, box 400 px less the 40 px pad
 STR_EMPTY_SPOOL_SUB_ERASE	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad
+STR_UNLINK_BTN	14	74	NEVER	src/ui/more_info_screen.cpp 104 px unlink button, -8 air, less the 14 px broken chain and its 8 px gap
+STR_BTN_FREE_TAG	18	136	NEVER	src/ui/confirm_popup.cpp 170 px release button, -8 air, less the 18 px broken chain and its 8 px gap
