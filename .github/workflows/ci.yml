@@ -205,6 +205,22 @@ jobs:
         run: python3 test/test_scale_filter.py
       - name: Test tare and calibration stillness
         run: python3 test/test_scale_settle.py
+      - name: Test local store records
+        run: python3 test/test_local_store_record.py
+      - name: Test local store buffer and replay
+        run: python3 test/test_local_store_buffer.py
+      - name: Test local store limits
+        run: python3 test/test_local_store_limits.py
+      - name: Test local store keys
+        run: python3 test/test_local_store_keys.py
+      - name: Test local store sequence and revisions
+        run: python3 test/test_local_store_seq.py
+      - name: Test local store deletion marks
+        run: python3 test/test_local_store_marks.py
+      - name: Test local store archive
+        run: python3 test/test_local_store_archive.py
+      - name: Test local store history
+        run: python3 test/test_local_store_history.py
 
   build:
     name: Build ${{ matrix.env }}
