@@ -326,10 +326,13 @@ inline DriftWindowSum driftWindow(const DriftRec *recs, uint16_t n, uint16_t end
 
 // A correction much larger than the temperature change can explain: the room
 // moved by less than DRIFT_JUMP_TEMP_C between two records, yet one of them is
-// a jump. Only judged where both records carry a temperature.
-inline bool driftJumpWithoutTemp(const DriftRec *recs, uint16_t n) {
+// a jump. Only judged where both records carry a temperature, and only inside
+// the window from first_day on: one jump weeks ago, a clip left on the pad,
+// must not hold the verdict until newer records push it out.
+inline bool driftJumpWithoutTemp(const DriftRec *recs, uint16_t n, uint16_t first_day) {
   int16_t prev_temp = DRIFT_NO_TEMP;
   for (uint16_t i = 0; i < n; i++) {
+    if (recs[i].day < first_day) continue;
     const bool has_prev = prev_temp != DRIFT_NO_TEMP;
     if (recs[i].temp_c != DRIFT_NO_TEMP) {
       if (has_prev && driftAbsG(recs[i]) >= DRIFT_JUMP_G) {
@@ -354,6 +357,8 @@ inline DriftVerdict driftVerdict(const DriftRec *recs, uint16_t n) {
   const DriftWindowSum prev =
       driftWindow(recs, n, (uint16_t)(end_day - DRIFT_WINDOW_DAYS), DRIFT_WINDOW_DAYS);
   if (prev.count > 0 && now.total - prev.total >= DRIFT_GROW_G) return DRIFT_HINT;
-  if (driftJumpWithoutTemp(recs, n)) return DRIFT_HINT;
+  const uint16_t first_day =
+      end_day >= DRIFT_WINDOW_DAYS - 1 ? (uint16_t)(end_day - DRIFT_WINDOW_DAYS + 1) : 0;
+  if (driftJumpWithoutTemp(recs, n, first_day)) return DRIFT_HINT;
   return DRIFT_OK;
 }

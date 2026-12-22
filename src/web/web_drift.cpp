@@ -22,9 +22,12 @@
 // down; the width is the step minus a hair so neighbours do not touch.
 static void bar(String &s, float x, float w, float g) {
   const float y1 = DRIFT_ZERO_Y - (g / DRIFT_SCALE_G) * DRIFT_HALF;
-  char b[48];
-  snprintf(b, sizeof(b), "<rect x='%.1f' y='%.1f' width='%.1f' height='%.1f'/>",
-           x, y1 < DRIFT_ZERO_Y ? y1 : DRIFT_ZERO_Y, w, fabsf(DRIFT_ZERO_Y - y1));
+  // Up to 53 characters with four numbers of five; a cut bar would leave its
+  // quotes open and break the rest of the chart, so it is left out instead.
+  char b[80];
+  const int len = snprintf(b, sizeof(b), "<rect x='%.1f' y='%.1f' width='%.1f' height='%.1f'/>",
+                           x, y1 < DRIFT_ZERO_Y ? y1 : DRIFT_ZERO_Y, w, fabsf(DRIFT_ZERO_Y - y1));
+  if (len <= 0 || len >= (int)sizeof(b)) return;
   s += b;
 }
 

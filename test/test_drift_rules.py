@@ -233,6 +233,20 @@ int main() {
     assert(driftVerdict(r, 4) == DRIFT_HINT);
   }
 
+  // ---- verdict: a jump older than the window no longer counts ----
+  {
+    DriftRec r[5] = {
+      rec(100, 30, 2100),
+      rec(101, 400, 2105),   // a 4 g jump at steady temperature, long ago
+      rec(120, 30, 2100), rec(121, 20, 2110), rec(122, 30, 2105),
+    };
+    assert(driftVerdict(r, 5) == DRIFT_OK);
+  }
+
+  // ---- ring: the sequence number wraps past 0xFFFF to 1, still newer ----
+  assert(driftRingNextSeq(0xFFFF) == 1 && driftRingNextSeq(1) == 2);
+  assert(driftRingSeqNewer(1, 0xFFFF) && !driftRingSeqNewer(0xFFFF, 1));
+
   // ---- verdict: quiet corrections following the room temperature ----
   {
     DriftRec r[6] = {

@@ -23,15 +23,17 @@
 //
 // WAIT_LOAD: "put any object on" - wait for a reading above ACC_LOAD_MIN_G
 // that has sat still (window spread <= ACC_SETTLE_SPREAD_G) for ACC_SETTLE_MS.
-// WAIT_LIFT: "lift it off" - wait for a reading near zero, equally still. One
-// reading per cycle is recorded; the zero after the last lift is the return.
-// After ACCURACY_CYCLES the spread of the readings is judged
-// (services/accuracy_rules.h). Only the repeatability is measured, so any
+// WAIT_LIFT: "lift it off" - wait for a reading well below the load, equally
+// still. Not "near zero": a cell that rubs comes back a few grams off, and
+// that is exactly what the test is for, so the zero it returns to is recorded
+// and judged rather than waited for. After ACCURACY_CYCLES the spread of the
+// load readings and of the zeros is judged (services/accuracy_rules.h). The
+// limits for "still" follow the cell's size like the verdict does. Only the repeatability is measured, so any
 // object works and no reference weight is needed.
 
-#define ACC_LOAD_MIN_G        20.0f   // below this the pad counts as empty
-#define ACC_LIFT_MAX_G         2.0f   // a lifted pad reads within this of zero
-#define ACC_SETTLE_SPREAD_G    1.0f   // peak to peak of the filter window
+#define ACC_LOAD_MIN_G        10.0f   // below this the pad counts as empty
+#define ACC_LIFT_FRACTION      0.25f  // lifted: under this share of the load reading
+#define ACC_SETTLE_SPREAD_G    1.0f   // peak to peak of the filter window, 2 kg cell
 #define ACC_SETTLE_MS       1500UL
 
 enum AccuracyPhase : uint8_t { ACC_IDLE, ACC_WAIT_LOAD, ACC_WAIT_LIFT, ACC_DONE };
@@ -41,6 +43,7 @@ static uint8_t  s_cycle = 0;         // lifts done, 0..ACCURACY_CYCLES
 static uint8_t  s_readings = 0;      // load readings recorded
 static float    s_r[ACCURACY_CYCLES];
 static float    s_zero = 0.0f;       // the zero after the last lift
+static float    s_z[ACCURACY_CYCLES]; // the zero after each lift
 static bool     s_settle_armed = false;
 static unsigned long s_settle_since = 0;
 
@@ -246,7 +249,8 @@ static void refresh(float weight_g) {
     if (lbl_progress) lv_obj_add_flag(lbl_progress, LV_OBJ_FLAG_HIDDEN);
     if (lbl_verdict) {
       int msg = STR_ACC_GOOD;
-      switch (accuracyVerdict(accuracySpreadG(s_r, s_readings), loadCellKg())) {
+      switch (accuracyOverall(accuracySpreadG(s_r, s_readings), accuracySpreadG(s_z, s_cycle),
+                              loadCellKg())) {
         case ACCURACY_SLIGHT: msg = STR_ACC_SLIGHT; break;
         case ACCURACY_LARGE:  msg = STR_ACC_LARGE;  break;
         default:             msg = STR_ACC_GOOD;   break;
@@ -271,8 +275,9 @@ void accuracyCheckTick(float weight_g, float spread_g) {
   if (s_phase == ACC_IDLE || !accuracyCheckVisible()) return;
   const unsigned long now = millis();
 
+  const bool still = spread_g <= ACC_SETTLE_SPREAD_G * accuracyCellScale(loadCellKg());
   if (s_phase == ACC_WAIT_LOAD) {
-    const bool settled = weight_g >= ACC_LOAD_MIN_G && spread_g <= ACC_SETTLE_SPREAD_G;
+    const bool settled = weight_g >= ACC_LOAD_MIN_G && still;
     if (settled) {
       if (!s_settle_armed) { s_settle_armed = true; s_settle_since = now; }
       else if (now - s_settle_since >= ACC_SETTLE_MS) {
@@ -285,11 +290,13 @@ void accuracyCheckTick(float weight_g, float spread_g) {
       s_settle_armed = false;
     }
   } else if (s_phase == ACC_WAIT_LIFT) {
-    const bool settled = fabsf(weight_g) < ACC_LIFT_MAX_G && spread_g <= ACC_SETTLE_SPREAD_G;
+    const float load = s_readings ? s_r[s_readings - 1] : ACC_LOAD_MIN_G;
+    const bool settled = weight_g < load * ACC_LIFT_FRACTION && still;
     if (settled) {
       if (!s_settle_armed) { s_settle_armed = true; s_settle_since = now; }
       else if (now - s_settle_since >= ACC_SETTLE_MS) {
         s_zero = weight_g;
+        s_z[s_cycle] = weight_g;
         s_cycle++;
         s_settle_armed = false;
         s_phase = (s_cycle >= ACCURACY_CYCLES) ? ACC_DONE : ACC_WAIT_LOAD;

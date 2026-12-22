@@ -37,9 +37,9 @@
 void driftWatchBegin();
 
 // Appends one correction, in grams, taken from scaleAutoTareTick(). Reads the
-// room temperature itself (climateStoreSmoothed) and the calendar day; a
-// correction without a clock or a data partition is still mirrored in RAM for
-// this session but not persisted. Idempotent while the sensor is absent.
+// room temperature itself (climateStoreSmoothed) and the calendar day. A
+// correction without a clock is not kept at all, as its day is unknown; one
+// without a data partition is mirrored in RAM for this session only. Idempotent while the sensor is absent.
 void driftWatchRecord(float amount_g);
 
 // Whether the zero drifts more than usual. False while auto-tare is off - the

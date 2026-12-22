@@ -53,6 +53,16 @@ inline AccuracyVerdict accuracyVerdict(float spread_g, uint16_t cell_kg) {
   return ACCURACY_LARGE;
 }
 
+// The verdict of the whole test: the worse of the spread of the loaded
+// readings and the spread of the zeros the pad came back to. A cell that rubs
+// on the case can repeat its load well and still come back to a different
+// zero each time.
+inline AccuracyVerdict accuracyOverall(float load_spread_g, float zero_spread_g, uint16_t cell_kg) {
+  const AccuracyVerdict load = accuracyVerdict(load_spread_g, cell_kg);
+  const AccuracyVerdict zero = accuracyVerdict(zero_spread_g, cell_kg);
+  return load > zero ? load : zero;
+}
+
 // Peak to peak spread of n readings: max - min. A negative reading counts as
 // itself; only the repeatability matters, never the absolute value.
 inline float accuracySpreadG(const float *r, uint8_t n) {

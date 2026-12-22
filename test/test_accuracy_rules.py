@@ -31,6 +31,12 @@ int main() {
   assert(accuracyVerdict(10.0f, 20) == ACCURACY_GOOD);
   assert(accuracyVerdict(30.1f, 20) == ACCURACY_LARGE);
 
+  // The overall verdict takes the worse of load and zero spread.
+  assert(accuracyOverall(0.5f, 0.5f, 2) == ACCURACY_GOOD);
+  assert(accuracyOverall(0.5f, 2.0f, 2) == ACCURACY_SLIGHT);
+  assert(accuracyOverall(4.0f, 0.2f, 2) == ACCURACY_LARGE);
+  assert(accuracyOverall(2.0f, 2.0f, 5) == ACCURACY_GOOD);
+
   // Spread: max - min, negative readings count as themselves.
   const float five[5] = { 100.0f, 100.6f, 100.2f, 100.8f, 100.1f };
   const float spread = accuracySpreadG(five, 5);
