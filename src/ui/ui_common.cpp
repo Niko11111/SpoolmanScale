@@ -13,6 +13,7 @@
 #include "ams_detail_popup.h"
 #include "climate_screen.h"
 #include "confirm_popup.h"
+#include "empty_spool_popup.h"
 #include "info_popup.h"
 #include "second_tag_popup.h"
 #include "spool_flow.h"
@@ -48,7 +49,8 @@ bool uiModalWaiting() {
       || isSpoolFlowTagMoveOpen()
       || isSpoolFlowArchiveLeftOpen()
       || isAmsAssignPopupOpen()
-      || isAmsDetailPopupOpen();
+      || isAmsDetailPopupOpen()
+      || isEmptySpoolPopupOpen();
 }
 
 // The hue a swatch is drawn in: its own, or glass for a filament that names

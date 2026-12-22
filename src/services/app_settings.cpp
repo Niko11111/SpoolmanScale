@@ -11,6 +11,8 @@
 #include "cal_factor_rules.h"
 #include "auto_weight_state.h"
 #include "drying_config.h"
+#include "empty_spool.h"
+#include "empty_spool_rules.h"
 #include "lang.h"
 #include "list_limits.h"
 #include "load_cell.h"

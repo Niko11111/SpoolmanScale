@@ -2343,6 +2343,16 @@ enum StringID {
   STR_ARCHIVE_LEFT_HINT,      // the note under "also archive": the stored weight may be stale
   STR_ARCHIVE_LEFT_DONE,      // %s = the old spool id: archived
   STR_ARCHIVE_LEFT_FAILED,    // %s = the old spool id: could not be archived
+  // Empty spool detection (issue #120): settings, offer and its three answers
+  STR_EMPTY_SPOOL_DETECT,         // setting: switch "detect empty spools"
+  STR_EMPTY_SPOOL_DETECT_SUB,     // ... its subtitle
+  STR_EMPTY_SPOOL_DETECT_INFO,    // ... its help text
+  STR_EMPTY_SPOOL_TITLE,          // offer: the spool reads empty (measured tare)
+  STR_EMPTY_SPOOL_TITLE_LOOKS,    // offer: the tare is a catalog default
+  STR_EMPTY_SPOOL_SUB,            // offer: the remaining grams
+  STR_EMPTY_SPOOL_YES,            // offer: archive and release the tag
+  STR_EMPTY_SPOOL_ARCHIVE_ONLY,   // offer: archive, keep the tag
+  STR_EMPTY_SPOOL_NO,             // offer: no
   STR_COUNT
 };
 

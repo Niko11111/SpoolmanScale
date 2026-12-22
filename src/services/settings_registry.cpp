@@ -20,6 +20,7 @@
 #include "services/backend_profiles.h"
 #include "services/drying_config.h"
 #include "services/load_cell.h"
+#include "services/empty_spool.h"
 #include "services/prefs_store.h"
 #include "services/tag_field.h"
 #include "services/user_options.h"
@@ -429,6 +430,16 @@ const SettingDesc SETTINGS[] = {
     STR_BTN_BAGWEIGHT, 0, 0, LV_SYMBOL_DRIVE,
     0, 0, nullptr,
     appliesScale, bagSub, nullptr, OPEN_BAG, nullptr, false,
+    false, SEC_SCALE },
+
+  // Detecting an empty spool and offering to archive it (issue #120). The
+  // switch turns the offer on and needs a load cell: the reading is the gross
+  // weight minus the empty spool weight. The threshold below is shared with
+  // the move offer of #121.
+  { "empty_detect", SET_BOOL, SC_ALL, &g_empty_spool_detect,
+    STR_EMPTY_SPOOL_DETECT, STR_EMPTY_SPOOL_DETECT_SUB, STR_EMPTY_SPOOL_DETECT_INFO, LV_SYMBOL_TRASH,
+    1, 0, nullptr,
+    appliesScale, nullptr, nullptr, OPEN_NONE, nullptr, false,
     false, SEC_SCALE },
 
   // Not behind a load cell: the value is the backend's remaining weight, so a

@@ -5147,9 +5147,9 @@ const char* const STRINGS[][3] = {
   { "Leerspulen-Schwelle",
     "Empty spool threshold",
     "Seuil de bobine vide" },  // STR_EMPTY_THRESH_ROW
-  { "Restgewicht, ab dem eine Spule als leer gilt.",
-    "Remaining weight below which a spool counts as empty.",
-    "Poids restant sous lequel une bobine est vide." },  // STR_EMPTY_THRESH_INFO
+  { "Restgewicht, bis zu dem eine Spule als leer gilt: nach dem Wiegen und wenn ein Tag auf eine neue Spule wandert. Ein paar Gramm unter null zählen mit, das Leergewicht aus dem Katalog weicht oft 10-20 g ab.",
+    "Remaining weight up to which a spool counts as empty: after weighing, and when a tag moves to a new spool. A few grams below zero count too, the catalogue empty weight is often 10-20 g off.",
+    "Poids restant jusqu'auquel une bobine est vide : après la pesée, et quand un tag passe sur une autre bobine. Quelques grammes sous zéro comptent, le poids à vide du catalogue s'écarte souvent de 10-20 g." },  // STR_EMPTY_THRESH_INFO
   { "Spule #%d ist leer. Archivieren?",
     "Spool #%d is empty. Archive it?",
     "Bobine #%d vide. L'archiver ?" },  // STR_ARCHIVE_LEFT_ASK
@@ -5165,6 +5165,34 @@ const char* const STRINGS[][3] = {
   { "Spule #%s konnte nicht archiviert werden.",
     "Spool #%s could not be archived.",
     "La bobine #%s n'a pas pu être archivée." },  // STR_ARCHIVE_LEFT_FAILED
+  // Empty spool detection (issue #120)
+  { "Leere Spulen erkennen",
+    "Detect empty spools",
+    "Détecter les bobines vides" },  // STR_EMPTY_SPOOL_DETECT
+  { "Fragt nach dem Wiegen, ob eine leere Spule archiviert wird",
+    "After weighing, asks whether an empty spool is archived",
+    "Après la pesée, propose d'archiver une bobine vide" },  // STR_EMPTY_SPOOL_DETECT_SUB
+  { "Nach dem Wiegen erkennt die Waage eine leere Spule (Restgewicht bis zur Leerspulen-Schwelle) und fragt, ob sie archiviert und ihr Tag freigegeben werden soll. \"Nur archivieren\" lässt den Tag an der Spule.",
+    "After weighing, the scale notices an empty spool (remaining weight at or below the empty spool threshold) and asks whether to archive it and release its tag. \"Archive only\" keeps the tag on the spool.",
+    "Après la pesée, la balance détecte une bobine vide (poids restant sous le seuil) et propose de l'archiver et de libérer son tag. « Archiver seulement » garde le tag." },  // STR_EMPTY_SPOOL_DETECT_INFO
+  { "Spule ist leer - archivieren und Tag freigeben?",
+    "Spool is empty - archive it and release its tag?",
+    "Bobine vide - archiver et libérer le tag ?" },  // STR_EMPTY_SPOOL_TITLE
+  { "Spule sieht leer aus - archivieren und Tag freigeben?",
+    "Spool looks empty - archive it and release its tag?",
+    "La bobine semble vide - archiver et libérer le tag ?" },  // STR_EMPTY_SPOOL_TITLE_LOOKS
+  { "%.0f g Rest",
+    "%.0f g left",
+    "%.0f g restant" },  // STR_EMPTY_SPOOL_SUB
+  { "Archivieren + Tag freigeben",
+    "Archive + release tag",
+    "Archiver + libérer le tag" },  // STR_EMPTY_SPOOL_YES
+  { "Nur archivieren",
+    "Archive only",
+    "Archiver seulement" },  // STR_EMPTY_SPOOL_ARCHIVE_ONLY
+  { "Nein",
+    "No",
+    "Non" },  // STR_EMPTY_SPOOL_NO
 };
 
 StringID tagWriteResultString(uint8_t code) {

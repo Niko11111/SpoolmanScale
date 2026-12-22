@@ -77,6 +77,10 @@ bool  show_bb_cap_pending = false;
 float bb_cap_measured_g   = 0.0f;
 float bb_cap_label_g      = 0.0f;
 
+bool    empty_spool_show_pending    = false;
+uint8_t empty_spool_action_pending  = 0;
+int     empty_spool_action_spool_id = 0;
+
 bool i2c_rescan_pending = false;
 
 bool show_wifi_menu_pending     = false;
