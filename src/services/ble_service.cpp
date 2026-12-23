@@ -273,6 +273,8 @@ int bleScan(BleDevice* out, int capacity, uint32_t duration_ms, BleProgressFn pr
 #define BLE_CONNECT_RETRY_MS    400
 // How often a session looks for the done signal while it waits.
 #define BLE_DONE_POLL_MS         50
+// How often it asks a device that has to be asked (BleDone::ask).
+#define BLE_ASK_EVERY_MS        500
 
 static volatile BleSessionPhase s_phase = BLE_PHASE_IDLE;
 static size_t s_sent = 0, s_total = 0;
@@ -359,6 +361,9 @@ static volatile bool s_done_seen = false;
 // Whether it came on the second channel (BleDone::also_uuid), for the log.
 static volatile bool s_done_on_also = false;
 static const BleDone* s_done = nullptr;
+// What BleDone::on_note read: the block waited for is acknowledged, and an error.
+static volatile bool s_ack_seen = false;
+static volatile bool s_device_error = false;
 
 // Anything else the device says on those characteristics is kept for the log:
 // the M-series report more than "done" there (paper, cover), and the codes are
@@ -370,7 +375,16 @@ static volatile uint16_t s_note_count = 0;
 
 static void onStatusNotify(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bool) {
   const BleDone* d = s_done;
-  if (d && len >= d->len && memcmp(data, d->bytes, d->len) == 0) {
+  if (d && d->on_note) {
+    const uint8_t what = d->on_note(data, len);
+    // The error first: the loop task must not go on with an acknowledgement
+    // that came with one.
+    if (what & BLE_NOTE_ERROR) s_device_error = true;
+    __sync_synchronize();
+    if (what & BLE_NOTE_ACK) s_ack_seen = true;
+    if (what & BLE_NOTE_DONE) s_done_seen = true;
+    if (what) return;
+  } else if (d && len >= d->len && memcmp(data, d->bytes, d->len) == 0) {
     s_done_on_also = chr && d->also_uuid && chr->getUUID() == NimBLEUUID(d->also_uuid);
     s_done_seen = true;
     return;
@@ -423,6 +437,67 @@ static NimBLERemoteCharacteristic* writableIn(NimBLEClient* client, uint16_t ser
   }
   *service_out = service;
   return chr;
+}
+
+// Where a block goes: the session's characteristic unless it names its own.
+static NimBLERemoteCharacteristic* blockTarget(NimBLERemoteService* service, const BleBlock& block,
+                                               NimBLERemoteCharacteristic* session) {
+  if (!block.char_uuid) return session;
+  NimBLERemoteCharacteristic* chr = service->getCharacteristic(NimBLEUUID(block.char_uuid));
+  return chr && (chr->canWrite() || chr->canWriteNoResponse()) ? chr : nullptr;
+}
+
+// Every block's characteristic is there: asked before the first byte, so a
+// job never stops halfway for a missing one.
+static bool blockTargetsThere(NimBLERemoteService* service, const BleBlock* blocks, int count,
+                              NimBLERemoteCharacteristic* session) {
+  for (int b = 0; b < count; b++) {
+    if (blockTarget(service, blocks[b], session)) continue;
+    logSDf("BLE: no writable %04x for block %d", blocks[b].char_uuid, b);
+    return false;
+  }
+  return true;
+}
+
+// Before a block goes out: an acknowledgement or a "done" from earlier in the
+// job says nothing about this block, a repeated one above all. Not after the
+// write, where the answer may already be in. The fixed-bytes printers keep
+// their flag for the whole session.
+static void armNotes(const BleBlock& block, bool last) {
+  if (block.ack_wait_ms) s_ack_seen = false;
+  if (last && s_done && s_done->on_note) s_done_seen = false;
+}
+
+// Writes a short question again, in the session's chunks. A write that fails
+// is only logged: the wait around it ends the session.
+static void askAgain(NimBLERemoteCharacteristic* chr, const BleBlock& ask, size_t chunk) {
+  for (size_t pos = 0; chr && pos < ask.len; pos += chunk) {
+    const size_t n = ask.len - pos < chunk ? ask.len - pos : chunk;
+    if (!chr->writeValue(ask.data + pos, n, chr->canWrite())) {
+      logSD("BLE: asking the device failed");
+      return;
+    }
+  }
+}
+
+static bool awaitAck(NimBLEClient* client, NimBLERemoteCharacteristic* chr, const BleBlock& block,
+                     BleProgressFn progress) {
+  const uint32_t from = millis();
+  uint32_t asked = from;
+  while (!s_ack_seen && !s_device_error) {
+    if (!client->isConnected() || millis() - from >= block.ack_wait_ms) {
+      logSDf("BLE: %u bytes not acknowledged after %u ms, connected=%u", (unsigned)block.len,
+             (unsigned)(millis() - from), (unsigned)client->isConnected());
+      return false;
+    }
+    if (block.repeat && millis() - asked >= BLE_ASK_EVERY_MS) {
+      askAgain(chr, block, chunkFor(client->getMTU()));
+      asked = millis();
+    }
+    delay(BLE_DONE_POLL_MS);
+    if (progress) progress();
+  }
+  return !s_device_error;
 }
 
 BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
@@ -506,14 +581,25 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
       result = BLE_WRITE_NO_CHARACTERISTIC;
       break;
     }
+    if (!blockTargetsThere(service, blocks, count, chr)) {
+      talkLogServices(client);
+      result = BLE_WRITE_NO_CHARACTERISTIC;
+      break;
+    }
     bool listening = false;
     s_done_seen = false;
+    s_ack_seen = false;
+    s_device_error = false;
     s_done_on_also = false;
     s_note_len = 0;
     s_note_count = 0;
     s_done = done;
     if (done && done->notify_uuid) listening = subscribeStatus(service, done->notify_uuid, address);
     if (done && done->also_uuid && subscribeStatus(service, done->also_uuid, address)) listening = true;
+    if (done && done->on_note && !listening) {   // its answers steer the job
+      result = BLE_WRITE_NO_CHARACTERISTIC;
+      break;
+    }
     clockMark(BLE_MARK_READY);
     const size_t chunk = chunkFor(client->getMTU());
     const bool response = !chr->canWriteNoResponse();
@@ -531,8 +617,11 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
     const uint32_t started = millis();
     unsigned retried = 0;
     bool ok = true;
-    for (int b = 0; ok && b < count; b++) {
+    for (int b = 0; ok && !s_device_error && b < count; b++) {
       const BleBlock& blk = blocks[b];
+      NimBLERemoteCharacteristic* const to = blockTarget(service, blk, chr);
+      const bool to_response = blk.char_uuid ? to->canWrite() : response;
+      armNotes(blk, b + 1 == count);
       for (size_t pos = 0; pos < blk.len; pos += chunk) {
         const size_t n = (blk.len - pos) < chunk ? (blk.len - pos) : chunk;
         int tries = 0;
@@ -542,7 +631,7 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
             ok = false;
             break;
           }
-          if (chr->writeValue(blk.data + pos, n, response)) break;
+          if (to->writeValue(blk.data + pos, n, to_response)) break;
           if (++tries > BLE_WRITE_RETRIES) {
             logSDf("BLE: write refused in block %d at %u/%u, rc=%d, gave up after %d tries",
                    b, (unsigned)pos, (unsigned)blk.len, client->getLastError(), tries - 1);
@@ -557,7 +646,9 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
         delay(gap_ms);
         if (progress) progress();
       }
+      if (ok && blk.ack_wait_ms) ok = awaitAck(client, to, blk, progress);
     }
+    if (s_device_error) ok = false;
     clockMark(BLE_MARK_SENT);
     if (ok) logSDf("BLE: %u bytes sent in %u ms, %u chunks waited", (unsigned)total,
                    (unsigned)(millis() - started), retried);
@@ -567,7 +658,13 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
       crumbSet("ble await");
       s_phase = BLE_PHASE_AWAIT;
       const uint32_t wait_from = millis();
-      while (!s_done_seen && client->isConnected() && millis() - wait_from < done->wait_ms) {
+      uint32_t asked = wait_from;
+      while (!s_done_seen && !s_device_error && client->isConnected() &&
+             millis() - wait_from < done->wait_ms) {
+        if (done->ask && millis() - asked >= BLE_ASK_EVERY_MS) {
+          askAgain(blockTarget(service, *done->ask, chr), *done->ask, chunk);
+          asked = millis();
+        }
         delay(BLE_DONE_POLL_MS);
         if (progress) progress();
       }
@@ -581,7 +678,8 @@ BleWriteResult bleWriteBlocks(const char* address, uint16_t service_uuid,
         snprintf(hex + 3 * i, sizeof(hex) - 3 * i, "%02X ", s_note[i]);
       logSDf("BLE: %u other status note(s), last: %s", (unsigned)s_note_count, hex);
     }
-    if (!ok) result = BLE_WRITE_FAILED;
+    if (s_device_error) result = BLE_WRITE_DEVICE_ERROR;
+    else if (!ok) result = BLE_WRITE_FAILED;
     else if (done && listening && !s_done_seen) result = BLE_WRITE_SENT_UNCONFIRMED;
     else result = BLE_WRITE_OK;
   } while (false);
