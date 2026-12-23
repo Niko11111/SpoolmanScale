@@ -205,13 +205,33 @@ jobs:
         run: python3 test/test_scale_filter.py
       - name: Test tare and calibration stillness
         run: python3 test/test_scale_settle.py
+      - name: Test local store records
+        run: python3 test/test_local_store_record.py
+      - name: Test local store buffer and replay
+        run: python3 test/test_local_store_buffer.py
+      - name: Test local store limits
+        run: python3 test/test_local_store_limits.py
+      - name: Test local store keys
+        run: python3 test/test_local_store_keys.py
+      - name: Test local store sequence and revisions
+        run: python3 test/test_local_store_seq.py
+      - name: Test local store deletion marks
+        run: python3 test/test_local_store_marks.py
+      - name: Test local store archive
+        run: python3 test/test_local_store_archive.py
+      - name: Test local store history
+        run: python3 test/test_local_store_history.py
+      - name: Test local store start decision
+        run: python3 test/test_local_store_start.py
+      - name: Test local store entry application
+        run: python3 test/test_local_store_apply.py
 
   build:
     name: Build ${{ matrix.env }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        env: [wt32-sc01-plus]
+        env: [wt32-sc01-plus, wt32-sc01-plus-test]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -264,8 +284,10 @@ jobs:
           fi
       # Here rather than in the house-rules job: both tools measure icons from
       # LVGL's symbol header, and that only exists once the build has unpacked
-      # the library.
+      # the library. Both tools look for it under the wt32-sc01-plus
+      # environment and read sources only, so one of the two builds runs them.
       - name: French column and width budgets
+        if: matrix.env == 'wt32-sc01-plus'
         run: |
           if [ -f tools/lang_fr.py ]; then
             python3 tools/lang_fr.py check
